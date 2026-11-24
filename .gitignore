@@ -39,3 +39,7 @@ msp_*.txt
 msp_*.dat
 build_summary.json
 scale_samples/
+
+# 工程闭环本地验收报告与测试日志（临时产物，不提交）
+.dsh-reports/
+.dsh-zhuli/
