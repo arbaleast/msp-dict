@@ -71,7 +71,7 @@ Windows 自带的微软拼音打不出新词、流行语、专业名词和 ACG �
 |:---|---:|---:|:---|
 | **msp_lite.dat** | 199,580 | ~9 MB | 日常高频主力档，日常使用首选 |
 | msp_standard.dat | 793,872 | ~41 MB | 专业与百科扩充档，覆盖面更广 |
-| msp_full.dat | 2,238,302 | ~118 MB | 全量归档档，用于存档 / 转其他输入法 |
+| msp_full.dat | 2,238,292 | ~118 MB | 全量归档档，用于存档 / 转其他输入法 |
 | msp_win10.dat | 199,580 | ~9 MB | 兼容副本（= msp_lite.dat） |
 <!-- STATS:END -->
 
@@ -245,6 +245,6 @@ python -m src.cli check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dis
 
 ---
 
-<!-- BUILD_DATE: 2026-12-01 -->
+<!-- BUILD_DATE: 2026-12-02 -->
 
 ⭐ **喜欢这个项目？给个 Star 吧！**
