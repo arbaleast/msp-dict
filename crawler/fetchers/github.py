@@ -5,6 +5,7 @@ GitHub 抓取器
 """
 
 import json
+import os
 import subprocess
 from typing import List, Optional
 
@@ -15,9 +16,20 @@ class GitHubFetcher:
     # GitHub Search API
     SEARCH_API = "https://api.github.com/search/repositories"
     
-    def __init__(self, proxy: str = "http://localhost:7893"):
+    def __init__(self, proxy: Optional[str] = None):
+        """proxy 解析顺序：显式参数 → HTTPS_PROXY → HTTP_PROXY。
+
+        传 ``None`` 表示不指定（回退到环境变量）；传空串 ``""`` 表示**强制直连**，
+        不再读环境变量。两者都不指定且环境变量为空时，命令行里不出现 ``--proxy``。
+        """
+        if proxy is None:
+            proxy = (os.environ.get('HTTPS_PROXY')
+                     or os.environ.get('HTTP_PROXY')
+                     or '')
         self.proxy = proxy
-        self.curl_cmd = ['curl', '-s', '--proxy', proxy]
+        self.curl_cmd = ['curl', '-s']
+        if self.proxy:
+            self.curl_cmd.extend(['--proxy', self.proxy])
         
     def fetch(self, limit: int = 50) -> List[str]:
         """

@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Optional
 
 # 项目配置
 PROJECT_ROOT = Path(__file__).parent.parent
@@ -68,35 +69,21 @@ def no_cron_hint(mspinyin: str) -> str:
     )
 
 
-def setup_cron(mspinyin_path: str = None, proxy: str = "http://localhost:7893"):
+def setup_cron(mspinyin_path: str = None, proxy: Optional[str] = None):
     """
     配置每周定时任务
-    
+
     Args:
         mspinyin_path: 微软拼音词库文件路径
-        proxy: 代理地址
+        proxy: 代理地址；未传（``None``）或显式空串 ``""`` 都表示直连，
+            不向 cron 命令追加 ``--proxy``；只有非空值才写进定时任务。
     """
     mspinyin = mspinyin_path or str(MSPINYIN_DICT)
 
     if not cron_available():
         print(no_cron_hint(mspinyin))
         return 1
-    
-    # Cron job prompt
-    prompt = f"""运行微软拼音词库爬虫，抓取新词并更新词库。
 
-工作目录: {PROJECT_ROOT}
-词库文件: {mspinyin}
-代理: {proxy}
-
-执行步骤:
-1. 使用 crawler.cli fetch --all 抓取 GitHub/Wikipedia/B站 热词
-2. 使用 crawler.cli update --all --mspinyin {mspinyin} 导入新词
-
-输出简洁的结果报告（抓取数量、导入数量）。
-如果词库文件不存在或无法访问，输出警告但不要失败。
-"""
-    
     try:
         # 创建 cron job
         result = subprocess.run(
@@ -114,10 +101,11 @@ def setup_cron(mspinyin_path: str = None, proxy: str = "http://localhost:7893"):
         
         # 添加新的任务
         new_crons.append(f"# {CRON_NAME} - 每周一 03:00 更新微软拼音词库")
+        proxy_arg = f' --proxy "{proxy}"' if proxy else ''
         new_crons.append(
             f"{CRON_SCHEDULE} cd \"{PROJECT_ROOT}\" && \"{sys.executable}\" "
-            f"-m crawler.cli update --all --mspinyin \"{mspinyin}\" "
-            f"--proxy {proxy} #{CRON_NAME}"
+            f"-m crawler.cli update --all --mspinyin \"{mspinyin}\""
+            f"{proxy_arg} #{CRON_NAME}"
         )
         
         # 安装新的 crontab
@@ -233,7 +221,7 @@ def main():
     # setup 命令
     setup_parser = subparsers.add_parser('setup', help='配置定时任务')
     setup_parser.add_argument('--mspinyin', help='微软拼音词库文件路径')
-    setup_parser.add_argument('--proxy', default='http://localhost:7893', help='代理地址')
+    setup_parser.add_argument('--proxy', default=None, help='代理地址（不填则直连）')
     
     # remove 命令
     subparsers.add_parser('remove', help='移除定时任务')

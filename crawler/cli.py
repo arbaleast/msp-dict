@@ -351,7 +351,8 @@ Examples:
     fetch_parser.add_argument('--moegirl', action='store_true', help='抓取萌娘百科词条')
     fetch_parser.add_argument('--wikidata', action='store_true', help='抓取 Wikidata 中文标签')
     fetch_parser.add_argument('--zhihu', action='store_true', help='抓取知乎热词')
-    fetch_parser.add_argument('--proxy', default='', help='代理地址（需要时设置）')
+    fetch_parser.add_argument('--proxy', default=None,
+                              help='代理地址（不传则读 HTTPS_PROXY/HTTP_PROXY；传空串强制直连）')
     fetch_parser.add_argument('--limit', type=int, default=100, help='每个数据源抓取数量')
     fetch_parser.add_argument('--existing', help='已有词库文件（用于去重）')
     fetch_parser.add_argument('--output', '-o', help='输出文件路径')
@@ -365,7 +366,8 @@ Examples:
     update_parser.add_argument('--moegirl', action='store_true', help='抓取萌娘百科词条')
     update_parser.add_argument('--wikidata', action='store_true', help='抓取 Wikidata 中文标签')
     update_parser.add_argument('--zhihu', action='store_true', help='抓取知乎热词')
-    update_parser.add_argument('--proxy', default='', help='代理地址（需要时设置）')
+    update_parser.add_argument('--proxy', default=None,
+                               help='代理地址（不传则读 HTTPS_PROXY/HTTP_PROXY；传空串强制直连）')
     update_parser.add_argument('--limit', type=int, default=100, help='每个数据源抓取数量')
     update_parser.add_argument('--mspinyin', required=True, help='微软拼音词库文件路径')
     update_parser.add_argument('--existing', help='已有词库文件（用于去重）')
@@ -379,7 +381,8 @@ Examples:
     stats_parser.add_argument('--moegirl', action='store_true', help='萌娘百科词条')
     stats_parser.add_argument('--wikidata', action='store_true', help='Wikidata 中文标签')
     stats_parser.add_argument('--zhihu', action='store_true', help='知乎热词')
-    stats_parser.add_argument('--proxy', default='', help='代理地址（需要时设置）')
+    stats_parser.add_argument('--proxy', default=None,
+                              help='代理地址（不传则读 HTTPS_PROXY/HTTP_PROXY；传空串强制直连）')
 
     args = parser.parse_args()
 

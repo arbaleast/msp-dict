@@ -168,7 +168,8 @@ python -m crawler.cli update --wikipedia --moegirl --mspinyin .tmp/my_words.dat
 
 # 常用参数
 #   --limit N        每个数据源抓取数量（默认 100）
-#   --proxy URL      代理地址
+#   --proxy URL      代理地址（不传时自动读 HTTPS_PROXY / HTTP_PROXY，都没有则直连；
+#                    显式传 --proxy "" 强制直连）
 #   --existing FILE  已有词库文件，用于去重
 ```
 
