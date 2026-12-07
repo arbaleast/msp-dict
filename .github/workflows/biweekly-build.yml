@@ -4,7 +4,7 @@ on:
   schedule:
     # 每月 1 日 04:17 UTC = 12:17 北京时间跑一次。
     # 只用单条 cron：GitHub 的 schedule 可能延迟十几小时，双 cron 兜底会变成
-    # 「同一批数据跑两遍」，延迟跨天后还会生成第二个 release（见 v2026.12.01/02）。
+    # 「同一批数据跑两遍」，延迟跨天后还会生成第二个 release（2026-12 那次就多出一个，已清理）。
     # 需要补跑时用 workflow_dispatch；tag 绑定「当月」，重跑只更新同一页。
     - cron: '17 4 1 * *'
   workflow_dispatch:  # 也可手动触发

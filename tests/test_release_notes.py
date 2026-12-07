@@ -28,7 +28,8 @@ def write_dat(path: Path, words, timestamp: int = 1600000000) -> int:
 
 def run_notes(dat_dir: Path, output: Path, tag: str = 'vTEST',
               template: Path = ROOT / 'docs' / 'release-notes-template.md',
-              previous_body: Path = None, previous_tag: str = None, changelog: Path = None):
+              previous_body: Path = None, previous_tag: str = None, changelog: Path = None,
+              no_compare: bool = False):
     cmd = [sys.executable, 'scripts/gen_release_notes.py',
            '--tag', tag, '--dat-dir', str(dat_dir),
            '--template', str(template), '--output', str(output)]
@@ -38,6 +39,8 @@ def run_notes(dat_dir: Path, output: Path, tag: str = 'vTEST',
         cmd += ['--previous-tag', previous_tag]
     if changelog is not None:
         cmd += ['--changelog', str(changelog)]
+    if no_compare:
+        cmd += ['--no-compare']
     env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'}
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
                           encoding='utf-8', env=env)
@@ -316,4 +319,21 @@ def test_previous_tag_without_body_does_not_crash(tmp_path):
     output = tmp_path / 'release_notes.md'
     result = run_notes(dat_dir, output, previous_tag='vPREV')
     assert result.returncode == 0, result.stderr
-    assert '首个版本，无对比基线' in output.read_text(encoding='utf-8')
+    assert '未提供 vPREV 的正文，本期不做对比' in output.read_text(encoding='utf-8')
+
+
+def test_no_compare_mode_drops_delta_column(tmp_path):
+    """补写历史正文时可以关掉「较上版」：不出现列头、不出现基线说明。"""
+    dat_dir = tmp_path / 'dist'
+    dat_dir.mkdir()
+    _write_all(dat_dir, {'msp_lite.dat': 3, 'msp_standard.dat': 4, 'msp_full.dat': 5})
+
+    output = tmp_path / 'release_notes.md'
+    result = run_notes(dat_dir, output, no_compare=True)
+    assert result.returncode == 0, result.stderr
+    notes = output.read_text(encoding='utf-8')
+
+    assert '| 文件 | 词条数 | 大小 | 用途 |' in notes
+    assert '较上版' not in notes
+    assert '首个版本' not in notes
+    assert '| **msp_lite.dat** | 3 | 0 KB | **核心主力档**：日常使用首选 |' in notes

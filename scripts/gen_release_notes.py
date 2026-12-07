@@ -93,13 +93,13 @@ def format_delta(current: int, previous) -> str:
     return f'{diff:+,}'
 
 
-def render_table(dat_dir: Path, counts: dict, previous: dict) -> str:
+def render_table(dat_dir: Path, counts: dict, previous: dict, compare: bool = True) -> str:
     rows = []
     for name in FILES:
         path = dat_dir / name
         display = f'**{name}**' if name == 'msp_lite.dat' else name
-        delta = format_delta(counts[name], previous.get(name))
-        rows.append(f'| {display} | {counts[name]:,} | {delta} | '
+        middle = f' | {format_delta(counts[name], previous.get(name))}' if compare else ''
+        rows.append(f'| {display} | {counts[name]:,}{middle} | '
                     f'{format_size(path.stat().st_size)} | {LABELS[name]} |')
     return '\n'.join(rows)
 
@@ -122,31 +122,37 @@ def _changelog_stats(changelog_path: Path) -> dict:
 
 
 def render_changes(counts: dict, baseline: dict, previous_tag, changelog_path: Path,
-                   reason: str = None) -> str:
+                   reason: str = None, compare: bool = True) -> str:
     """「本次更新」要点：条数变化 + 数据源规模 + 格式事实。
 
-    `baseline` 为空表示不做对比，`reason` 说明为什么（旧口径正文 / 缺行）。
+    `baseline` 为空表示不做对比，`reason` 说明为什么（旧口径正文 / 缺行）；
+    `compare=False` 时完全不提基线（补写历史正文用）。
     """
     total = counts['msp_full.dat']
     label = previous_tag or '上一版'
     comparable = bool(baseline) and baseline.get('msp_full.dat') is not None
 
-    if comparable:
-        diff = total - baseline['msp_full.dat']
-        if diff == 0:
-            baseline_text = f"（与 {label} 持平）"
+    note = None
+    if compare:
+        if comparable:
+            diff = total - baseline['msp_full.dat']
+            if diff == 0:
+                note = f'与 {label} 持平'
+            else:
+                note = f'较 {label} {"多" if diff > 0 else "少"} {abs(diff):,} 条'
+        elif reason == 'legacy':
+            note = f'{label} 正文是旧口径，本期不做对比'
+        elif reason == 'partial':
+            note = f'{label} 正文缺少 msp_full.dat 行，本期不做对比'
+        elif previous_tag:
+            note = f'未提供 {label} 的正文，本期不做对比'
         else:
-            baseline_text = f"（较 {label} {'多' if diff > 0 else '少'} {abs(diff):,} 条）"
-    elif reason == 'legacy':
-        baseline_text = f"（{label} 正文是旧口径，本期不做对比）"
-    elif reason == 'partial':
-        baseline_text = f"（{label} 正文缺少 msp_full.dat 行，本期不做对比）"
-    else:
-        baseline_text = "（首个版本，无对比基线）"
+            note = '首个版本，无对比基线'
 
-    lines = [f'- 词条总数 **{total:,}**{baseline_text}']
+    head = f'- 词条总数 **{total:,}**' + (f'（{note}）' if note else '')
+    lines = [head]
 
-    if comparable:
+    if compare and comparable:
         per_tier = ' · '.join(
             f"{name.removesuffix('.dat').removeprefix('msp_')} "
             f"{format_delta(counts[name], baseline.get(name))}"
@@ -166,9 +172,15 @@ def render_changes(counts: dict, baseline: dict, previous_tag, changelog_path: P
     return '\n'.join(lines)
 
 
-def render_notes(template: str, tag: str, changes: str, table: str) -> str:
+TABLE_HEADER = '| 文件 | 词条数 | 较上版 | 大小 | 用途 |\n|:---|---:|---:|---:|:---|'
+TABLE_HEADER_PLAIN = '| 文件 | 词条数 | 大小 | 用途 |\n|:---|---:|---:|:---|'
+
+
+def render_notes(template: str, tag: str, changes: str, table: str,
+                 table_header: str = TABLE_HEADER) -> str:
     """替换模板占位符；占位符缺失时直接报错，避免发出缺内容的正文字。"""
-    values = {'{{TAG}}': tag, '{{CHANGES}}': changes, '{{TABLE}}': table}
+    values = {'{{TAG}}': tag, '{{CHANGES}}': changes, '{{TABLE}}': table,
+              '{{TABLE_HEADER}}': table_header}
     for placeholder in values:
         if template.count(placeholder) != 1:
             raise ValueError(
@@ -187,6 +199,8 @@ def main() -> int:
     parser.add_argument('--previous-body', default=None,
                         help='上一版 Release 正文（用于算「较上版」变化），缺省不做对比')
     parser.add_argument('--previous-tag', default=None, help='上一版 tag，仅用于正文措辞')
+    parser.add_argument('--no-compare', action='store_true',
+                        help='不输出「较上版」列与基线说明（补写历史正文时用）')
     parser.add_argument('--changelog', default=str(ROOT / 'CHANGELOG.md'),
                         help='merge 生成的 CHANGELOG（取数据源规模）')
     parser.add_argument('--output', default='release_notes.md', help='输出文件路径')
@@ -202,7 +216,8 @@ def main() -> int:
     previous_trusted = False
     baseline = {}
     reason = None
-    if args.previous_body:
+    compare = not args.no_compare
+    if args.previous_body and compare:
         previous_path = Path(args.previous_body)
         if not previous_path.is_file():
             print(f'错误: 上一版正文不存在: {previous_path}', file=sys.stderr)
@@ -218,11 +233,12 @@ def main() -> int:
 
     try:
         counts = collect_counts(dat_dir)
-        table = render_table(dat_dir, counts, baseline)
+        table = render_table(dat_dir, counts, baseline, compare=compare)
         changes = render_changes(counts, baseline, args.previous_tag,
-                                 Path(args.changelog), reason=reason)
+                                 Path(args.changelog), reason=reason, compare=compare)
         notes = render_notes(template_path.read_text(encoding='utf-8'),
-                             args.tag, changes, table)
+                             args.tag, changes, table,
+                             TABLE_HEADER if compare else TABLE_HEADER_PLAIN)
     except (FileNotFoundError, ValueError) as exc:
         print(f'错误: {exc}', file=sys.stderr)
         return 1
