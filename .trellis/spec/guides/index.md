@@ -21,7 +21,7 @@
 | 改三档构建 / CI 发布 | `scripts/index.md` + `.github/workflows/biweekly-build.yml` | 产物名与 README 统计块必须一致 |
 | 改编辑器 / 批量导入 | `src/index.md` + `tests/index.md` | 索引与底层列表必须 100% 一致 |
 | 写测试 | `tests/index.md` | 硬编码期望、强断言、先红后绿 |
-| 改文档 | `README.md` + `docs/ISSUE3_DIAGNOSIS.md` | 数字以 `build_summary.json` / CI 实测为准 |
+| 改文档 | `README.md` + `docs/ISSUE3_DIAGNOSIS.md` | 词条数以 DAT 回读 / CI 实测为准，`build_summary.json` 只是构建器自述 |
 
 ## 架构地图（与真实目录一一对应）
 
@@ -41,5 +41,5 @@ docs/       诊断报告等长文
 | 1 | 二进制向后兼容 | `mschxudp` 头部与记录布局不变；新字段必须先加校验再落盘 |
 | 2 | 测试跑过 | `python -m pytest tests -q` 全绿；失败先怀疑实现 |
 | 3 | 产物可导入 | `python -m src.cli validate` 对 lite/standard/full/win10 均 exit 0 |
-| 4 | 文档同步 | README 统计块与 `build_summary.json` 一致；格式变更写入 README/诊断文档 |
+| 4 | 文档同步 | README 统计块与 DAT 回读结果一致（摘要自述不一致要告警）；格式变更写入 README/诊断文档 |
 | 5 | 仓库干净 | `git status --short` 只含本次改动；`.dat`/`.txt` 产物不提交 |

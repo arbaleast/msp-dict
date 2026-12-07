@@ -5,12 +5,18 @@ CI 每次构建后都会运行 scripts/update_readme.py 刷新下载表、hero �
 """
 
 import importlib.util
+import json
+import os
 import shutil
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+
+from src.builder_win10 import Win10MSPinyinBuilder  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location(
     'update_readme_script', ROOT / 'scripts' / 'update_readme.py')
@@ -76,3 +82,158 @@ def test_tagline_block_is_rewritten_not_duplicated(tmp_path):
     assert text.count(update_readme.TAGLINE_START) == 1
     assert text.count(update_readme.TAGLINE_END) == 1
     assert '<strong>200万+</strong>' in text
+
+def _write_dat(path, words, timestamp=1600000000):
+    """写一个只含指定词条的真实 DAT，返回实际写入条数。"""
+    builder = Win10MSPinyinBuilder(timestamp=timestamp)
+    for word, pinyin in words:
+        builder.add_word(word, pinyin, rank=100)
+    path.write_bytes(builder.build())
+    return len(words)
+
+
+def test_load_stats_prefers_parsed_dat_over_summary(tmp_path):
+    """README 词条数以文件解析为准：摘要自述与文件不符时不得采信摘要。"""
+    written = _write_dat(tmp_path / 'msp_lite.dat', [('北京', 'beijing'), ('中国', 'zhongguo')])
+    (tmp_path / 'build_summary.json').write_text(json.dumps({
+        'profiles': [{'file': 'msp_lite.dat', 'entries': 999_999, 'size_bytes': 123}],
+    }), encoding='utf-8')
+
+    stats = update_readme.load_stats(tmp_path)
+
+    assert stats['msp_lite.dat']['count'] == written
+    assert stats['msp_lite.dat']['size'] == (tmp_path / 'msp_lite.dat').stat().st_size
+    assert stats['msp_win10.dat']['count'] == written
+
+
+def test_load_stats_falls_back_to_summary_without_dat(tmp_path):
+    (tmp_path / 'build_summary.json').write_text(json.dumps({
+        'profiles': [{'file': 'msp_lite.dat', 'entries': 199, 'size_bytes': 4096}],
+    }), encoding='utf-8')
+
+    stats = update_readme.load_stats(tmp_path)
+
+    assert stats['msp_lite.dat'] == {'count': 199, 'size': 4096}
+    assert stats['msp_win10.dat'] == {'count': 199, 'size': 4096}
+
+
+def test_load_stats_rejects_untrusted_dat(tmp_path):
+    """文件损坏时不得回退摘要、不得写 0 条：必须失败，让调用方停下。"""
+    (tmp_path / 'msp_lite.dat').write_bytes(b'mschxudp')   # 截断，解析必失败
+    (tmp_path / 'build_summary.json').write_text(json.dumps({
+        'profiles': [{'file': 'msp_lite.dat', 'entries': 123_456, 'size_bytes': 71}],
+    }), encoding='utf-8')
+
+    with pytest.raises(update_readme.StatsError):
+        update_readme.load_stats(tmp_path)
+
+
+def test_load_stats_reports_win10_copy_divergence(tmp_path, capsys):
+    """兼容副本与 lite 不一致时如实展示，不静默抹平。"""
+    _write_dat(tmp_path / 'msp_lite.dat', [('北京', 'beijing'), ('中国', 'zhongguo')])
+    _write_dat(tmp_path / 'msp_win10.dat', [('北京', 'beijing')])
+
+    stats = update_readme.load_stats(tmp_path)
+
+    assert stats['msp_lite.dat']['count'] == 2
+    assert stats['msp_win10.dat']['count'] == 1
+    assert 'msp_win10.dat 与 msp_lite.dat 不一致' in capsys.readouterr().out
+
+
+def test_main_returns_failure_without_touching_readme(tmp_path, monkeypatch):
+    """接线验证：解析不可信时 main 返回 1，README 保持原样。"""
+    readme = tmp_path / 'README.md'
+    readme.write_text(
+        '# t\n' + update_readme.STATS_START + '\n| **msp_lite.dat** | 1 | ~1 MB | x |\n'
+        + update_readme.STATS_END + '\n', encoding='utf-8')
+    before = readme.read_text(encoding='utf-8')
+    (tmp_path / 'msp_lite.dat').write_bytes(b'mschxudp')
+
+    monkeypatch.setattr(update_readme, 'ROOT', tmp_path)
+
+    assert update_readme.main() == 1
+    assert readme.read_text(encoding='utf-8') == before
+
+
+def test_load_stats_rejects_corrupt_newest_even_with_older_copy(tmp_path):
+    """最新一份损坏时不得退回旧副本 —— 那等于把上一批数字当成这次结果发布。"""
+    dist = tmp_path / '.tmp' / 'dist'
+    dist.mkdir(parents=True)
+    old = tmp_path / 'msp_lite.dat'
+    _write_dat(old, [('北京', 'beijing')])
+    os.utime(old, (1_600_000_000, 1_600_000_000))
+
+    newest = dist / 'msp_lite.dat'
+    newest.write_bytes(b'mschxudp')          # 截断，解析必失败
+    os.utime(newest, (1_700_000_000, 1_700_000_000))
+
+    with pytest.raises(update_readme.StatsError):
+        update_readme.load_stats(tmp_path)
+
+
+def test_stale_summary_from_other_batch_does_not_warn(tmp_path, capsys):
+    """摘要与 DAT 来自不同批次时不报假警（以文件为准，但不制造噪音）。"""
+    dist = tmp_path / '.tmp' / 'dist'
+    dist.mkdir(parents=True)
+    _write_dat(dist / 'msp_lite.dat', [('北京', 'beijing'), ('中国', 'zhongguo'),
+                                       ('上海', 'shanghai')])
+    (tmp_path / 'build_summary.json').write_text(json.dumps({
+        'profiles': [{'file': 'msp_lite.dat', 'entries': 2, 'size_bytes': 1}],
+    }), encoding='utf-8')
+
+    stats = update_readme.load_stats(tmp_path)
+
+    assert stats['msp_lite.dat']['count'] == 3
+    assert '摘要自述' not in capsys.readouterr().out
+
+
+def test_same_batch_summary_drift_warns(tmp_path, capsys):
+    """同一目录下摘要与文件不符必须告警。"""
+    dist = tmp_path / '.tmp' / 'dist'
+    dist.mkdir(parents=True)
+    _write_dat(dist / 'msp_lite.dat', [('北京', 'beijing'), ('中国', 'zhongguo')])
+    (dist / 'build_summary.json').write_text(json.dumps({
+        'profiles': [{'file': 'msp_lite.dat', 'entries': 9, 'size_bytes': 1}],
+    }), encoding='utf-8')
+
+    stats = update_readme.load_stats(tmp_path)
+
+    assert stats['msp_lite.dat']['count'] == 2
+    assert '摘要自述 9 条' in capsys.readouterr().out
+
+
+def test_render_flags_diverged_compat_copy():
+    """兼容副本与 lite 分化时，表格文案不能再声称「= msp_lite.dat」。"""
+    stats = {
+        'msp_lite.dat': {'count': 2, 'size': 150},
+        'msp_win10.dat': {'count': 1, 'size': 106},
+    }
+    block = update_readme.render_stats_block(stats)
+
+    assert '| msp_win10.dat | 1 | 106 B | 兼容旧链接（当前与 msp_lite.dat 不一致，见构建日志） |' in block
+    assert '兼容副本（= msp_lite.dat）' not in block
+
+
+def test_render_keeps_copy_label_when_identical():
+    stats = {
+        'msp_lite.dat': {'count': 2, 'size': 150},
+        'msp_win10.dat': {'count': 2, 'size': 150},
+    }
+    block = update_readme.render_stats_block(stats)
+
+    assert '| msp_win10.dat | 2 | 150 B | 兼容副本（= msp_lite.dat） |' in block
+
+
+def test_multiple_copies_with_different_counts_warn(tmp_path, capsys):
+    """同名产物分处两个目录且条数不同：告警并取 mtime 更新的那份。"""
+    dist = tmp_path / '.tmp' / 'dist'
+    dist.mkdir(parents=True)
+    _write_dat(tmp_path / 'msp_lite.dat', [('北京', 'beijing')])
+    _write_dat(dist / 'msp_lite.dat', [('北京', 'beijing'), ('中国', 'zhongguo')])
+    os.utime(tmp_path / 'msp_lite.dat', (1_600_000_000, 1_600_000_000))
+    os.utime(dist / 'msp_lite.dat', (1_700_000_000, 1_700_000_000))
+
+    stats = update_readme.load_stats(tmp_path)
+
+    assert stats['msp_lite.dat']['count'] == 2
+    assert '存在多份产物且条数不同' in capsys.readouterr().out

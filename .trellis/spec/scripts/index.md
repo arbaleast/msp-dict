@@ -12,7 +12,7 @@
         ▼
 .tmp/dist/msp_lite.dat / msp_standard.dat / msp_full.dat / msp_win10.dat
 + .tmp/dist/build_summary.json（词条数、大小、清洗统计、校验结果）
-        │  scripts/update_readme.py（根缺失时回退 .tmp/dist/build_summary.json）
+        │  scripts/update_readme.py（解析 DAT 为准；无 DAT 才回退 build_summary.json）
         ▼
 README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 ```
@@ -26,9 +26,10 @@ README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 |---|---|---|---|
 | `download_frost.py` | rime-ice / rime-frost + 扩展源 release | `.cache/rime-*.txt`、`.cache/ext-*.dict.yaml` | 基础源缺失即失败；扩展源失败只告警（`--strict-ext` 可收紧）；`.cache/` 不入库 |
 | `merge.py` | `.cache/rime-*.txt` + `.cache/ext-*` | `.tmp/msp_full.txt`、根 `CHANGELOG.md` | 基础源缺失直接失败；扩展源强过滤（纯中文、2~6 字、拼音合法）；同词基础源优先；无拼音/词频<1 剔除并计数 |
-| `build_releases.py` | `.tmp/msp_full.txt` | `.tmp/dist/` 下 4 个 DAT + `build_summary.json` | 逐档 validate，非 0 退出阻断；`msp_win10.dat` 必须是 lite 的字节副本 |
+| `build_releases.py` | `.tmp/msp_full.txt` | `.tmp/dist/` 下 4 个 DAT + `build_summary.json` | 逐档 validate，非 0 退出阻断；`msp_win10.dat` 必须是 lite 的字节副本；摘要须同时记录 `entries`（构建器计数）与 `entries_parsed`（回读文件），不等即失败 |
 | `make_scale_samples.py` | `.tmp/msp_full.txt` | `.tmp/scale_samples/` | 仅用于压测不同规模的构建/解析/校验，不随 Release 发布 |
-| `update_readme.py` | `build_summary.json`（根优先，回退 `.tmp/dist/`） | README 统计块 | 无数据时不得瞎改；统计块标记必须保留 |
+| `update_readme.py` | `msp_*.dat`（根 / `.tmp/dist/`），无 DAT 时回退 `build_summary.json` | README 统计块 | 词条数以**文件解析**为准，摘要只兜底；两者漂移告警；解析不可信（抛错/结构告警/坏记录）直接失败退出、不写 README；统计块标记必须保留 |
+| `gen_release_notes.py` | 四个 `msp_*.dat` + 模板 + 上一版正文（可选）+ `CHANGELOG.md` | `release_notes.md` | 正文以「本次更新」为主（条数变化 / 数据源规模 / 格式状态），安装与数据来源留在 README；表格词条数必须回读 DAT，禁止用摘要自述；缺产物即失败 |
 | `build_releases.py --with-canary` | `.tmp/msp_full.txt` | `msp_<profile>_canary.dat` + `.json` | 独立产物，绝不覆盖正式 DAT；需有词条上限的档位 |
 
 ## 档位参数（`src/profiles.py`，改这里即改发布策略）
@@ -47,7 +48,8 @@ README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 ## CI（`.github/workflows/`）
 
 - `test.yml`：push/PR 触发，ubuntu-latest + windows-latest 矩阵跑 `pytest tests`。
-- `biweekly-build.yml`：每月 1 日两个时段，也可 `workflow_dispatch` 手动触发。
+- `biweekly-build.yml`：每月 1 日 04:17 UTC 单条 cron（schedule 会延迟，双 cron 会跑成两批），也可 `workflow_dispatch` 手动触发；
+  release tag 绑定「当月」（`vYYYY.MM.01`），延迟跨天也只更新同一页。
   顺序：测试 → 下载源 → merge → build → validate → **upload-artifact** → 更新 README → 提交 → 创建 Release。
 - 构建步骤显式传参覆盖本地默认值：`merge.py --output .`、
   `build_releases.py --input msp_full.txt --output-dir . --summary build_summary.json`

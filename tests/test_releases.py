@@ -9,6 +9,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 from src.parser import MSPinyinParser  # noqa: E402
 
+import importlib.util  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location(
+    'build_releases_script', os.path.join(ROOT, 'scripts', 'build_releases.py'))
+build_releases = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build_releases)
+
 
 def run_releases(source, output_dir, *extra):
     env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'}
@@ -77,3 +84,54 @@ def test_single_profile_only_builds_requested_tier(tmp_path):
     assert parser.load(str(output_dir / 'msp_lite.dat')) == 20
     assert not (output_dir / 'msp_standard.dat').exists()
     assert (output_dir / 'msp_win10.dat').exists()
+
+def test_summary_records_parsed_entry_count(tmp_path):
+    """摘要必须同时记录构建器计数与回读文件计数，两者相等才算发布可信。"""
+    source = tmp_path / "msp_full.txt"
+    source.write_text(
+        "的\tde\t900\n"
+        "中国\tzhongguo\t500\n"
+        "北京\tbeijing\t300\n",
+        encoding='utf-8',
+    )
+    output_dir = tmp_path / "dist"
+
+    result = run_releases(source, output_dir)
+    assert result.returncode == 0, result.stderr
+
+    summary = json.loads((output_dir / 'build_summary.json').read_text(encoding='utf-8'))
+    expected = {'lite': 2, 'standard': 3, 'full': 3}
+    by_profile = {item['profile']: item for item in summary['profiles']}
+    for profile, count in expected.items():
+        item = by_profile[profile]
+        assert item['entries'] == count
+        assert item['entries_parsed'] == count
+        parsed = MSPinyinParser()
+        assert parsed.load(str(output_dir / item['file'])) == count
+
+
+def test_count_drift_detects_summary_vs_file_mismatch():
+    """漂移检测是发布前的硬闸门：摘要自述与文件解析不等即视为失败。"""
+    records = [
+        {'file': 'msp_lite.dat', 'entries': 2, 'entries_parsed': 2},
+        {'file': 'msp_full.dat', 'entries': 2238515, 'entries_parsed': 2238292},
+    ]
+    assert build_releases.count_drift(records) == [
+        {'file': 'msp_full.dat', 'summary': 2238515, 'parsed': 2238292},
+    ]
+    assert build_releases.count_drift([{'file': 'a.dat', 'entries': 1, 'entries_parsed': 1}]) == []
+
+
+def test_compat_problems_detects_non_copy(tmp_path):
+    """兼容副本必须是字节副本，否则发布闸门拦下。"""
+    source = tmp_path / "msp_full.txt"
+    source.write_text("北京\tbeijing\t300\n中国\tzhongguo\t200\n", encoding='utf-8')
+    output_dir = tmp_path / "dist"
+    assert run_releases(source, output_dir).returncode == 0
+
+    assert build_releases.compat_problems(output_dir) == []
+
+    (output_dir / 'msp_win10.dat').write_bytes(b'not-the-same')
+    assert build_releases.compat_problems(output_dir) == [
+        'msp_win10.dat 与 msp_lite.dat 不是字节副本',
+    ]

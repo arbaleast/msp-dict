@@ -36,6 +36,7 @@ from src.canary import (  # noqa: E402
     write_manifest,
 )
 from src.profiles import PROFILES, get_profile  # noqa: E402
+from src.parser import MSPinyinParser  # noqa: E402
 from src.validator import DatValidator  # noqa: E402
 
 
@@ -57,6 +58,9 @@ def build_one(profile_name: str, source: Path, output_dir: Path,
     output = output_dir / f"msp_{profile.name}.dat"
     output.write_bytes(builder.build())
 
+    # 回读二进制：摘要里的 entries 是构建器自述，只有解析出来的条数才是文件真值
+    parsed_count = MSPinyinParser().load(str(output))
+
     record = {
         'profile': profile.name,
         'label': profile.label,
@@ -64,6 +68,7 @@ def build_one(profile_name: str, source: Path, output_dir: Path,
         'file': output.name,
         'selected': selected,
         'entries': builder.stats.accepted,
+        'entries_parsed': parsed_count,
         'size_bytes': output.stat().st_size,
         'size_mb': round(output.stat().st_size / 1024 / 1024, 2),
         'build': builder.stats.to_dict(),
@@ -73,6 +78,8 @@ def build_one(profile_name: str, source: Path, output_dir: Path,
     print(f"  读取 {selected:,} 条 -> 写入 {builder.stats.accepted:,} 条，"
           f"{record['size_mb']:.2f} MB ({record['file']})")
     print(f"  清洗: {builder.stats.summary()}")
+    print(f"  回读: 文件内 {parsed_count:,} 条"
+          f"{'' if parsed_count == builder.stats.accepted else '（与构建计数不一致！）'}")
 
     if validate:
         report = DatValidator(now=timestamp).validate(str(output))
@@ -97,6 +104,36 @@ def build_one(profile_name: str, source: Path, output_dir: Path,
                 if issue.severity == 'error':
                     print(f"    ❌ {issue.message} ({issue.count:,})")
     return record
+
+
+def count_drift(records) -> list:
+    """摘要自述与文件解析不一致的档位（发布前的硬闸门）。
+
+    entries 来自构建器自己的计数器，entries_parsed 来自回读 DAT；只有后者等于
+    用户下载后真实可解析的条数，两者不等说明写盘阶段丢了/多了词条。
+    """
+    drift = []
+    for record in records:
+        summary = record.get('entries')
+        parsed = record.get('entries_parsed')
+        if summary is None or parsed is None or summary != parsed:
+            drift.append({'file': record.get('file'), 'summary': summary, 'parsed': parsed})
+    return drift
+
+
+def compat_problems(output_dir: Path) -> list:
+    """`msp_win10.dat` 必须是 `msp_lite.dat` 的字节副本（旧下载链接承诺）。"""
+    lite = output_dir / 'msp_lite.dat'
+    win10 = output_dir / 'msp_win10.dat'
+    if not lite.is_file() or not win10.is_file():
+        return [f'缺少兼容副本: {lite.name} / {win10.name}']
+    if lite.read_bytes() != win10.read_bytes():
+        return [f'{win10.name} 与 {lite.name} 不是字节副本']
+    lite_count = MSPinyinParser().load(str(lite))
+    win10_count = MSPinyinParser().load(str(win10))
+    if lite_count != win10_count:
+        return [f'{win10.name} ({win10_count:,}) 与 {lite.name} ({lite_count:,}) 条数不一致']
+    return []
 
 
 def build_canary(profile_name: str, source: Path, output_dir: Path,
@@ -235,6 +272,32 @@ def main() -> int:
         shutil.copyfile(output_dir / 'msp_lite.dat', output_dir / 'msp_win10.dat')
         print('[compat] msp_win10.dat <- msp_lite.dat')
 
+    # ---- 发布前硬闸门：全部判定通过后才落摘要，避免坏摘要进 artifact ----
+    problems = []
+    for item in count_drift(records):
+        problems.append(f"{item['file']} 摘要自述 {item['summary']} 条，"
+                        f"文件实际 {item['parsed']} 条")
+    for record in records:
+        validation = record.get('validation', {})
+        if validation.get('exit_code', 0) != 0:
+            detail = '; '.join(
+                f"{issue['message']} ({issue.get('count', 0):,})"
+                for issue in validation.get('issues', [])
+                if issue.get('severity') == 'error'
+            ) or validation.get('verdict', '')
+            problems.append(f"{record['file']} 未通过校验: {detail}")
+    if not args.canary_only and 'lite' in profiles:
+        problems.extend(compat_problems(output_dir))
+    for record in canary_records:
+        if not record.get('ok', True):
+            problems.append(f"{record['file']} 未通过探针回读校验")
+
+    if problems:
+        for line in problems:
+            print(f"错误: {line}", file=sys.stderr)
+        print("错误: 构建产物不可信，未写 build_summary.json", file=sys.stderr)
+        return 1
+
     summary = {
         'timestamp': timestamp,
         'source': str(source),
@@ -247,15 +310,6 @@ def main() -> int:
     summary_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + '\n',
                             encoding='utf-8')
     print(f'[summary] {summary_path}')
-
-    failed = [r for r in records if r.get('validation', {}).get('exit_code', 0) != 0]
-    if failed:
-        print(f"错误: {len(failed)} 个档位未通过校验", file=sys.stderr)
-        return 1
-    broken_canary = [r for r in canary_records if not r.get('ok', True)]
-    if broken_canary:
-        print(f"错误: {len(broken_canary)} 个 Canary 产物未通过探针回读校验", file=sys.stderr)
-        return 1
     return 0
 
 

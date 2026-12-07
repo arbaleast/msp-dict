@@ -44,8 +44,10 @@ python scripts/make_scale_samples.py
 python -m pytest tests -q
 ```
 
-`python scripts/update_readme.py` 会优先读仓库根的 `build_summary.json`，缺失时自动回退
-`.tmp/dist/build_summary.json`，刷新 README 的词条数与大小；CI 在每次构建后自动执行，
+`python scripts/update_readme.py` 会回读 `msp_*.dat`（仓库根或 `.tmp/dist/`，同名按 mtime 取最新）
+并按文件里真实存在的词条数刷新 README；只有在没有任何 DAT 可解析时才回退
+`build_summary.json`。最新那份文件损坏或解析结果不可信时脚本直接失败退出、不写 README，也不会退回旧副本 ——
+宁可不更新，也不把 0 条或摘要自述的数字发布出去。CI 在每次构建后自动执行，
 本地也可以手动跑，脚本是幂等的。
 
 **产物落点**：词源缓存 → `.cache/`；构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。
