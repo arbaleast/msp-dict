@@ -24,26 +24,28 @@ Canary 构建把两条**可辨识的探针**写进词库的首尾区域，导入
 探针刻意使用**合法的汉语拼音音节组合**（如 `cikutanzhen` 可切分为 `ci ku tan zhen`），
 避免 `mspdicttest` 这类非拼音串被微软拼音的全拼切分器忽略，造成假阴性。
 
-| 探针 | 拼音 | 候选词 | 词条数位置 |
+| 探针 | 拼音 | 候选词 | 物理位置 |
 |---|---|---|---|
-| 全拼探针 | `cikutanzhen` | 词库探针已生效 | 拼音字典序靠前（约第 2,000 条） |
-| 尾部探针 | `zuiweitan` | 词库尾部已生效 | 拼音字典序靠后（约第 19,800 条） |
+| 头部探针 | `cikutanzhen` | 词库探针已生效 | 拼音字典序靠前 |
+| 尾部探针 | `zuiweitan` | 词库尾部已生效 | 拼音字典序靠后 |
 
 两条探针的源词频设为极大值，保证在 `frequency` 模式下候选位为 1。
+具体落点是第几条记录不固定（随档位与词条数变化），以构建后 manifest 的
+`physical_index` / `byte_offset` 为准，不要记死数字。
 
 ## 生成 Canary 产物
 
 正式产物（`msp_lite.dat` 等）**永远不含探针**。Canary 是独立文件，不会覆盖正式产物。
 
 ```bash
-# 方式一：发布脚本（同时生成 msp_lite_canary.dat + msp_lite_canary.json）
-python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite --with-canary
-
-# 只生成 Canary，不重新构建正式三档（CI 用这个，更快）
+# 只生成 msp_lite_canary.dat + .json（CI 用这个，最快）
 python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite \
   --with-canary --canary-only --summary build_summary_canary.json
 
-# 方式二：单文件构建
+# 不带 --canary-only 时，会连正式三档一起重建，再额外产出 Canary
+python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite --with-canary
+
+# 单文件构建（不走发布脚本）
 python -m src.cli build .tmp/msp_full.txt -o .tmp/msp_lite_canary.dat \
   --profile lite --with-canary --manifest .tmp/msp_lite_canary.json
 ```
@@ -58,7 +60,8 @@ python -m src.cli build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --wit
 
 ## Manifest
 
-构建完成后会回读最终二进制，按真实物理位置写 manifest：
+构建完成后会回读最终二进制，按真实物理位置写 manifest（下面是**示意值**，
+词条数与索引随档位、词源变化，以实际生成的文件为准）：
 
 ```json
 {
@@ -138,7 +141,7 @@ python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.js
 
 1. `build_releases.py --with-canary --canary-only` 生成 canary；
 2. `check-canary` 检查，非 0 退出即阻断发布；
-3. 四个正式 DAT + canary DAT/JSON + 构建摘要一起作为 Actions artifact 上传；
-4. Release 附件同样包含 `msp_lite_canary.dat` 与 `msp_lite_canary.json`。
+3. 四个正式 DAT + canary DAT/JSON + 构建摘要作为 Actions artifact 上传（保留 30 天）；
+4. **Release 附件只有四个正式 DAT 加 `SHA256SUMS`，canary 不发布到 Release**。
 
 `[WINDOWS]` 维度在 CI 中**不会**变绿——这是设计使然，Windows 加载状态只能由人工在真机确认。

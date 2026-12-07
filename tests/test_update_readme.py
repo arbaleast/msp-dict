@@ -35,10 +35,12 @@ def test_render_stats_block_is_fixed_table():
     block = update_readme.render_stats_block(STATS)
 
     assert '| 文件 | 词条数 | 大小 | 适用场景 |' in block
-    assert '| **msp_lite.dat** | 19,992 | 869 KB | 日常高频主力档，日常使用首选 |' in block
-    assert '| msp_standard.dat | 49,202 | ~2 MB | 专业与百科扩充档，覆盖面更广 |' in block
-    assert '| msp_full.dat | 1,015,471 | ~52 MB | 全量归档档，用于存档 / 转其他输入法 |' in block
-    assert '| msp_win10.dat | 19,992 | 869 KB | 兼容副本（= msp_lite.dat） |' in block
+    assert '| **msp_lite.dat** | 19,992 | 869 KB | 核心主力档，旧版设置页可用（≤20 万条） |' in block
+    assert '| msp_standard.dat | 49,202 | ~2 MB | 扩充档，含单字，适合新版 App |' in block
+    assert '| msp_full.dat | 1,015,471 | ~52 MB | 全量归档，仅供存档 / 转其他输入法 |' in block
+    # 兼容副本不再占主表一行，改为表下备注
+    assert '| msp_win10.dat |' not in block
+    assert '> `msp_win10.dat`（19,992 条，869 KB）是 `msp_lite.dat` 的字节副本，仅为兼容旧下载链接。' in block
     assert block.startswith(update_readme.STATS_START)
     assert block.endswith(update_readme.STATS_END)
 
@@ -56,7 +58,7 @@ def test_update_readme_rewrites_stats_and_is_idempotent(tmp_path):
     assert update_readme.update_readme(readme, changed) is True
     first = readme.read_text(encoding='utf-8')
 
-    assert '| **msp_lite.dat** | 12,345 | 500 KB | 日常高频主力档，日常使用首选 |' in first
+    assert '| **msp_lite.dat** | 12,345 | 500 KB | 核心主力档，旧版设置页可用（≤20 万条） |' in first
     assert '| msp_standard.dat | 45,678 | ~3 MB |' in first
     assert '| msp_full.dat | 999,999 | ~38 MB |' in first
     assert first.count(update_readme.STATS_START) == 1
@@ -103,7 +105,8 @@ def test_load_stats_prefers_parsed_dat_over_summary(tmp_path):
 
     assert stats['msp_lite.dat']['count'] == written
     assert stats['msp_lite.dat']['size'] == (tmp_path / 'msp_lite.dat').stat().st_size
-    assert stats['msp_win10.dat']['count'] == written
+    # 不再用 lite 合成 win10：没有该文件就不写兼容副本那条
+    assert 'msp_win10.dat' not in stats
 
 
 def test_load_stats_falls_back_to_summary_without_dat(tmp_path):
@@ -114,7 +117,7 @@ def test_load_stats_falls_back_to_summary_without_dat(tmp_path):
     stats = update_readme.load_stats(tmp_path)
 
     assert stats['msp_lite.dat'] == {'count': 199, 'size': 4096}
-    assert stats['msp_win10.dat'] == {'count': 199, 'size': 4096}
+    assert 'msp_win10.dat' not in stats
 
 
 def test_load_stats_rejects_untrusted_dat(tmp_path):
@@ -210,8 +213,8 @@ def test_render_flags_diverged_compat_copy():
     }
     block = update_readme.render_stats_block(stats)
 
-    assert '| msp_win10.dat | 1 | 106 B | 兼容旧链接（当前与 msp_lite.dat 不一致，见构建日志） |' in block
-    assert '兼容副本（= msp_lite.dat）' not in block
+    assert '> `msp_win10.dat`（1 条，106 B）与 `msp_lite.dat` 不一致，见构建日志；表内按各自文件如实展示。' in block
+    assert '仅为兼容旧下载链接' not in block
 
 
 def test_render_keeps_copy_label_when_identical():
@@ -221,7 +224,7 @@ def test_render_keeps_copy_label_when_identical():
     }
     block = update_readme.render_stats_block(stats)
 
-    assert '| msp_win10.dat | 2 | 150 B | 兼容副本（= msp_lite.dat） |' in block
+    assert '> `msp_win10.dat`（2 条，150 B）是 `msp_lite.dat` 的字节副本，仅为兼容旧下载链接。' in block
 
 
 def test_multiple_copies_with_different_counts_warn(tmp_path, capsys):
@@ -237,3 +240,8 @@ def test_multiple_copies_with_different_counts_warn(tmp_path, capsys):
 
     assert stats['msp_lite.dat']['count'] == 2
     assert '存在多份产物且条数不同' in capsys.readouterr().out
+
+
+def test_render_stats_block_for_empty_stats():
+    """没有任何档位数据时返回空串，不发只有表头的空表。"""
+    assert update_readme.render_stats_block({}) == ''

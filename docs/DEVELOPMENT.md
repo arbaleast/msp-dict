@@ -44,11 +44,14 @@ python scripts/make_scale_samples.py
 python -m pytest tests -q
 ```
 
-`python scripts/update_readme.py` 会回读 `msp_*.dat`（仓库根或 `.tmp/dist/`，同名按 mtime 取最新）
-并按文件里真实存在的词条数刷新 README；只有在没有任何 DAT 可解析时才回退
-`build_summary.json`。最新那份文件损坏或解析结果不可信时脚本直接失败退出、不写 README，也不会退回旧副本 ——
-宁可不更新，也不把 0 条或摘要自述的数字发布出去。CI 在每次构建后自动执行，
-本地也可以手动跑，脚本是幂等的。
+`python scripts/update_readme.py` 会回读 `msp_*.dat`（仓库根或 `.tmp/dist/`，同名按 mtime 取最新），
+按文件里真实存在的词条数刷新 README：
+
+1. 优先解析 DAT；没有任何 DAT 可解析时才回退 `build_summary.json`；
+2. 最新文件损坏或解析结果不可信时直接失败退出、不写 README，也不退回旧副本；
+3. 脚本幂等，CI 每次构建后执行，本地也可手动跑。
+
+宁可不更新，也不把 0 条或摘要自述的数字发布出去。
 
 **产物落点**：词源缓存 → `.cache/`；构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。
 仓库根与源码树不生成散落文件；`.cache/` 与 `.tmp/` 均已在 `.gitignore` 中。
@@ -154,6 +157,9 @@ pip install -e ".[crawler]"
 ### 用法
 
 ```bash
+# 目标 DAT 必须已存在且会被整体改写，先复制一份
+cp .tmp/dist/msp_lite.dat .tmp/my_words.dat
+
 # 抓取所有源并写入词库（拼音自动补全）
 python -m crawler.cli update --all --mspinyin .tmp/my_words.dat
 
@@ -165,6 +171,9 @@ python -m crawler.cli update --wikipedia --moegirl --mspinyin .tmp/my_words.dat
 #   --proxy URL      代理地址
 #   --existing FILE  已有词库文件，用于去重
 ```
+
+`MSPinyinEditor.load()` 对不存在的文件抛 `FileNotFoundError`，所以 `.tmp/my_words.dat`
+不能凭空出现在命令里——先 `build` 一份或复制现有产物。
 
 ### 工作原理与产出
 
@@ -183,6 +192,28 @@ Fetcher 抓取纯词条
 
 > ⚠️ `update` 会**改写** `--mspinyin` 指定的 DAT 文件。建议先复制一份备份再操作。
 
+## 编辑器批量导入性能
+
+旧 `MSPinyinEditor.add_entry` 每条都线性扫描「待添加列表」，批量导入是 O(N²)。改成
+`text -> DictEntry` 哈希索引（`_index` + `_pending_add`）后单条 O(1)，并在 `parse_bytes`
+后重建索引，保证索引与底层列表一致。
+
+实测（同一台机器、`BatchImporter.import_txt`，仅导入不保存）：
+
+| 规模 | 旧实现（00aa6a0） | 新实现（导入） | 新实现（导入 + 保存） |
+|---:|---:|---:|---:|
+| 1,000 | 0.011 s | — | — |
+| 2,000 | 0.035 s | — | — |
+| 4,000 | 0.126 s | — | — |
+| 8,000 | 0.497 s | — | — |
+| 10,000 | 外推 ≈ 0.8 s | 0.026 s | 0.084 s |
+| 100,000 | 外推 ≈ 78 s | 0.255 s | 0.870 s |
+| 200,000 | 外推 ≈ 310 s | **0.552 s** | 1.858 s |
+| 300,000 | 外推 ≈ 700 s | **0.855 s** | 2.842 s |
+
+外推按 O(N²) 从 8,000 条的 0.497 s 计算；新实现 20 万条导入 0.55 s、含保存 1.86 s。
+复现方法与原始取证记录见 [Issue #3 诊断报告](ISSUE3_DIAGNOSIS.md)。
+
 ## 格式规范
 
 词库文件是微软拼音的 `mschxudp` 容器：
@@ -190,9 +221,20 @@ Fetcher 抓取纯词条
 ```
 Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳）
 词条偏移表: 4 字节 × 词条数
-词条记录: magic | hanzi_offset | 候选序号(1~9) | 0x06 | 0 | 2000纪元秒
-          | 拼音 UTF-16LE | 0x0000 | 词条 UTF-16LE | 0x0000
 ```
+
+记录区逐条布局（偏移相对记录起点）：
+
+| 偏移 | 字段 | 取值 |
+|---|---|---|
+| `+0x00` | magic | `0x00100010` |
+| `+0x04` | `hanzi_offset` | `18 + 拼音 UTF-16LE 字节数` |
+| `+0x06` | 候选序号 | 同一拼音下第几个候选，1–9 |
+| `+0x07` | 固定值 | `0x06` |
+| `+0x08` | 保留 | `0` |
+| `+0x0C` | 记录时间戳 | 2000-01-01 起的秒数（**不是词频**） |
+| `+0x10` | 拼音 | UTF-16LE，`a-z` 与 `'`，≤32 单元，`0x0000` 结尾 |
+| 词区 | 词条 | UTF-16LE，1–64 单元，`0x0000` 结尾 |
 
 - 拼音只允许小写 `a-z` 与音节分隔符 `'`，最多 32 个 UTF-16 单元；
 - 词条最多 64 个 UTF-16 单元；
@@ -209,11 +251,13 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 | `.cache/sources_metadata.json` | `scripts/download_frost.py` | 每个下载源的 URL / 状态 / 时间 / 大小 / **SHA-256** |
 | `msp_full.meta.json` | `scripts/merge.py` | 基础源与扩展源各自的 SHA-256、合并条数、可写入条数、产物 SHA-256 |
 | `<输出名>.meta.json` | `crawler/pipeline.py` | 采集输出的条目数与 SHA-256、各数据源贡献条数 |
-| `SHA256SUMS` | CI | 四个 Release 产物的 SHA-256 清单 |
+| `SHA256SUMS` | CI | 四个 Release 产物的 SHA-256 清单（canary 只进 artifact，不进 Release） |
 
 ## 自动更新流程
 
-GitHub Actions **每月 1 日**运行（主 04:17 UTC / 备 12:17 UTC 兜底）：
+GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron；
+GitHub 的 schedule 可能延迟十几小时，所以不设第二条兜底 cron（避免同一批数据跑两遍、
+跨天多出一个 Release）。需要补跑时用 `workflow_dispatch`，tag 绑定当月，重跑只更新同一页。
 
 ```
 下载源词库（30+ 文件，约 140MB，含扩展源；三镜像回退）
@@ -248,19 +292,24 @@ msp-dict/
 │   ├── exporter.py            # 导出 txt / csv / json
 │   ├── importer.py            # 导入 txt / csv / Rime（拼音必填）
 │   └── cli.py                 # 命令行入口
-├── scripts/                   # 正式流水线脚本（5 个）
+├── scripts/                   # 正式流水线脚本（5 个）+ 交付门禁脚本
 │   ├── download_frost.py      # 下载 rime-ice / rime-frost / 扩展源到 .cache/（三镜像回退）
 │   ├── merge.py               # 合并 Rime 源 -> .tmp/msp_full.txt（保留多音字各读音）
 │   ├── build_releases.py      # 三档 DAT + 兼容副本 + Canary + 构建摘要
 │   ├── make_scale_samples.py  # 1w/3w/5w/10w 梯度测试包
-│   └── update_readme.py       # 自动刷新 README 统计
+│   ├── update_readme.py       # 自动刷新 README 统计
+│   ├── verify.sh              # 本地/钩子统一校验（pytest + 结构检查）
+│   ├── install-hooks.sh       # 安装 pre-push 钩子，强制跑 verify.sh
+│   ├── gen_release_notes.py   # 用 DAT 真值渲染 Release 正文
+│   └── gen_report.py          # 生成单页 HTML 验收报告到 .dsh-reports/
 ├── tests/                     # pytest（fixtures/ 下是真实 Windows 样本与 SCEL 样本）
 ├── crawler/                   # 可选词条采集器
 ├── docs/
 │   ├── DEVELOPMENT.md         # 本文件
 │   ├── RECOVERY.md            # 卡死恢复流程
 │   ├── CANARY_TESTING.md      # 探针测试指南
-│   └── ISSUE3_DIAGNOSIS.md    # 导入失败的实证诊断
+│   ├── ISSUE3_DIAGNOSIS.md    # 导入失败的实证诊断
+│   └── release-notes-template.md  # Release 正文模板（CI 消费）
 ├── AGENTS.md                  # Agent 入口（规则正文在 .trellis/spec/）
 ├── pyproject.toml             # 项目元数据 + pytest / coverage 配置
 └── README.md

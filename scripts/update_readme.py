@@ -9,7 +9,7 @@
      既不用 0 条覆盖，也不拿摘要顶替
 
 更新内容:
-  * <!-- STATS:START --> ... <!-- STATS:END --> 之间的四档下载表
+  * <!-- STATS:START --> ... <!-- STATS:END --> 之间的三档主表（win10 兼容副本另作备注）
   * <!-- TAGLINE:START --> ... <!-- TAGLINE:END --> 之间的宣传语词条数
   * 顶部徽章里的「万条」数字
   * <!-- BUILD_DATE: YYYY-MM-DD -->
@@ -39,15 +39,16 @@ TAGLINE_START = '<!-- TAGLINE:START -->'
 TAGLINE_END = '<!-- TAGLINE:END -->'
 
 SCENES = {
-    'msp_lite.dat': '日常高频主力档，日常使用首选',
-    'msp_standard.dat': '专业与百科扩充档，覆盖面更广',
-    'msp_full.dat': '全量归档档，用于存档 / 转其他输入法',
-    'msp_win10.dat': '兼容副本（= msp_lite.dat）',
+    'msp_lite.dat': '核心主力档，旧版设置页可用（≤20 万条）',
+    'msp_standard.dat': '扩充档，含单字，适合新版 App',
+    'msp_full.dat': '全量归档，仅供存档 / 转其他输入法',
+    # 只能用于表下备注（句子以「是」开头，塞进表格列里语义会断）
+    'msp_win10.dat': '是 `msp_lite.dat` 的字节副本，仅为兼容旧下载链接',
 }
 
 # 兼容副本与 lite 分化时的文案：说明差异，而不是继续声称「完全一致」
 SCENES_DIVERGED = {
-    'msp_win10.dat': '兼容旧链接（当前与 msp_lite.dat 不一致，见构建日志）',
+    'msp_win10.dat': '与 `msp_lite.dat` 不一致，见构建日志；表内按各自文件如实展示',
 }
 
 
@@ -60,6 +61,7 @@ def format_size(size_bytes: int) -> str:
 
 
 DAT_FILES = ['msp_lite.dat', 'msp_standard.dat', 'msp_full.dat', 'msp_win10.dat']
+MAIN_TIERS = DAT_FILES[:3]
 
 
 def _search_dirs(root: Path):
@@ -175,31 +177,40 @@ def load_stats(root: Path) -> dict:
     stats = {name: {'count': value['count'], 'size': value['size']}
              for name, value in from_files.items()}
     stats = {**adaptive, **stats}
-    if 'msp_win10.dat' not in stats and 'msp_lite.dat' in stats:
-        print("  Warning: 缺少 msp_win10.dat，按 msp_lite.dat 展示兼容副本")
-        stats['msp_win10.dat'] = dict(stats['msp_lite.dat'])
+    if 'msp_win10.dat' not in stats:
+        print("  Warning: 没有 msp_win10.dat 可解析，README 不写兼容副本备注")
     return stats
 
 
 def render_stats_block(stats: dict) -> str:
+    """三档主表 + 兼容副本备注（`msp_win10.dat` 不进主表，避免被当成第四档）。
+
+    没有任何档位数据时返回空串：宁可不写，也不发出只有表头的空表。
+    """
+    if not any(stats.get(name) for name in MAIN_TIERS):
+        return ''
     lines = [
         STATS_START,
         '| 文件 | 词条数 | 大小 | 适用场景 |',
         '|:---|---:|---:|:---|',
     ]
-    lite = stats.get('msp_lite.dat')
-    for filename in DAT_FILES:
+    for filename in MAIN_TIERS:
         item = stats.get(filename)
         if not item:
             continue
         count = f"{item['count']:,}" if item.get('count') is not None else 'N/A'
-        size = format_size(item['size'])
         name = f'**{filename}**' if filename == 'msp_lite.dat' else filename
-        scene = SCENES[filename]
-        if (filename == 'msp_win10.dat' and lite
-                and (lite['count'] != item['count'] or lite['size'] != item['size'])):
-            scene = SCENES_DIVERGED[filename]
-        lines.append(f'| {name} | {count} | {size} | {scene} |')
+        lines.append(f'| {name} | {count} | {format_size(item["size"])} | {SCENES[filename]} |')
+
+    win10 = stats.get('msp_win10.dat')
+    lite = stats.get('msp_lite.dat')
+    if win10:
+        count = f"{win10['count']:,}" if win10.get('count') is not None else 'N/A'
+        diverged = bool(lite) and (lite['count'] != win10['count']
+                                   or lite['size'] != win10['size'])
+        scene = SCENES_DIVERGED['msp_win10.dat'] if diverged else SCENES['msp_win10.dat']
+        lines.append('')
+        lines.append(f'> `msp_win10.dat`（{count} 条，{format_size(win10["size"])}）{scene}。')
     lines.append(STATS_END)
     return '\n'.join(lines)
 
