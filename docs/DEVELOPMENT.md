@@ -99,8 +99,9 @@ python -m pytest tests -q
 | `--profiles` | `lite,standard,full` | 要构建的档位 |
 | `--timestamp` | `0`（用当前时间） | 固定时间戳以获得可复现产物 |
 | `--summary` | `build_summary.json` | 构建摘要文件名（相对 `--output-dir`） |
-| `--with-canary` | 关 | 额外生成 `<profile>_canary.dat` + `.json` |
-| `--canary-only` | 关 | 只生成 Canary（必须配合 `--with-canary`） |
+| `--no-canary` | 关 | 不注入探针、不写 manifest（纯净构建） |
+| `--with-canary` | 关 | 兼容旧流程：另出独立的 `<profile>_canary.dat` + `.json` |
+| `--canary-only` | 关 | 只生成独立 Canary（必须配合 `--with-canary`） |
 | `--canary-pinyin` / `--canary-word` | 默认探针 | 成对使用、可重复 |
 
 </details>
@@ -264,13 +265,14 @@ GitHub 的 schedule 可能延迟十几小时，所以不设第二条兜底 cron�
 下载源词库（30+ 文件，约 140MB，含扩展源；三镜像回退）
   → merge.py 合并去重（同词同读音保留，多音字各读音都保留，剔除无拼音项）
   → build_releases.py 构建 lite / standard / full + msp_win10.dat
-  → validate 逐文件校验（失败即阻断发布）
-  → build_releases.py --with-canary 生成诊断产物 → check-canary 校验
+    （三档默认内置探针，同目录写出 msp_<profile>.json）
+  → validate + check-canary 逐档校验（失败即阻断发布）
   → update_readme.py 刷新 README 统计 → 提交 → 发布 Release
   → 生成 SHA256SUMS → 淘汰第 4 个及更早的历史版本
 ```
 
-正式产物与 Canary 产物完全隔离：Canary 只生成 `msp_lite_canary.dat`，不会污染三档词库。
+探针默认就在三档正式产物里（各 2 条，用户按 README 打的诊断词即是它们）；
+`--no-canary` 可产出纯净词库，旧的独立 `*_canary.dat` 仍由 `--with-canary` 保留。
 
 ## 项目结构
 

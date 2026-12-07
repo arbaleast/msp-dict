@@ -26,11 +26,11 @@ README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 |---|---|---|---|
 | `download_frost.py` | rime-ice / rime-frost + 扩展源 release | `.cache/rime-*.txt`、`.cache/ext-*.dict.yaml` | 基础源缺失即失败；扩展源失败只告警（`--strict-ext` 可收紧）；`.cache/` 不入库 |
 | `merge.py` | `.cache/rime-*.txt` + `.cache/ext-*` | `.tmp/msp_full.txt`、根 `CHANGELOG.md` | 基础源缺失直接失败；扩展源强过滤（纯中文、2~6 字、拼音合法）；同词基础源优先；无拼音/词频<1 剔除并计数 |
-| `build_releases.py` | `.tmp/msp_full.txt` | `.tmp/dist/` 下 4 个 DAT + `build_summary.json` | 逐档 validate，非 0 退出阻断；`msp_win10.dat` 必须是 lite 的字节副本；摘要须同时记录 `entries`（构建器计数）与 `entries_parsed`（回读文件），不等即失败 |
+| `build_releases.py` | `.tmp/msp_full.txt` | `.tmp/dist/` 下 4 个 DAT + 每档 `msp_<profile>.json` + `build_summary.json` | 默认给三档注入探针并写 manifest；`--no-canary` 产出纯净词库；逐档 validate，非 0 退出阻断；`msp_win10.dat` 必须是 lite 的字节副本；摘要须同时记录 `entries`（构建器计数）与 `entries_parsed`（回读文件），不等即失败 |
 | `make_scale_samples.py` | `.tmp/msp_full.txt` | `.tmp/scale_samples/` | 仅用于压测不同规模的构建/解析/校验，不随 Release 发布 |
 | `update_readme.py` | `msp_*.dat`（根 / `.tmp/dist/`），无 DAT 时回退 `build_summary.json` | README 统计块 | 词条数以**文件解析**为准，摘要只兜底；两者漂移告警；解析不可信（抛错/结构告警/坏记录）直接失败退出、不写 README；统计块标记必须保留 |
 | `gen_release_notes.py` | 四个 `msp_*.dat` + 模板 + 上一版正文（可选）+ `CHANGELOG.md` | `release_notes.md` | 模板必须含 `{{TAG}}` `{{CHANGES}}` `{{TABLE_HEADER}}` `{{TABLE}}` 各一次（表头由脚本注入）；`--no-compare` 用于补写历史正文 | 正文以「本次更新」为主（条数变化 / 数据源规模 / 格式状态），安装与数据来源留在 README；表格词条数必须回读 DAT，禁止用摘要自述；缺产物即失败 |
-| `build_releases.py --with-canary` | `.tmp/msp_full.txt` | `msp_<profile>_canary.dat` + `.json` | 独立产物，绝不覆盖正式 DAT；需有词条上限的档位 |
+| `build_releases.py --with-canary` | `.tmp/msp_full.txt` | `msp_<profile>_canary.dat` + `.json` | 兼容旧流程的独立产物，绝不覆盖正式 DAT；正式 DAT 本身已内置探针 |
 
 ## 档位参数（`src/profiles.py`，改这里即改发布策略）
 

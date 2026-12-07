@@ -35,19 +35,22 @@ Canary 构建把两条**可辨识的探针**写进词库的首尾区域，导入
 
 ## 生成 Canary 产物
 
-正式产物（`msp_lite.dat` 等）**永远不含探针**。Canary 是独立文件，不会覆盖正式产物。
+三档正式产物**默认内置探针**：`build_releases.py` 直接写出 `msp_<profile>.dat`
+与同名 manifest（`msp_<profile>.json`），CI 校验的就是用户下载到的那份文件。
 
 ```bash
-# 只生成 msp_lite_canary.dat + .json（CI 用这个，最快）
-python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite \
-  --with-canary --canary-only --summary build_summary_canary.json
+# 默认：三档正式产物 + 内置探针 + manifest（CI 用这个）
+python scripts/build_releases.py --input .tmp/msp_full.txt --summary build_summary.json
 
-# 不带 --canary-only 时，会连正式三档一起重建，再额外产出 Canary
+# 纯净构建：不注入探针、不写 manifest（本地调试用）
+python scripts/build_releases.py --input .tmp/msp_full.txt --no-canary
+
+# 兼容旧流程：额外产出独立的 msp_<profile>_canary.dat + .json
 python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite --with-canary
 
 # 单文件构建（不走发布脚本）
-python -m src.cli build .tmp/msp_full.txt -o .tmp/msp_lite_canary.dat \
-  --profile lite --with-canary --manifest .tmp/msp_lite_canary.json
+python -m src.cli build .tmp/msp_full.txt -o .tmp/msp_lite_probe.dat \
+  --profile lite --with-canary --manifest .tmp/msp_lite_probe.json
 ```
 
 自定义探针（`--canary-pinyin` 与 `--canary-word` 必须成对、可重复）：
@@ -88,7 +91,7 @@ python -m src.cli build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --wit
 ## 四维检查
 
 ```bash
-python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
+python -m src.cli check-canary msp_lite.dat --manifest msp_lite.json
 ```
 
 输出固定四个维度，互不替代：
@@ -105,7 +108,7 @@ python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.js
 
 ## Windows 实测闭环
 
-1. 把 `msp_lite_canary.dat` 导入「用户自定义短语」：
+1. 把正式的 `msp_lite.dat` 导入「用户自定义短语」：
    设置 → 时间和语言 → 语言和区域 → 中文(简体，中国) … → 语言选项 →
    微软拼音 … → 键盘选项 → 词库和自学习 → **添加或编辑自定义短语** → 导入。
 2. 打开记事本，盲打 `cikutanzhen`，应出现「词库探针已生效」；
@@ -113,7 +116,7 @@ python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.js
 3. 回到同一页面点 **导出**，得到 Windows 写回的 `.dat`，再跑一次：
 
    ```bash
-   python -m src.cli check-canary <导出的.dat> --manifest msp_lite_canary.json
+   python -m src.cli check-canary <导出的.dat> --manifest msp_lite.json
    ```
 
    探针仍在、词条数不减少 = Windows 没有静默截断。
@@ -130,18 +133,17 @@ python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.js
 ## 边界与限制
 
 - 探针依赖「同拼音按词频排序」的 `frequency` 模式；`--rank-mode position` 不做 Canary。
-- `full` 档没有词条上限，不生成 Canary；Canary 只针对 `lite` / `standard`。
-- 探针词条会计入 profile 上限（先给普通词条预留 `limit - 探针数` 个名额），
-  因此 Canary 总量不会突破档位上限。
+- 三档都注入探针；`lite` / `standard` 先给普通词条预留 `limit - 探针数` 个名额，
+  总量不会突破档位上限；`full` 无上限，总量只在原基础上 +2。
 - Canary 构建同样走完整清洗与序列化路径，探针不会被去重逻辑误删（有单元测试守护）。
 
 ## CI 中的位置
 
 `.github/workflows/biweekly-build.yml` 在正式三档构建后：
 
-1. `build_releases.py --with-canary --canary-only` 生成 canary；
-2. `check-canary` 检查，非 0 退出即阻断发布；
-3. 四个正式 DAT + canary DAT/JSON + 构建摘要作为 Actions artifact 上传（保留 30 天）；
-4. **Release 附件只有四个正式 DAT 加 `SHA256SUMS`，canary 不发布到 Release**。
+1. `build_releases.py` 一次性产出三档正式 DAT（内置探针）+ `msp_<profile>.json`；
+2. 逐档 `validate` + `check-canary`，任一非 0 退出即阻断发布；
+3. 正式 DAT + manifest + 构建摘要作为 Actions artifact 上传（保留 30 天）；
+4. **Release 附件只有正式 DAT 加 `SHA256SUMS`，manifest 不发布到 Release**。
 
 `[WINDOWS]` 维度在 CI 中**不会**变绿——这是设计使然，Windows 加载状态只能由人工在真机确认。
