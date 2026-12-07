@@ -290,7 +290,7 @@ python -m src.cli check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dis
 
 ## 开源协议
 
-- **代码**：MIT，`pyproject.toml` 中声明 `license = { text = "MIT" }`。
+- **代码**：MIT，全文见 [LICENSE](LICENSE)（`pyproject.toml` 同步声明 `license = { text = "MIT" }`）。
 - **词库内容**：版权归各上游词库所有，按各自声明的协议分发（Rime 系词库与百科源各不相同，
   引用前请核对上游仓库的 LICENSE）。
 - 本项目只做词条形态转换（写成 `mschxudp`）与清洗排序，不改变词条内容的归属。

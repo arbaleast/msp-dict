@@ -31,7 +31,9 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: python -m pip install --upgrade pip pytest requests pypinyin pyyaml
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test,crawler]"
 
       - name: Run pytest
         run: python -m pytest tests -q
@@ -41,3 +43,11 @@ jobs:
           python -m src.cli --help
           python -m src.cli validate --help
           python -m crawler.cli --help
+          msp-dict --help
+
+      - name: Guard .env is never tracked
+        shell: bash
+        run: |
+          # .env 里是本机凭据（SOGOU_COOKIE），一旦被 git add 就必须让 CI 变红
+          # 用 '*.env' 覆盖子目录，且不会误伤 .env.example
+          ! git ls-files '*.env' | grep -q .

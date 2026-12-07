@@ -312,6 +312,8 @@ msp-dict/
 │   └── release-notes-template.md  # Release 正文模板（CI 消费）
 ├── AGENTS.md                  # Agent 入口（规则正文在 .trellis/spec/）
 ├── pyproject.toml             # 项目元数据 + pytest / coverage 配置
+├── LICENSE                    # MIT
+├── .env.example               # 凭据模板（复制为 .env，后者已被 gitignore）
 └── README.md
 ```
 

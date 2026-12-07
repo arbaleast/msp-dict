@@ -384,30 +384,21 @@ class Win10MSPinyinBuilder:
         logger.info("已保存: %s (%d 词条, %.1f MB)", filepath, self.stats.accepted, size / 1024 / 1024)
 
 
-class Win10MSPinyinParser:
-    """兼容旧接口：委托给 src.parser.MSPinyinParser。"""
-
-    def __init__(self):
-        self.words: List[Tuple[str, str, int]] = []
-
-    def load(self, filepath: str) -> int:
-        from .parser import MSPinyinParser
-
-        parser = MSPinyinParser()
-        count = parser.load(filepath)
-        self.words = [(e.text, e.pinyin, e.rank) for e in parser.entries]
-        return count
-
-
 if __name__ == '__main__':
+    import tempfile
+
+    from .parser import MSPinyinParser
+
     logging.basicConfig(level=logging.INFO)
     builder = Win10MSPinyinBuilder()
     for word, py in [("中国", "zhongguo"), ("北京", "beijing"), ("上海", "shanghai")]:
         builder.add_word(word, py, rank=1)
 
-    builder.save('/tmp/test_win10_fixed.dat')
-    parser = Win10MSPinyinParser()
-    count = parser.load('/tmp/test_win10_fixed.dat')
-    print(f"\n解析结果: {count} 词条")
-    for word, py, rank in parser.words:
-        print(f"  {word}: {py} (候选位={rank})")
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        dat_path = os.path.join(tmp_dir, 'test_win10_fixed.dat')
+        builder.save(dat_path)
+        parser = MSPinyinParser()
+        count = parser.load(dat_path)
+        print(f"\n解析结果: {count} 词条")
+        for entry in parser.entries:
+            print(f"  {entry.text}: {entry.pinyin} (候选位={entry.rank})")
