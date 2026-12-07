@@ -1,12 +1,10 @@
 """
 Canary 诊断探针：验证 .dat 词库是否真的被 Windows 微软拼音加载。
 
-发布形态
---------
-* ``scripts/build_releases.py`` 默认把默认探针注入三档正式产物
-  （``msp_lite.dat`` / ``msp_standard.dat`` / ``msp_full.dat``），并在同目录写
-  ``msp_<profile>.json`` manifest；``--no-canary`` 产出不含探针的纯净词库。
-* 独立的 ``msp_<profile>_canary.dat`` + ``.json`` 仍可由 ``--with-canary`` 生成，供对比调试。
+零污染设计
+----------
+* 正式产物（``msp_lite.dat`` / ``msp_standard.dat`` / ``msp_full.dat``）**永远不含探针**；
+  探针只存在于独立的 ``msp_lite_canary.dat`` + ``msp_lite_canary.json``。
 * 探针在普通词条完成筛选/去重/截断之后注入，随后走与普通词条**完全相同**的
   二进制序列化与 Offset Table 生成路径。
 * 构建后立即**回读二进制文件**，确认探针的真实物理索引与字节偏移；

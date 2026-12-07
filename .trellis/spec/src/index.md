@@ -11,7 +11,7 @@
 | `editor.py` | 增删词条（哈希索引 O(1)）、保存重建 | 不在保存时改变同音候选顺序 |
 | `importer.py` | TXT/CSV/Rime 批量导入、拼音规范化与拦截 | 不接收无拼音/非法拼音词条 |
 | `profiles.py` | lite/standard/full 档位参数 | 不含具体词条数据 |
-| `canary.py` | 诊断探针定义、探针物理定位（独立回读路径）、manifest 生成 | 不参与词条清洗；`build_releases.py` 默认调用它给三档正式产物注入探针 |
+| `canary.py` | 诊断探针定义、探针物理定位（独立回读路径）、manifest 生成 | 不参与正式产物构建 |
 | `cli.py` | 子命令编排与用户输出 | 不内联二进制逻辑 |
 | `converter.py` / `exporter.py` | Rime 互转 / txt·csv·json 导出 | 不改写 DAT 协议 |
 
@@ -22,11 +22,10 @@
 - 上限：拼音 ≤32 UTF-16 单元、词条 ≤64、同拼音候选 ≤9。词条总数不是格式约束，规模由 `src/profiles.py` 的档位决定。
 - 长度一律用 `utf16_units()` / `encode('utf-16-le')` 的字节数，禁止用 `len(str)` 推算偏移。
 
-## Canary 诊断构建（正式产物默认内置）
+## Canary 诊断构建（零污染）
 
-- 三档正式产物（`msp_lite.dat` / `msp_standard.dat` / `msp_full.dat`）**默认各含 2 条探针**，
-  并在同目录写 `msp_<profile>.json` manifest；`--no-canary` 才产出纯净词库。
-  `msp_win10.dat` 是 lite 的字节副本，因此同样带探针。
+- 正式产物（`msp_lite.dat` / `msp_standard.dat` / `msp_full.dat` / `msp_win10.dat`）**永远不含探针**；
+  探针只出现在独立的 `msp_<profile>_canary.dat` + `msp_<profile>_canary.json`。
 - 注入时机：普通词条筛选、去重、截断（`limit - canary_count`）**之后**，探针走与普通词条
   完全相同的序列化路径。
 - 探针用超大源词频（`CANARY_SOURCE_RANK`）确保同拼音下拿到候选位 1；manifest 里记录的

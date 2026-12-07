@@ -82,12 +82,11 @@ App 的设置页不做全量物化，2026-12-07 实测导入 223 万条后仍可
 
 1. 打开 [Releases 页面](https://github.com/arbaleast/msp-dict/releases/latest)，按下面的版本选择下载一个 `.dat`
 2. 按[导入步骤](#导入步骤)导入你正在用的输入法
-3. 打开记事本打 `cikutanzhen`，候选里出现「词库探针已生效」即说明词库已生效；
-   再打 `zuiweitan` 出现「词库尾部已生效」，说明尾部没有被截断
+3. 打开记事本打 `chuyinweilai`，候选里出现「初音未来」即说明词库已生效
 
 > [!NOTE]
-> 发布产物**默认内置**这两条诊断探针（见 [Canary 探针](#canary-探针)），它们只用于确认导入成功。
-> 本地想要不带探针的纯净词库，构建时加 `--no-canary`。
+> 发布产物里**没有**探针词条（探针只写进单独的 `*_canary.dat`，见 [Canary 探针](#canary-探针)）。
+> 「打一个诊断词看有没有输出」只适用于自建探针词库，不能用来验证 Release 版是否导入成功。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -261,16 +260,14 @@ python -m crawler.cli update --all --mspinyin .tmp/my_words.dat
 
 ### Canary 探针
 
-三档正式产物**默认内置**两条诊断探针（`cikutanzhen` →「词库探针已生效」、
-`zuiweitan` →「词库尾部已生效」），并随包生成 `msp_<profile>.json` manifest，
-用来确认 Windows 到底有没有加载成功、尾部有没有被截断：
+`--with-canary` 会在词库首尾注入两个诊断词条并生成 manifest，用来确认 Windows
+到底有没有加载成功、尾部有没有被截断。**探针只进 `*_canary.dat`，正式产物一个都没有**，
+所以 Release 里的 `msp_lite.dat` 打不出探针词：
 
 ```bash
-python scripts/build_releases.py --input .tmp/msp_full.txt
-python -m src.cli check-canary .tmp/dist/msp_lite.dat --manifest .tmp/dist/msp_lite.json
+python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite --with-canary
+python -m src.cli check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dist/msp_lite_canary.json
 ```
-
-只需要纯净词库时加 `--no-canary`；旧的独立 `*_canary.dat` 仍可由 `--with-canary` 产出。
 
 探针原理、四维输出与实机闭环步骤见 [Canary 探针测试](docs/CANARY_TESTING.md)。
 
