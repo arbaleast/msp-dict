@@ -100,7 +100,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "没有更新，跳过提交"
           else
-            git commit -m "Daily build: $TODAY"
+            git commit -m "Monthly build: $TODAY"
             git push
             echo "已推送更新"
           fi
