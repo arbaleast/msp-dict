@@ -87,7 +87,7 @@ type RawEntry struct {
 }
 
 // ParseRimeContent parses Rime dict text into (word, pinyin, freq) entries.
-func ParseRimeContent(content string) []RawEntry {
+func ParseRimeContent(content string) ([]RawEntry, error) {
 	var entries []RawEntry
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
@@ -124,7 +124,10 @@ func ParseRimeContent(content string) []RawEntry {
 			}
 		}
 	}
-	return entries
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("解析 Rime 词源失败（单行可能超过 4 MiB 上限）: %w", err)
+	}
+	return entries, nil
 }
 
 func hasDigit(s string) bool {
@@ -150,7 +153,7 @@ func FlattenConstantFreq(filename string, entries []RawEntry) []RawEntry {
 }
 
 // ParseExtendedDict parses fcitx5/rime exported extended YAML dictionaries.
-func ParseExtendedDict(content string) []RawEntry {
+func ParseExtendedDict(content string) ([]RawEntry, error) {
 	var entries []RawEntry
 	inBody := false
 	scanner := bufio.NewScanner(strings.NewReader(content))
@@ -176,7 +179,10 @@ func ParseExtendedDict(content string) []RawEntry {
 			entries = append(entries, RawEntry{Word: word, Pinyin: py, Freq: 1})
 		}
 	}
-	return entries
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("解析扩展词典失败（单行可能超过 4 MiB 上限）: %w", err)
+	}
+	return entries, nil
 }
 
 // CleanExtended filters extended entries to pure CJK, 2..6 UTF-16 units, valid normalized pinyin.
@@ -534,7 +540,11 @@ func RunMerge(opts MergeOptions) (int, error) {
 			missingRequired = append(missingRequired, name)
 			continue
 		}
-		parsed := FlattenConstantFreq(name, ParseRimeContent(string(data)))
+		parsed, parseErr := ParseRimeContent(string(data))
+		if parseErr != nil {
+			return 0, fmt.Errorf("%s: %w", name, parseErr)
+		}
+		parsed = FlattenConstantFreq(name, parsed)
 		entriesList = append(entriesList, parsed)
 		usedBase = append(usedBase, name)
 	}
@@ -567,8 +577,16 @@ func RunMerge(opts MergeOptions) (int, error) {
 				}
 				continue
 			}
+			parsedExt, parseErr := ParseExtendedDict(string(data))
+			if parseErr != nil {
+				if opts.StrictExt {
+					return 0, fmt.Errorf("%s: %w", spec.Filename, parseErr)
+				}
+				fmt.Fprintf(os.Stderr, "Warning: 解析扩展源 %s 失败（已跳过）: %v\n", spec.Filename, parseErr)
+				continue
+			}
 			usedExt = append(usedExt, spec.Filename)
-			for _, e := range ParseExtendedDict(string(data)) {
+			for _, e := range parsedExt {
 				if code, ok := CleanExtended(e.Word, e.Pinyin); ok {
 					e.Pinyin = code
 					e.Source = spec.Source
@@ -637,7 +655,7 @@ func RunMerge(opts MergeOptions) (int, error) {
 }
 
 func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCount, usableCount int, extFiles []string, mergeStats map[string]int) error {
-	var sources []map[string]any
+	sources := make([]map[string]any, 0)
 	addSource := func(name, kind string) {
 		p := filepath.Join(cacheDir, name)
 		info, err := os.Stat(p)
