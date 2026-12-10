@@ -336,7 +336,8 @@ msp-dict/
 │   └── gen_report.py          # 生成单页 HTML 验收报告到 .dsh-reports/
 ├── docs/
 │   ├── DEVELOPMENT.md         # 本文件
-│   ├── DIFF.md                # msp-dict diff 语义对比规格与手册（规格定稿，待实施）
+│   ├── DIFF.md                # msp-dict diff 语义对比规格与手册（已实现）
+│   ├── PATCH.md               # msp-dict patch 定制补丁规格与手册（已实现）
 │   ├── RECOVERY.md            # 卡死恢复流程
 │   ├── CANARY_TESTING.md      # 探针测试指南
 │   ├── ISSUE3_DIAGNOSIS.md    # 导入失败的实证诊断
@@ -349,7 +350,8 @@ msp-dict/
 
 ## 相关文档
 
-- [msp-dict diff 语义对比规格（状态：规格定稿，待实施）](DIFF.md)
+- [msp-dict diff 语义对比规格（状态：已实现）](DIFF.md)
+- [msp-dict patch 定制补丁规格（状态：已实现）](PATCH.md)
 - [卡死恢复流程](RECOVERY.md)
 - [Canary 探针测试](CANARY_TESTING.md)
 - [Issue #3 诊断报告](ISSUE3_DIAGNOSIS.md)

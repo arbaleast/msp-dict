@@ -35,6 +35,7 @@
 | 新增或修改测试 | `.trellis/spec/tests/index.md` | 动手前 |
 | 提交信息、命名、错误处理 | `.trellis/spec/guides/conventions.md` | 提交前 |
 | 语义对比（`diff`）规格与验收 | `docs/DIFF.md` | 实施或改动前 |
+| 定制补丁（`patch`）规格与验收 | `docs/PATCH.md` | 实施或改动前 |
 | 排查导入失败 / 格式根因 | `docs/ISSUE3_DIAGNOSIS.md` | 处理 Issue #3 类问题 |
 | 验证词库是否真被 Windows 加载 | `docs/CANARY_TESTING.md` | 跑探针 / 解读 check-canary |
 

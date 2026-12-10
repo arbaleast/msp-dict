@@ -1,6 +1,6 @@
 # `msp-dict diff` 语义对比规格与手册
 
-> 状态：规格定稿（待实施） — 对应包 `internal/mschxudp` 与 `cmd/msp-dict`
+> 状态：已实现 — 对应包 `internal/mschxudp` 与 `cmd/msp-dict`
 
 ---
 
