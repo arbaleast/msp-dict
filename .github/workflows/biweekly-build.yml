@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '17 4 1 * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build, validate, and upload artifacts only (skip commit/push, release publish, and release cleanup)"
+        type: boolean
+        default: true
 
 concurrency:
   group: biweekly-build
@@ -23,6 +28,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.26'
+          cache: false
 
       - name: Run tests
         run: go test ./...
@@ -36,7 +42,8 @@ jobs:
       - name: Merge RIME sources
         run: |
           echo "=== 合并词库（剔除无拼音的纯词频表） ==="
-          ./msp-dict merge --output . --changelog CHANGELOG.md
+          mkdir -p .tmp
+          ./msp-dict merge --output . --changelog .tmp/merge_changelog.md
 
       - name: Build release DAT files (lite / standard / full + canary)
         run: |
@@ -71,22 +78,25 @@ jobs:
             msp_lite_canary.json
             build_summary.json
             build_summary_canary.json
+            msp_full.meta.json
           retention-days: 30
           if-no-files-found: warn
 
       - name: Update README stats
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         run: |
           echo "=== 更新 README.md 统计信息 ==="
           ./msp-dict update-readme
           echo "=== README 更新完成 ==="
 
       - name: Commit and push
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         run: |
           TODAY=$(date +%Y-%m-%d)
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
-          git add README.md CHANGELOG.md
+          git add README.md
           if git diff --cached --quiet; then
             echo "没有更新，跳过提交"
           else
@@ -96,6 +106,7 @@ jobs:
           fi
 
       - name: Update release
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -118,7 +129,7 @@ jobs:
           fi
 
           ./msp-dict gen-release-notes --tag "$TAG" --dat-dir . \
-            --template docs/release-notes-template.md --changelog CHANGELOG.md \
+            --template docs/release-notes-template.md --changelog .tmp/merge_changelog.md \
             "${PREV_ARGS[@]}" --output release_notes.md
           sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
           ASSETS="msp_lite.dat msp_standard.dat msp_full.dat SHA256SUMS"
@@ -131,11 +142,12 @@ jobs:
           fi
 
       - name: Prune old releases (keep 3)
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release list --limit 100 --json tagName,createdAt \
-            --jq 'sort_by(.createdAt) | reverse | .[3:] | .[].tagName' > old_releases.txt
+            --jq 'sort_by(.createdAt) | reverse | [.[] | select(.tagName | test("^v[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}$"))][3:] | .[].tagName' > old_releases.txt
           if [ -s old_releases.txt ]; then
             while read -r tag; do
               echo "淘汰旧版本: $tag"
