@@ -19,12 +19,13 @@ func TestProfilesConfig(t *testing.T) {
 		exclSingle   bool
 		maxUnits     int
 		extRatio     float64
+		extMinUnits  int
 		extMaxUnits  int
 		wantDescPart string
 	}{
-		{"lite", 200000, true, 8, 0.15, 5, "≤200,000 条"},
-		{"standard", 800000, false, 16, 0.35, 5, "≤800,000 条"},
-		{"full", 0, false, 64, 0, 6, "全量"},
+		{"lite", 200000, true, 8, 0.15, 2, 5, "≤200,000 条"},
+		{"standard", 800000, false, 16, 0.35, 2, 5, "≤800,000 条"},
+		{"full", 0, false, 64, 0, 2, 6, "全量"},
 	}
 
 	for _, tc := range cases {
@@ -44,6 +45,9 @@ func TestProfilesConfig(t *testing.T) {
 			}
 			if p.ExtendedRatio != tc.extRatio {
 				t.Errorf("ExtendedRatio = %v, want %v", p.ExtendedRatio, tc.extRatio)
+			}
+			if p.ExtendedMinWordUnits != tc.extMinUnits {
+				t.Errorf("ExtendedMinWordUnits = %d, want %d", p.ExtendedMinWordUnits, tc.extMinUnits)
 			}
 			if p.ExtendedMaxWordUnits != tc.extMaxUnits {
 				t.Errorf("ExtendedMaxWordUnits = %d, want %d", p.ExtendedMaxWordUnits, tc.extMaxUnits)

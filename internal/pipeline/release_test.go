@@ -104,4 +104,141 @@ func TestUpdateReadmeAndReleaseNotesErrors(t *testing.T) {
 	if err := GenReleaseNotes(ReleaseNotesOptions{DatDir: emptyRoot, Template: badTmpl}); err == nil {
 		t.Error("expected error when DATs are missing")
 	}
+
+	// AC-B17: UpdateReadme fallback to build_summary.json and missing anchor error
+	sumRoot := t.TempDir()
+	_ = os.WriteFile(filepath.Join(sumRoot, "build_summary.json"), []byte(`{
+		"profiles": [
+			{"file": "msp_lite.dat", "entries": 100, "size_bytes": 1024},
+			{"file": "msp_full.dat", "entries": 20000, "size_bytes": 2048}
+		]
+	}`), 0o644)
+	readmeFallback := filepath.Join(sumRoot, "README.md")
+	_ = os.WriteFile(readmeFallback, []byte("<!-- TAGLINE:START -->old<!-- TAGLINE:END -->\n<!-- STATS:START -->old<!-- STATS:END -->\n<!-- BUILD_DATE: 2020-01-01 -->\n"), 0o644)
+	if err := UpdateReadme(sumRoot, readmeFallback); err != nil {
+		t.Fatalf("AC-B17 UpdateReadme fallback failed: %v", err)
+	}
+	gotFallback, _ := os.ReadFile(readmeFallback)
+	if !strings.Contains(string(gotFallback), "msp_lite.dat") {
+		t.Fatalf("AC-B17 fallback README missing stats:\n%s", string(gotFallback))
+	}
+
+	readmeNoAnchor := filepath.Join(sumRoot, "README_no_anchor.md")
+	_ = os.WriteFile(readmeNoAnchor, []byte("# Missing markers\n"), 0o644)
+	if err := UpdateReadme(sumRoot, readmeNoAnchor); err == nil {
+		t.Error("AC-B17 expected error when STATS anchor is missing")
+	}
+
+	// AC-B18: GenReleaseNotes --no-compare, missing dat-parse fallback, and missing template placeholder
+	notesRoot := t.TempDir()
+	fullTxt := filepath.Join(notesRoot, "msp_full.txt")
+	_ = os.WriteFile(fullTxt, []byte("中国\tzhongguo\t500\tbase\n"), 0o644)
+	distDir := filepath.Join(notesRoot, "dist")
+	if err := BuildReleases(ReleaseOptions{Input: fullTxt, OutputDir: distDir, Timestamp: 1700000000}); err != nil {
+		t.Fatal(err)
+	}
+	validTmpl := filepath.Join(notesRoot, "tmpl.md")
+	_ = os.WriteFile(validTmpl, []byte("# {{TAG}}\n\n{{CHANGES}}\n\n{{TABLE_HEADER}}\n{{TABLE}}\n"), 0o644)
+
+	noCompOut := filepath.Join(notesRoot, "no_comp.md")
+	if err := GenReleaseNotes(ReleaseNotesOptions{
+		Tag: "v2026.12.01", DatDir: distDir, Template: validTmpl, Output: noCompOut, NoCompare: true,
+	}); err != nil {
+		t.Fatalf("AC-B18 NoCompare failed: %v", err)
+	}
+	if raw, _ := os.ReadFile(noCompOut); strings.Contains(string(raw), "较上版") {
+		t.Error("AC-B18 NoCompare must not include 较上版 column")
+	}
+
+	noProvPrev := filepath.Join(notesRoot, "prev_no_prov.md")
+	_ = os.WriteFile(noProvPrev, []byte("| **msp_lite.dat** | 999 | 1 MB | desc |\n"), 0o644)
+	noProvOut := filepath.Join(notesRoot, "no_prov.md")
+	if err := GenReleaseNotes(ReleaseNotesOptions{
+		Tag: "v2026.12.01", DatDir: distDir, PreviousBody: noProvPrev, Template: validTmpl, Output: noProvOut,
+	}); err != nil {
+		t.Fatalf("AC-B18 missing dat-parse fallback failed: %v", err)
+	}
+	if raw, _ := os.ReadFile(noProvOut); strings.Contains(string(raw), "较上版") {
+		t.Error("AC-B18 without dat-parse provenance must fall back to non-compare")
+	}
+
+	badPhTmpl := filepath.Join(notesRoot, "bad_ph.md")
+	_ = os.WriteFile(badPhTmpl, []byte("# {{TAG}}\n{{CHANGES}}\n"), 0o644)
+	if err := GenReleaseNotes(ReleaseNotesOptions{
+		Tag: "v2026.12.01", DatDir: distDir, Template: badPhTmpl, Output: filepath.Join(notesRoot, "err.md"),
+	}); err == nil {
+		t.Error("AC-B18 expected error on missing template placeholder")
+	}
+}
+
+func TestBuildReleasesCanaryOnlyAndLimitReservation(t *testing.T) {
+	root := t.TempDir()
+	// Generate 200,005 valid 2-char entries with unique pinyins to trigger lite limit (200,000)
+	fullTxt := filepath.Join(root, "msp_full_200k.txt")
+	var sb strings.Builder
+	sb.Grow(200005 * 22)
+	for i := 0; i < 200005; i++ {
+		var py [6]byte
+		v := i
+		for j := 5; j >= 0; j-- {
+			py[j] = byte('a' + (v % 26))
+			v /= 26
+		}
+		sb.WriteString("测试\t")
+		sb.Write(py[:])
+		sb.WriteString("\t100\tbase\n")
+	}
+	if err := os.WriteFile(fullTxt, []byte(sb.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	distDir := filepath.Join(root, "dist")
+	summaryPath := filepath.Join(distDir, "build_summary_canary.json")
+	if err := BuildReleases(ReleaseOptions{
+		Input:       fullTxt,
+		OutputDir:   distDir,
+		Profiles:    []string{"lite"},
+		SummaryPath: summaryPath,
+		Timestamp:   1700000000,
+		WithCanary:  true,
+		CanaryOnly:  true,
+	}); err != nil {
+		t.Fatalf("AC-B13 CanaryOnly BuildReleases failed: %v", err)
+	}
+
+	for _, formal := range []string{"msp_lite.dat", "msp_standard.dat", "msp_full.dat"} {
+		if _, err := os.Stat(filepath.Join(distDir, formal)); !os.IsNotExist(err) {
+			t.Fatalf("AC-B13 CanaryOnly must not generate %s", formal)
+		}
+	}
+
+	manRaw, err := os.ReadFile(filepath.Join(distDir, "msp_lite_canary.json"))
+	if err != nil {
+		t.Fatalf("AC-B13 msp_lite_canary.json missing: %v", err)
+	}
+	var man struct {
+		SelectedEntryCount int `json:"selected_entry_count"`
+		CanaryEntryCount   int `json:"canary_entry_count"`
+		TotalEntryCount    int `json:"total_entry_count"`
+	}
+	if err := json.Unmarshal(manRaw, &man); err != nil {
+		t.Fatal(err)
+	}
+	if man.SelectedEntryCount != 199998 || man.CanaryEntryCount != 2 || man.TotalEntryCount != 200000 {
+		t.Fatalf("AC-B13 quota reservation mismatch: %+v (want selected=199998 canary=2 total=200000)", man)
+	}
+
+	sumRaw, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatalf("AC-B13 build_summary_canary.json missing: %v", err)
+	}
+	var sum struct {
+		Profiles []any `json:"profiles"`
+	}
+	if err := json.Unmarshal(sumRaw, &sum); err != nil {
+		t.Fatal(err)
+	}
+	if len(sum.Profiles) != 0 {
+		t.Fatalf("AC-B13 CanaryOnly summary profiles len = %d, want 0", len(sum.Profiles))
+	}
 }

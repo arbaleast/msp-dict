@@ -184,5 +184,74 @@ func TestDownloadSourcesOffline(t *testing.T) {
 		}
 	})
 
-	_ = json.Marshal // keep import if needed
+	t.Run("ac_b04_manifest_schema_force_and_api_fallback", func(t *testing.T) {
+		for _, apiStatus := range []int{403, 500} {
+			cacheDir := t.TempDir()
+			var fallbackHits atomic.Int32
+			client := &http.Client{
+				Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					u := r.URL.String()
+					if strings.HasPrefix(u, "https://api.github.com/") {
+						return httpResp(apiStatus, "api error"), nil
+					}
+					if strings.Contains(u, "releases/download/") {
+						fallbackHits.Add(1)
+					}
+					return httpResp(200, "中国\tzhong guo\t100\n"), nil
+				}),
+			}
+			if err := DownloadSources(DownloadOptions{CacheDir: cacheDir, Retries: 1, Client: client}); err != nil {
+				t.Fatalf("apiStatus=%d DownloadSources failed: %v", apiStatus, err)
+			}
+			if fallbackHits.Load() < 2 {
+				t.Fatalf("apiStatus=%d expected FallbackURL hits >= 2, got %d", apiStatus, fallbackHits.Load())
+			}
+
+			manifestPath := filepath.Join(cacheDir, "manifest.json")
+			raw, err := os.ReadFile(manifestPath)
+			if err != nil {
+				t.Fatalf("read manifest.json failed: %v", err)
+			}
+			var man struct {
+				UpdatedAt string `json:"updated_at"`
+				Files     map[string]struct {
+					URL    string `json:"url"`
+					SHA256 string `json:"sha256"`
+					Size   int64  `json:"size"`
+					Kind   string `json:"kind"`
+				} `json:"files"`
+			}
+			if err := json.Unmarshal(raw, &man); err != nil {
+				t.Fatalf("unmarshal manifest.json failed: %v", err)
+			}
+			if man.UpdatedAt == "" || len(man.Files) < len(BaseFiles)+len(ExtendedSources) {
+				t.Fatalf("unexpected manifest schema: updated_at=%q files=%d", man.UpdatedAt, len(man.Files))
+			}
+			if extEntry, ok := man.Files["ext-moegirl.dict.yaml"]; !ok || extEntry.Kind != "extended" || len(extEntry.SHA256) != 64 || extEntry.Size == 0 {
+				t.Fatalf("unexpected ext manifest entry: %+v (ok=%v)", extEntry, ok)
+			}
+
+			// Warm skip (Force=false) must NOT overwrite manifest.json
+			sentinel := `{"sentinel":true}`
+			if err := os.WriteFile(manifestPath, []byte(sentinel), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := DownloadSources(DownloadOptions{CacheDir: cacheDir, Force: false, Retries: 1, Client: client}); err != nil {
+				t.Fatalf("warm skip failed: %v", err)
+			}
+			afterSkip, _ := os.ReadFile(manifestPath)
+			if string(afterSkip) != sentinel {
+				t.Fatalf("warm skip must not overwrite manifest.json, got %s", string(afterSkip))
+			}
+
+			// Force=true must re-download and overwrite manifest.json
+			if err := DownloadSources(DownloadOptions{CacheDir: cacheDir, Force: true, Retries: 1, Client: client}); err != nil {
+				t.Fatalf("Force=true failed: %v", err)
+			}
+			afterForce, _ := os.ReadFile(manifestPath)
+			if string(afterForce) == sentinel {
+				t.Fatal("Force=true must overwrite manifest.json")
+			}
+		}
+	})
 }

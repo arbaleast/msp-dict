@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/arbaleast/msp-dict/internal/format"
+	"github.com/arbaleast/msp-dict/internal/mschxudp"
 )
 
 func TestCLIParseStatsAddRemoveImportExportConvert(t *testing.T) {
@@ -211,6 +212,23 @@ func TestCLIBuildValidateAndCheckCanary(t *testing.T) {
 		_ = os.WriteFile(pos0, badPos, 0o644)
 		if code, _, _ := captureRun(t, "validate", pos0); code != 4 {
 			t.Errorf("validate pos0 = %d, want 4", code)
+		}
+
+		// AC-B15: warning-only DAT (position_sequence: only Rank=2 for ceshi) -> 0 normally, 4 with --strict
+		warnBuilder, err := mschxudp.NewBuilder(1700000000, mschxudp.RankModePosition)
+		if err != nil {
+			t.Fatal(err)
+		}
+		warnBuilder.AddWord("测试", "ceshi", 2, "base")
+		warnDat := filepath.Join(dir, "warn_only.dat")
+		if err := warnBuilder.Save(warnDat); err != nil {
+			t.Fatal(err)
+		}
+		if code, out, _ := captureRun(t, "validate", warnDat); code != 0 {
+			t.Errorf("AC-B15 validate warning-only = %d, want 0, out=%s", code, out)
+		}
+		if code, out, _ := captureRun(t, "validate", "--strict", warnDat); code != 4 {
+			t.Errorf("AC-B15 validate --strict warning-only = %d, want 4, out=%s", code, out)
 		}
 	})
 
