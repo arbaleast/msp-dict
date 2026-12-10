@@ -30,14 +30,14 @@
 msp-dict diff <old.dat> <new.dat> [flags]
 ```
 
-遵循 `cmd/msp-dict/main.go` 中的 `parseMixedFlags` 混排规则，支持位置参数与 flag 任意穿插（例如 `old.dat --json new.dat --top 5`）。
+遵循 `cmd/msp-dict/main.go` 中的 `parseMixedFlags` 混排规则，支持位置参数与 flag 任意穿插（例如 `old.dat --json new.dat --top 5`），并支持 `--` 参数终止符。
 
 ### Flag 参数表
 
 | 参数 | 类型 | 默认值 | 约束与说明 |
 |---|---|---|---|
 | `--json` | `bool` | `false` | 输出 Schema v1 格式化 JSON 报告（否则输出终端可读文本） |
-| `--top` | `int` | `20` | 每类样例最大输出条数；`0` 仅输出汇总统计；`< 0` 报错退出 `1` |
+| `--top` | `int` | `20` | 每类样例最大输出条数；`0` 仅输出汇总统计；CLI 传入 `< 0` 报错退出 `1`（库层 `DiffEntries` 对 `< 0` 自动归一为 `20`） |
 | `--short-max-runes` | `int` | `3` | 短词判定的最大汉字（Rune）数；`<= 0` 报错退出 `1` |
 | `--max-churn-pct` | `float64` | `-1` | 换血率门禁上限百分比；`< 0` 禁用，`>= 0` 时 `churn_pct > 阈值` 触发违例 |
 | `--max-rank1-flips` | `int` | `-1` | 同音 Rank-1 首位漂移总数门禁上限；`< 0` 禁用，`>= 0` 时 `total_flips > 阈值` 触发违例 |
@@ -49,7 +49,21 @@ msp-dict diff <old.dat> <new.dat> [flags]
 |---:|---|---|
 | `0` | 比对完成，且所有已启用的 `--max-*` 门禁全部通过（或未启用任何门禁） | stdout 输出完整文本或合法 JSON |
 | `1` | 参数个数不等于 2、未知/缺值 flag、非法数值（如 `--top -1` / `--short-max-runes 0`）、文件不存在或 `.dat` 严格解析失败 | stderr 打印错误信息 |
-| `2` | 比对完成，但触发至少一条 `--max-*` 回归阈值违例 | stdout 仍输出完整文本（含 `[GATE] FAIL: ...`）或合法 JSON（填充 `gate_violations`） |
+| `2` | 比对完成，但触发至少一条 `--max-*` 回归阈值违例 | stdout 仍输出完整文本（含 `[GATE] FAIL: ...`）或合法 JSON（填充 `gate_violations`），`stderr` 为空 |
+
+### 典型用法
+
+```bash
+# 1. 发版回归门禁（保护 lite 档换血率 ≤ 2.0% 且短词 Rank-1 零漂移）
+msp-dict diff old_lite.dat new_lite.dat --max-churn-pct 2.0 --max-short-flips 0
+
+# 2. 与 msp-dict patch 闭环验收（校验个人置顶与黑名单剔除的精确差异）
+msp-dict patch msp_lite.dat -o patched.dat --add my_pins.txt --drop block.txt
+msp-dict diff msp_lite.dat patched.dat --top 10
+
+# 3. JSON 管道结合 jq 提取短词漂移数与门禁违例
+msp-dict diff old_lite.dat new_lite.dat --max-short-flips 0 --json | jq '{short_flips: .rank1_flips.short_word_flips, violations: .gate_violations}'
+```
 
 ---
 
@@ -102,7 +116,7 @@ flip_rate_pct = total_flips / common_pinyins * 100                  （common_pi
 
 ### 3.6 100% 确定性排序与截断
 
-所有从 `map` 采集的样例切片在截断至 `--top N` 前必须执行稳定排序（`TopN == 0` 时统一输出空切片 `[]`）：
+所有从 `map` 采集的样例切片在截断至 `--top N` 前必须执行**全序多级排序**（所有排序键构成全序，不依赖排序稳定性；`TopN == 0` 时统一输出空切片 `[]`）：
 
 - `rank1_flips.samples`：`is_short_word` 降序（`true` 在前） → `pinyin` 升序 → `old_word` 升序 → `new_word` 升序；
 - `samples.added` / `samples.removed`：`rank` 升序 → `pinyin` 升序 → `word` 升序；
@@ -115,46 +129,46 @@ flip_rate_pct = total_flips / common_pinyins * 100                  （common_pi
 
 ### JSON Schema v1
 
-`gate_violations` 采用 `omitempty`：未触发违例时省略该字段；触发违例（退出码 `2`）时填充可读违例列表，且 stdout 仍保持严格合法的 JSON。
+`gate_violations` 采用 `omitempty`：未触发违例时省略该字段；触发违例（退出码 `2`）时填充可读违例列表，且 stdout 仍保持严格合法的 JSON。使用 `json.NewEncoder` 并设置 `SetEscapeHTML(false)` 输出原始 `<`、`>`、`&`（不转义为 `\u003c`/`\u003e`/`\u0026`）；`old.path` / `new.path` 带 `omitempty`，内存对比无路径时省略（文本输出显示 `<memory>`）。
 
 ```json
 {
   "schema_version": 1,
   "old": {
     "path": "old_lite.dat",
-    "entries": 199570,
-    "unique_keys": 199570,
+    "entries": 2,
+    "unique_keys": 2,
     "duplicate_keys": 0,
-    "unique_pinyins": 68420
+    "unique_pinyins": 2
   },
   "new": {
     "path": "new_lite.dat",
-    "entries": 199580,
-    "unique_keys": 199580,
+    "entries": 3,
+    "unique_keys": 3,
     "duplicate_keys": 0,
-    "unique_pinyins": 68425
+    "unique_pinyins": 3
   },
   "summary": {
-    "retained": 199490,
-    "added": 90,
-    "removed": 80,
-    "net_delta": 10,
-    "rank_changed": 12
+    "retained": 1,
+    "added": 2,
+    "removed": 1,
+    "net_delta": 1,
+    "rank_changed": 0
   },
   "churn": {
-    "churn_pct": 0.04259,
-    "removed_pct": 0.04008,
-    "added_pct": 0.04509
+    "churn_pct": 60,
+    "removed_pct": 50,
+    "added_pct": 66.66666666666666
   },
   "rank1_flips": {
-    "common_pinyins": 68400,
-    "total_flips": 5,
-    "flip_rate_pct": 0.00731,
+    "common_pinyins": 2,
+    "total_flips": 1,
+    "flip_rate_pct": 50,
     "short_word_flips": 1,
     "by_cause": {
       "old_winner_removed": 1,
-      "new_winner_added": 2,
-      "reordered_existing": 2
+      "new_winner_added": 0,
+      "reordered_existing": 0
     },
     "samples": [
       {
@@ -173,8 +187,25 @@ flip_rate_pct = total_flips / common_pinyins * 100                  （common_pi
     "samples": []
   },
   "samples": {
-    "added": [],
-    "removed": [],
+    "added": [
+      {
+        "pinyin": "alpha",
+        "word": "新短词",
+        "rank": 1
+      },
+      {
+        "pinyin": "gamma",
+        "word": "新增",
+        "rank": 1
+      }
+    ],
+    "removed": [
+      {
+        "pinyin": "alpha",
+        "word": "旧短词",
+        "rank": 1
+      }
+    ],
     "rank_changed": []
   },
   "gate_violations": [
@@ -197,6 +228,8 @@ New: new_lite.dat (entries=3, unique=3, dup=0, pinyins=3)
     + [gamma] 新增 (rank=1)
   removed samples (1):
     - [alpha] 旧短词 (rank=1)
+  rank_changed samples (1):        # 仅当 rank_changed_samples 非空时输出
+    ~ [beta] 稳固 (rank 2 -> 1)
 
 [RANK-1 FLIPS]
   common_pinyins=2, total_flips=1 (50.00%), short_word_flips=1
@@ -206,11 +239,16 @@ New: new_lite.dat (entries=3, unique=3, dup=0, pinyins=3)
 
 [READING CHANGES]
   total_words=0
+  samples (1):                     # 仅当 reading_changes.samples 非空时输出
+    ? 改音词: removed=[gaiyin] new=[xiugai]
 
 [GATE] FAIL: short_word_flips 1 > max 0
 ```
 
-未启用 `--max-*` 时不输出 `[GATE]` 行；启用且全部通过时末尾输出 `[GATE] PASS`。
+未启用 `--max-*` 时不输出 `[GATE]` 行；启用且全部通过时末尾输出 `[GATE] PASS`；存在违例时以 `; ` 拼接以下三种模板输出 `[GATE] FAIL: ...`：
+- `churn_pct %.2f%% > max %.2f%%`
+- `rank1_flips %d > max %d`
+- `short_word_flips %d > max %d`
 
 ---
 
@@ -218,7 +256,7 @@ New: new_lite.dat (entries=3, unique=3, dup=0, pinyins=3)
 
 1. **单 Map 流式探查**：主比对阶段仅对 `old` 构建紧凑索引 `map[key]{rank, seen}`，随后线性遍历 `new` 标记 `seen`（仅对未命中 `old` 的新增键做去重跟踪），**严禁**同时构建两份全量 `(pinyin, word)` 大 Map。
 2. **受限读音变更扫描**：读音变更仅针对 `removed` 涉及的 `word` 集合对 `new` 做单次线性过滤扫描，**严禁**为全量 220 万词条构建 `word -> []pinyin` 倒排索引。
-3. **无并发竞争与跨平台安全**：核心计算纯内存无共享可变全局状态，路径拼接统一使用 `filepath.Join`，通过 `go test -race` 与 `GOOS=windows GOARCH=amd64` 交叉编译验证。
+3. **无并发竞争与跨平台安全**：核心计算纯内存无共享可变全局状态，路径拼接统一使用 `filepath.Join`，通过 GitHub Actions `ubuntu + windows` 矩阵（`test.yml`）与本地 `scripts/verify.sh` 门禁验证。
 
 ---
 

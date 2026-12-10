@@ -165,6 +165,20 @@ func TestDiffAC05_Rank1Causes(t *testing.T) {
 	if rep.Rank1Flips.FlipRatePct != 75.0 {
 		t.Fatalf("flip_rate_pct = %.2f, want 75.0", rep.Rank1Flips.FlipRatePct)
 	}
+	wantSamples := []Rank1FlipSample{
+		{Pinyin: "alpha", OldWord: "旧一", NewWord: "旧二", Cause: FlipCauseOldWinnerRemoved, IsShortWord: true},
+		{Pinyin: "beta", OldWord: "常驻", NewWord: "新霸", Cause: FlipCauseNewWinnerAdded, IsShortWord: true},
+		{Pinyin: "gamma", OldWord: "原首", NewWord: "原次", Cause: FlipCauseReorderedExisting, IsShortWord: true},
+	}
+	if len(rep.Rank1Flips.Samples) != len(wantSamples) {
+		t.Fatalf("samples len = %d, want %d", len(rep.Rank1Flips.Samples), len(wantSamples))
+	}
+	for i, w := range wantSamples {
+		got := rep.Rank1Flips.Samples[i]
+		if got.Pinyin != w.Pinyin || got.OldWord != w.OldWord || got.NewWord != w.NewWord || got.Cause != w.Cause || got.IsShortWord != w.IsShortWord {
+			t.Fatalf("sample[%d] = %+v, want %+v", i, got, w)
+		}
+	}
 }
 
 func TestDiffAC06_EqualRankTieBreak(t *testing.T) {

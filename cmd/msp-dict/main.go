@@ -744,12 +744,13 @@ func cmdDiff(args []string) int {
 	})
 
 	if *asJSON {
-		b, err := json.MarshalIndent(rep, "", "  ")
-		if err != nil {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(rep); err != nil {
 			fmt.Fprintf(os.Stderr, "JSON 编码失败: %v\n", err)
 			return 1
 		}
-		fmt.Println(string(b))
 	} else {
 		fmt.Print(rep.FormatText(gateEnabled))
 	}
