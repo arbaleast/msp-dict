@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -90,6 +91,9 @@ func TestCLISubcommandsInProcess(t *testing.T) {
 func TestCLISubprocessValidateExitCodes(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "msp-dict")
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
 	goBin := "/usr/local/go/bin/go"
 	if _, err := os.Stat(goBin); err != nil {
 		goBin = "go"

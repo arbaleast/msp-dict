@@ -27,13 +27,19 @@ jobs:
         run: go test -v ./...
 
       - name: Build CLI binary
-        run: go build -o msp-dict-cli ./cmd/msp-dict
+        shell: bash
+        run: |
+          BIN=msp-dict-cli
+          if [ "${{ runner.os }}" = "Windows" ]; then BIN="msp-dict-cli.exe"; fi
+          go build -o "$BIN" ./cmd/msp-dict
 
       - name: CLI smoke test
         shell: bash
         run: |
-          ./msp-dict-cli --help
-          ./msp-dict-cli crawl --help
+          BIN=./msp-dict-cli
+          if [ "${{ runner.os }}" = "Windows" ]; then BIN="./msp-dict-cli.exe"; fi
+          "$BIN" --help
+          "$BIN" crawl --help
 
       - name: Guard .env is never tracked
         shell: bash
