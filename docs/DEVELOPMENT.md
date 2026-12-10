@@ -11,10 +11,10 @@ cd msp-dict
 
 # 核心链路（src/）只用标准库；requests 是唯一的基础依赖
 pip install -e ".[test]"          # 日常开发 + 跑测试
-pip install -e ".[crawler]"       # 需要跑爬虫时（额外装 python-dotenv / pypinyin）
+go build -o msp-dict ./cmd/msp-dict
 ```
 
-装好之后可以用 `msp-dict <子命令>`，等价于 `python -m src.cli <子命令>`。
+使用 `./msp-dict <子命令>` 执行所有构建、校验、合并与爬虫操作。
 
 | 依赖组 | 内容 | 用途 |
 |---|---|---|
@@ -26,25 +26,25 @@ pip install -e ".[crawler]"       # 需要跑爬虫时（额外装 python-dotenv
 
 ```bash
 # 0) 下载源词库到 .cache/（.cache/ 不入库，新克隆必须先跑一次，约 140MB）
-python scripts/download_frost.py
+msp-dict download
 
 # 1) 合并 -> .tmp/msp_full.txt + 根目录 CHANGELOG.md（缺失源文件会直接报错，不再静默产出残缺词库）
-python scripts/merge.py
+msp-dict merge
 
-# 2) 三档构建（产物默认 .tmp/dist/，含 msp_win10.dat 兼容副本与 build_summary.json）
-python scripts/build_releases.py
+# 2) 三档构建（产物默认 .tmp/dist/，含 build_summary.json）
+msp-dict build-releases
 
 # 3) 校验
-python -m src.cli validate .tmp/dist/msp_lite.dat
+msp-dict validate .tmp/dist/msp_lite.dat
 
 # 可选：梯度测试包（默认 .tmp/scale_samples/，用于压测构建/解析/校验，观察耗时与内存）
-python scripts/make_scale_samples.py
+msp-dict make-scale-samples
 
 # 测试（CI 使用同一命令，ubuntu + windows 矩阵）
-python -m pytest tests -q
+go test ./...
 ```
 
-`python scripts/update_readme.py` 会回读 `msp_*.dat`（仓库根或 `.tmp/dist/`，同名按 mtime 取最新），
+`msp-dict update-readme` 会回读 `msp_*.dat`（仓库根或 `.tmp/dist/`，同名按 mtime 取最新），
 按文件里真实存在的词条数刷新 README：
 
 1. 优先解析 DAT；没有任何 DAT 可解析时才回退 `build_summary.json`；
@@ -132,7 +132,7 @@ python -m pytest tests -q
 - 第三列（可选）：词频，仅影响排序，不写入 DAT 的候选序号。
 
 > ⚠️ 缺拼音的行会被**拦截并计入 `errors`**（不是静默跳过），也不会产生空拼音记录。
-> 用 `python -m src.cli import <词库.dat> <文件.txt>` 导入后，
+> 用 `msp-dict import <词库.dat> <文件.txt>` 导入后，
 > 输出会列出每类错误的原因与样例。
 
 ## 爬虫
@@ -161,10 +161,10 @@ pip install -e ".[crawler]"
 cp .tmp/dist/msp_lite.dat .tmp/my_words.dat
 
 # 抓取所有源并写入词库（拼音自动补全）
-python -m crawler.cli update --all --mspinyin .tmp/my_words.dat
+msp-dict crawl update --all --mspinyin .tmp/my_words.dat
 
 # 只抓某几个源
-python -m crawler.cli update --wikipedia --moegirl --mspinyin .tmp/my_words.dat
+msp-dict crawl update --sources wikipedia,moegirl --mspinyin .tmp/my_words.dat
 
 # 常用参数
 #   --limit N        每个数据源抓取数量（默认 100）
@@ -244,6 +244,69 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 字段常量集中在 `src/format_spec.py`，是唯一事实来源；改格式必须同步
 `src/parser.py`、`src/validator.py` 与测试。
+
+## 词频合并与扩展源读音规则
+
+`scripts/merge.py` 的两条清洗规则直接决定三档排序，改动前先看这一节。
+
+### 1. 词级最大词频（未变）
+
+同一词条的多个读音共用该词的**词级最大词频**，去重键是 `(词, 归一化拼音)`：
+
+- 基础源内部的多音字各读音**全部保留**（`银行` yin'hang / yin'xing）；
+- 归一化只做「去空格、转小写、去声调、ü→v」，音节分隔符 `'` 保留；
+- 只有词频、没有拼音的行（`rime-ice tencent` 等）无法写入 mschxudp，最后剔除。
+
+### 2. 恒定词频源降级（优化 B1）
+
+| 文件 | 词频实况 | 处理 |
+|---|---|---|
+| `rime-ice_tencent.txt` | 全为 `100` | 读入后统一降为 `1` |
+| `rime-ice_ext.txt` | 全为 `100` | 读入后统一降为 `1` |
+| `rime-frost_luna_pinyin.txt` | 多数行无词频列（解析记 `1`）；2,298 行第三列是百分比（`4.64%`），解析时被跳过；个别 `0` 行抬到 `1` | 统一降为 `1` |
+
+这些源整表只有一个常量，等于没有排序信号；保留原值会与真实语料的 `100`
+段大批并列，并在「取最大词频」时压过真实语料的 90 段（100 词频倒挂）。
+降级后它们仍是**收录来源 + 读音来源**（词频 `1` 仍 >= `write_full` 的 `1` 门槛），
+不再决定基础源排序；注意扩展源打分用的「单字热度」代理
+（`build_char_weight`）仍按降级后的 `1` 计入，这是有意为之——常量不能当热度。
+
+实测（同一份 `.cache/`、同一版代码，仅开/关 B1 对比——把 `main()` 里的
+`flatten_constant_freq(fn, entries)` 临时改成直传 `entries` 即可复现）：
+lite 档 0 换词，standard 档 97,711 进 / 99,788 出（约 9.8 万条换血）。
+
+`CONSTANT_FREQ_SOURCES` + `CONSTANT_FREQ_FALLBACK` 定义在 `scripts/merge.py`
+顶部，新增常量源时改这里，并补一条 `tests/test_merge.py` 用例。
+
+### 3. 基础源读音权威（优化 A，A-safe）
+
+扩展源（moegirl / zhwiki / SCEL）的注音是众包的，会给基础源已收录的词带上
+错音（如 wiki 的 `长三角 -> zhangsanjiao`，基础源只有 `changsanjiao`）。
+规则如下（`build_base_readings` + `conflicts_with_base_reading`）：
+
+| 情形 | 处理 |
+|---|---|
+| 词条在基础源中**有会落盘的读音**（freq ≥ 1），扩展读音在集合内 | 去重丢弃（重复） |
+| 词条在基础源中**有会落盘的读音**，扩展读音在集合外 | **丢弃扩展读音**，计入 `dropped_ext_bad_reading` |
+| 词条在基础源中**只有纯词频行**（无读音） | 保留扩展读音（没有权威可依，A-safe 边界） |
+| 词条基础源完全没有（OOV） | 保留 |
+| 基础源自身的多音字 | 全部保留，不受影响 |
+
+> ⚠️ 不要把规则收紧成「词条文本在基础源里出现过就丢」（A-literal）：
+> 基础源里有约 95 万个词只出现在纯词频表里、从未注音，字面规则会把它们的
+> 扩展词连同读音整条删掉。A-safe 只删**读音**，不删**词**。
+
+**权威读音必须真的会落盘**：`build_base_readings()` 只收
+`freq >= WRITABLE_MIN_FREQ`（=1，与 `write_full()` 同一门槛）的词条。
+否则会出现「基础行 freq 为 0 被 `write_full` 丢掉 + 扩展读音被判错音丢弃」
+= 整词消失（A-safe 退化成删词）。
+
+实测口径（当前 `.cache/`）：全量池拦截 3,654 条，其中 lite 档换入/换出各 88 条、
+standard 档各 968 条（对照同代码关闭 A 的构建）；两类边界词都保留扩展读音——
+只在纯词频表出现的词（如 `二次元世界`，仅见于 `rime-ice_tencent`），以及基础读音
+freq 为 0、会被 `write_full` 丢弃的词（如 `一色藤长`，`rime-frost_name2` 中词频 0）。
+拦截条数同时写入 `msp_full.meta.json` 的
+`merge_stats.dropped_ext_bad_reading`，并在合并日志里打印一行。
 
 ## 数据溯源
 

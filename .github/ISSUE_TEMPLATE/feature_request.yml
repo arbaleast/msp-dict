@@ -12,7 +12,7 @@ body:
         请在下一项里附上现有工具跑出来的结果作为基线：
 
         ```
-        python -m src.cli validate <file.dat>
+        msp-dict validate <file.dat>
         ```
 
   - type: textarea
@@ -33,13 +33,13 @@ body:
         贴出你实际跑出来的结果（命令 + 输出）。与 DAT 相关的请求请包含：
 
         ```
-        python -m src.cli validate <file.dat>
+        msp-dict validate <file.dat>
         ```
 
         与 DAT 无关的请求（例如只想要个新的构建选项），请贴上你当前使用的命令和它的输出/报错，
         并说明为什么不够用。
       placeholder: |
-        $ python -m src.cli validate msp_lite.dat
+        $ msp-dict validate msp_lite.dat
         统计: 词条 199,580 条（成功解析 199,580 条）
         结论: 格式合法，未发现阻断导入的问题
     validations:

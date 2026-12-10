@@ -11,7 +11,7 @@ body:
         - 先确认导入入口：必须是「词库和自学习 → 用户定义的短语 → 添加或编辑自定义短语 → 导入」，
           **不要点同一页面上的「导入自学习词汇」**（后者要的是 `ChsPinyinUDL` 格式，文件头 `55AA8881`，
           我们的文件是 `mschxudp`，文件头 `mschxudp`，点错必然报「文件格式错误或文件已损坏」）。
-        - 项目内置校验命令：`python -m src.cli validate <file.dat>`，退出码 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规。
+        - 项目内置校验命令：`msp-dict validate <file.dat>`，退出码 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规。
 
   - type: dropdown
     id: edition
@@ -22,8 +22,8 @@ body:
         - msp_lite.dat（日常高频主力档，约 20 万条）
         - msp_standard.dat（专业与百科扩充档，约 80 万条）
         - msp_full.dat（全量归档档，约 220 万条，仅供存档/转其他输入法）
-        - msp_win10.dat（兼容副本，内容等同 msp_lite.dat）
-        - 自行用 scripts/build_releases.py 构建
+        - msp_lite.dat（核心主力档）
+        - 自行用 msp-dict build-releases 构建
         - 不确定 / 从别处拿到的文件
     validations:
       required: true
@@ -36,12 +36,12 @@ body:
         在**下载到的那个 .dat 文件所在的目录**执行下面命令，把完整输出贴进来（不要只贴最后一行）：
 
         ```
-        python -m src.cli validate msp_lite.dat
+        msp-dict validate msp_lite.dat
         ```
 
         想看机器可读格式可以加 `--json`。如果命令报 `ModuleNotFoundError`，请贴出完整报错原文。
       placeholder: |
-        $ python -m src.cli validate msp_lite.dat
+        $ msp-dict validate msp_lite.dat
         统计: 词条 199,580 条（成功解析 199,580 条）
         结论: 格式合法，未发现阻断导入的问题
         （把这里替换成你的真实输出）
@@ -105,12 +105,12 @@ body:
         （结构 / 探针 / 清单 / 实机）：
 
         ```
-        python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
+        msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
         ```
 
         没有 Canary 文件就跳过本项。生成方法见 docs/CANARY_TESTING.md。
       placeholder: |
-        $ python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
+        $ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
         [STRUCT] PASS - ...
         [CANARY] PASS - ...
         [MANIFEST] PASS - ...

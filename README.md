@@ -100,8 +100,6 @@ App 的设置页不做全量物化，2026-12-07 实测导入 223 万条后仍可
 | **msp_lite.dat** | 199,580 | ~9 MB | 核心主力档，旧版设置页可用（≤20 万条） |
 | msp_standard.dat | 793,872 | ~41 MB | 扩充档，含单字，适合新版 App |
 | msp_full.dat | 2,238,292 | ~118 MB | 全量归档，仅供存档 / 转其他输入法 |
-
-> `msp_win10.dat`（199,580 条，~9 MB）是 `msp_lite.dat` 的字节副本，仅为兼容旧下载链接。
 <!-- STATS:END -->
 
 按客户端选：
@@ -196,8 +194,7 @@ REM 注销重登后再导入 msp_lite.dat
 git clone https://github.com/arbaleast/msp-dict.git
 cd msp-dict
 
-pip install -e ".[test]"        # 测试与核心命令行
-pip install -e ".[crawler]"     # 额外装 pypinyin / python-dotenv，用于爬虫采集
+go build -o msp-dict ./cmd/msp-dict
 ```
 
 ### 数据来源与技术栈
@@ -210,29 +207,28 @@ pip install -e ".[crawler]"     # 额外装 pypinyin / python-dotenv，用于爬
 | [fcitx5-pinyin-zhwiki](https://github.com/felixonmars/fcitx5-pinyin-zhwiki) | 中文维基百科实体与专有名词 |
 | 搜狗输入法细胞词库 | 网络流行新词、计算机、医药、财经等垂直领域词库（`.scel`） |
 
-技术栈：Python 3.9+ 标准库为核心，`requests` 为唯一基础依赖。
+技术栈：纯 Go 1.26 标准库实现（零外部依赖），单二进制分发。
 
 搜狗 `.scel` 不在版本库里，需要自己准备：把下载到的 `.scel` 放进 `.cache/scel/`，
-`scripts/merge.py` 会自动把它当作扩展源读取（只取纯中文、2~6 字的词条，并按档位配额截断）。
-`crawler/scel_downloader.py` 里有一个下载器示例，但它的入口是硬编码演示分类，
-会往当前目录写 `scel_files/`，正式使用请按需改路径或自行下载。
+`msp-dict merge` 会自动把它当作扩展源读取（只取纯中文、2~6 字的词条，并按档位配额截断）。
+可使用 `msp-dict crawl scel <file.scel>` 解析本地细胞词库。
 
 ### 命令行校验工具
 
-两个面向使用者的子命令（另有 `parse` / `export` / `import` / `build` 等，见 `python -m src.cli --help`）：
+两个面向使用者的子命令（另有 `parse` / `export` / `import` / `build` 等，见 `msp-dict --help`）：
 
 | 工具 | 作用 |
 |---|---|
-| `python -m src.cli validate <file.dat>` | 校验词库二进制结构与词条内容是否符合微软拼音要求；退出码 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规 |
-| `python -m src.cli check-canary <file.dat> --manifest <file.json>` | 核对探针词库与 manifest 是否一致，分结构、探针、清单、实机四维输出 |
+| `msp-dict validate <file.dat>` | 校验词库二进制结构与词条内容是否符合微软拼音要求；退出码 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规 |
+| `msp-dict check-canary <file.dat> --manifest <file.json>` | 核对探针词库与 manifest 是否一致，分结构、探针、清单、实机四维输出 |
 
 ### 完整构建流水线
 
 ```bash
-python scripts/download_frost.py --retries 5     # 下载源词库到 .cache/（约 140MB，不入库）
-python scripts/merge.py                          # 合并清洗 -> .tmp/msp_full.txt
-python scripts/build_releases.py                 # 生成三档 .dat 到 .tmp/dist/ 与 build_summary.json
-python -m src.cli validate .tmp/dist/msp_lite.dat   # 校验产物
+msp-dict download --retries 5                    # 下载源词库到 .cache/（约 140MB，不入库）
+msp-dict merge                                   # 合并清洗 -> .tmp/msp_full.txt
+msp-dict build-releases                          # 生成三档 .dat 到 .tmp/dist/ 与 build_summary.json
+msp-dict validate .tmp/dist/msp_lite.dat         # 校验产物
 ```
 
 脚本的完整参数说明见 [开发与构建指南](docs/DEVELOPMENT.md)。
@@ -242,18 +238,18 @@ python -m src.cli validate .tmp/dist/msp_lite.dat   # 校验产物
 文本词库为 TSV，**拼音是必填项**，缺失或非法的拼音会被拦截并计入 `errors`：
 
 ```bash
-python -m src.cli import msp_lite.dat words.txt   # words.txt: 词条<TAB>拼音<TAB>词频
-python -m src.cli export msp_lite.dat -f csv -o words.csv
+msp-dict import msp_lite.dat words.txt   # words.txt: 词条<TAB>拼音<TAB>词频
+msp-dict export msp_lite.dat -f csv -o words.csv
 ```
 
-采集（可选）：`update` 会改写目标 DAT，且目标必须已存在，先复制一份再跑。
+采集（可选）：`crawl update` 会改写目标 DAT，且目标必须已存在，先复制一份再跑。
 
 ```bash
 cp .tmp/dist/msp_lite.dat .tmp/my_words.dat
-python -m crawler.cli update --all --mspinyin .tmp/my_words.dat
+msp-dict crawl update --all --mspinyin .tmp/my_words.dat
 ```
 
-补不出拼音的词写入 `unresolved.txt`，**空拼音不会进入词库**。数据源、依赖与去重细节见
+补不出拼音的词写入 `unresolved.txt`，**空拼音不会进入词库**。数据源与去重细节见
 [开发与构建指南](docs/DEVELOPMENT.md#爬虫)。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
@@ -265,8 +261,8 @@ python -m crawler.cli update --all --mspinyin .tmp/my_words.dat
 所以 Release 里的 `msp_lite.dat` 打不出探针词：
 
 ```bash
-python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite --with-canary
-python -m src.cli check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dist/msp_lite_canary.json
+msp-dict build-releases --input .tmp/msp_full.txt --profiles lite --with-canary
+msp-dict check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dist/msp_lite_canary.json
 ```
 
 探针原理、四维输出与实机闭环步骤见 [Canary 探针测试](docs/CANARY_TESTING.md)。
@@ -278,8 +274,8 @@ python -m src.cli check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dis
 ## 参与贡献
 
 1. Fork 本仓库并创建分支（`git checkout -b feature/xxx`）
-2. 安装开发环境：`pip install -e ".[test]"`
-3. 提交前跑一遍测试：`python -m pytest tests -q`
+2. 编译 CLI：`go build -o msp-dict ./cmd/msp-dict`
+3. 提交前跑一遍测试：`go test ./...`（或 `bash scripts/verify.sh`）
 4. 提交 Pull Request，说明改动动机与验证方式
 
 改动 `.dat` 二进制格式或候选序号语义时，请在 PR 里写清「旧行为 → 新行为」及原因。
@@ -290,7 +286,7 @@ python -m src.cli check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dis
 
 ## 开源协议
 
-- **代码**：MIT，全文见 [LICENSE](LICENSE)（`pyproject.toml` 同步声明 `license = { text = "MIT" }`）。
+- **代码**：MIT，全文见 [LICENSE](LICENSE)。
 - **词库内容**：版权归各上游词库所有，按各自声明的协议分发（Rime 系词库与百科源各不相同，
   引用前请核对上游仓库的 LICENSE）。
 - 本项目只做词条形态转换（写成 `mschxudp`）与清洗排序，不改变词条内容的归属。

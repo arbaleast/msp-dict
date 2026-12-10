@@ -25,7 +25,7 @@ README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 | 脚本 | 输入 | 输出 | 关键约束 |
 |---|---|---|---|
 | `download_frost.py` | rime-ice / rime-frost + 扩展源 release | `.cache/rime-*.txt`、`.cache/ext-*.dict.yaml` | 基础源缺失即失败；扩展源失败只告警（`--strict-ext` 可收紧）；`.cache/` 不入库 |
-| `merge.py` | `.cache/rime-*.txt` + `.cache/ext-*` | `.tmp/msp_full.txt`、根 `CHANGELOG.md` | 基础源缺失直接失败；扩展源强过滤（纯中文、2~6 字、拼音合法）；同词基础源优先；无拼音/词频<1 剔除并计数 |
+| `merge.py` | `.cache/rime-*.txt` + `.cache/ext-*` | `.tmp/msp_full.txt`、根 `CHANGELOG.md` | 基础源缺失直接失败；扩展源强过滤（纯中文、2~6 字、拼音合法）；同词基础源优先；**恒定词频源降级为 1**（B1）；**基础源读音权威 A-safe**（只删错音、不删词）；无拼音/词频<1 剔除并计数 |
 | `build_releases.py` | `.tmp/msp_full.txt` | `.tmp/dist/` 下 4 个 DAT + `build_summary.json` | 逐档 validate，非 0 退出阻断；`msp_win10.dat` 必须是 lite 的字节副本；摘要须同时记录 `entries`（构建器计数）与 `entries_parsed`（回读文件），不等即失败 |
 | `make_scale_samples.py` | `.tmp/msp_full.txt` | `.tmp/scale_samples/` | 仅用于压测不同规模的构建/解析/校验，不随 Release 发布 |
 | `update_readme.py` | `msp_*.dat`（根 / `.tmp/dist/`），无 DAT 时回退 `build_summary.json` | README 统计块 | 词条数以**文件解析**为准，摘要只兜底；两者漂移告警；解析不可信（抛错/结构告警/坏记录）直接失败退出、不写 README；统计块标记必须保留 |
@@ -36,14 +36,31 @@ README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 
 | 档位 | 上限 | 单字 | 词条长度 | 用途 |
 |---|---:|---|---:|---|
-| lite | 20,000 | 剔除 | ≤8 单元 | Windows 默认导入 |
-| standard | 50,000 | 保留 | ≤16 单元 | 进阶用户 |
+| lite | 200,000 | 剔除 | ≤8 单元 | Windows 默认导入 |
+| standard | 800,000 | 保留 | ≤16 单元 | 进阶用户 |
 | full | 不限 | 保留 | ≤64 单元 | 存档/转 Rime |
 
-扩展源配额（`extended_ratio`）：lite 0.12、standard 0.22、full 不限；
+扩展源配额（`extended_ratio`）：lite 0.15、standard 0.35、full 不限；
 扩展词长上限 `extended_max_word_units`：lite/standard 5、full 6。
 同一拼音下基础源永远排在扩展源前面（`_assign_frequency_positions` 的排序键），
 扩展词不得挤占第 1 候选位。
+
+## 合并口径（`scripts/merge.py`，改前先看）
+
+- **恒定词频源降级**：`CONSTANT_FREQ_SOURCES`（tencent / ice_ext / luna）整表
+  只有一个词频常量，读入后统一降为 `CONSTANT_FREQ_FALLBACK = 1`，只作收录与
+  读音来源；否则会与真实语料的 `100` 段并列、并在取最大值时压过 90 段。
+- **基础源读音权威（A-safe）**：`build_base_readings()` 只收集**真的有读音且
+  `freq >= WRITABLE_MIN_FREQ`（=1，与 `write_full` 同一门槛）**的词（否则会出现
+  「基础行被丢弃 + 扩展读音被拦截」= 整词消失）；
+  `conflicts_with_base_reading()` 仅在「词在基础源且有读音、扩展读音不在集合内」
+  时判定冲突，由 `merge_extended(base_readings=..., stats=...)` 丢弃该读音并累加
+  `stats['dropped_ext_bad_reading']`（非 0 时进 `msp_full.meta.json` 的 `merge_stats`）。
+- 禁止收紧成 A-literal（词条文本出现过就丢）：基础源约 95 万个词只出现在纯词频表、
+  从未注音，字面规则会整条删掉扩展词。基础源自身多音字必须全保留，扩展 OOV 词必须保留。
+- 对应回归测试：`tests/test_merge_polyphonic.py`（读音权威 / 多音字 / 纯词频边界 /
+  freq<1 不构成权威）、`tests/test_merge.py`（常量源降级、meta `merge_stats`、
+  `main()` 端到端接线）。
 
 ## CI（`.github/workflows/`）
 

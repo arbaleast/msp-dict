@@ -11,11 +11,11 @@ body:
         排查时请先拿到证据，不要凭印象描述：
 
         ```
-        python -m src.cli validate <file.dat>
+        msp-dict validate <file.dat>
         ```
 
         退出码含义：`0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规。
-        想看词条内容可以配合 `python -m src.cli parse <file.dat>` 或 `python -m src.cli export <file.dat> -o out.txt`。
+        想看词条内容可以配合 `msp-dict parse <file.dat>` 或 `msp-dict export <file.dat> -o out.txt`。
 
   - type: dropdown
     id: source_group
@@ -92,10 +92,10 @@ body:
         对你手上的 .dat 文件执行下面命令，把完整输出贴上来：
 
         ```
-        python -m src.cli validate msp_lite.dat
+        msp-dict validate msp_lite.dat
         ```
       placeholder: |
-        $ python -m src.cli validate msp_lite.dat
+        $ msp-dict validate msp_lite.dat
         统计: 词条 199,580 条（成功解析 199,580 条）
         结论: 格式合法，未发现阻断导入的问题
     validations:
@@ -113,6 +113,6 @@ body:
     id: build_log
     attributes:
       label: 构建日志（可选）
-      description: 如果问题出在构建阶段，贴 `python scripts/merge.py` 或 `python scripts/build_releases.py` 的输出。
+      description: 如果问题出在构建阶段，贴 `msp-dict merge` 或 `msp-dict build-releases` 的输出。
     validations:
       required: false

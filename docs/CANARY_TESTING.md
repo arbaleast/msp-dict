@@ -39,21 +39,21 @@ Canary 构建把两条**可辨识的探针**写进词库的首尾区域，导入
 
 ```bash
 # 只生成 msp_lite_canary.dat + .json（CI 用这个，最快）
-python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite \
+msp-dict build-releases --input .tmp/msp_full.txt --profiles lite \
   --with-canary --canary-only --summary build_summary_canary.json
 
 # 不带 --canary-only 时，会连正式三档一起重建，再额外产出 Canary
-python scripts/build_releases.py --input .tmp/msp_full.txt --profiles lite --with-canary
+msp-dict build-releases --input .tmp/msp_full.txt --profiles lite --with-canary
 
 # 单文件构建（不走发布脚本）
-python -m src.cli build .tmp/msp_full.txt -o .tmp/msp_lite_canary.dat \
+msp-dict build .tmp/msp_full.txt -o .tmp/msp_lite_canary.dat \
   --profile lite --with-canary --manifest .tmp/msp_lite_canary.json
 ```
 
 自定义探针（`--canary-pinyin` 与 `--canary-word` 必须成对、可重复）：
 
 ```bash
-python -m src.cli build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --with-canary \
+msp-dict build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --with-canary \
   --canary-pinyin cikutanzhen --canary-word 词库探针已生效 \
   --canary-pinyin zuiweitan  --canary-word 词库尾部已生效
 ```
@@ -88,7 +88,7 @@ python -m src.cli build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --wit
 ## 四维检查
 
 ```bash
-python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
+msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 ```
 
 输出固定四个维度，互不替代：
@@ -113,7 +113,7 @@ python -m src.cli check-canary msp_lite_canary.dat --manifest msp_lite_canary.js
 3. 回到同一页面点 **导出**，得到 Windows 写回的 `.dat`，再跑一次：
 
    ```bash
-   python -m src.cli check-canary <导出的.dat> --manifest msp_lite_canary.json
+   msp-dict check-canary <导出的.dat> --manifest msp_lite_canary.json
    ```
 
    探针仍在、词条数不减少 = Windows 没有静默截断。
