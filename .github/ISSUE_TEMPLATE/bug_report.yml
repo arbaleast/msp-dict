@@ -107,7 +107,7 @@ body:
         msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
         ```
 
-        没有 Canary 文件就跳过本项。生成方法见 docs/CANARY_TESTING.md。
+        没有 Canary 文件就跳过本项。生成方法见 docs/specs/CANARY_TESTING.md。
       placeholder: |
         $ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
         [STRUCT] PASS - ...

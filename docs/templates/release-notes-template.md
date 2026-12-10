@@ -18,6 +18,6 @@
 - 完整性校验：附件 `SHA256SUMS`（`sha256sum -c SHA256SUMS`，Windows 用 `certutil -hashfile`）
 
 历史版本见 Releases 列表；导入失败看
-[`docs/ISSUE3_DIAGNOSIS.md`](https://github.com/arbaleast/msp-dict/blob/main/docs/ISSUE3_DIAGNOSIS.md)，
+[`docs/archive/ISSUE3_DIAGNOSIS.md`](https://github.com/arbaleast/msp-dict/blob/main/docs/archive/ISSUE3_DIAGNOSIS.md)，
 设置页卡死看
 [`docs/RECOVERY.md`](https://github.com/arbaleast/msp-dict/blob/main/docs/RECOVERY.md)。

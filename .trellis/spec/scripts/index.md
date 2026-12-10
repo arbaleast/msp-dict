@@ -78,7 +78,7 @@ README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 ## Pre-dev 检查清单
 
 1. 改档位参数：同时看 `README.md` 的适用场景表与 `tests/test_releases.py`。
-2. 改合并口径：样本数必须写进提交说明，并同步 `docs/ISSUE3_DIAGNOSIS.md` 的统计。
+2. 改合并口径：样本数必须写进提交说明，并同步 `docs/archive/ISSUE3_DIAGNOSIS.md` 的统计。
 3. 改 CI：先本地按同样顺序跑一遍（可指向 `.tmp/work/merged` 的文本），确认 exit code。
 4. 新增产物：加入 `build_releases.py` 的 summary、upload-artifact 与 Release 资产列表，并更新 README。
 

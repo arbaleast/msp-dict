@@ -25,7 +25,7 @@
 一次性做成 UI 列表（无分页、无虚拟化），条数越多越慢、越吃内存；而「清除」按钮就在
 这个页面里，必须先加载完才能点，于是形成死锁。**输入引擎本身不受影响**，打字照常出候选。
 
-取证数据与逐条推演见 [Issue #3 诊断报告](ISSUE3_DIAGNOSIS.md#33-设置页转圈仅旧版系统设置页)。
+取证数据与逐条推演见 [Issue #3 诊断报告](archive/ISSUE3_DIAGNOSIS.md#33-设置页转圈仅旧版系统设置页)。
 
 所以恢复手段只有一条：**绕过界面，直接删 lex 文件**。
 
@@ -100,5 +100,5 @@ taskkill /f /im ctfmon.exe
 
 ## 相关文档
 
-- [词库格式与导入入口排查](ISSUE3_DIAGNOSIS.md)
-- [用探针确认词库是否真的生效](CANARY_TESTING.md)
+- [词库格式与导入入口排查](archive/ISSUE3_DIAGNOSIS.md)
+- [用探针确认词库是否真的生效](specs/CANARY_TESTING.md)

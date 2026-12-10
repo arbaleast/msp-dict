@@ -191,7 +191,7 @@ Fetcher 抓取纯词条
 | 300,000 | 外推 ≈ 700 s | **0.855 s** | 2.842 s |
 
 外推按 O(N²) 从 8,000 条的 0.497 s 计算；新实现 20 万条导入 0.55 s、含保存 1.86 s。
-复现方法与原始取证记录见 [Issue #3 诊断报告](ISSUE3_DIAGNOSIS.md)。
+复现方法与原始取证记录见 [Issue #3 诊断报告](archive/ISSUE3_DIAGNOSIS.md)。
 
 ## 格式规范
 
@@ -225,7 +225,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 词频合并与数据溯源（摘要）
 
-词频合并清洗、B1/A-safe 的权威定义在 **[docs/MERGE.md](MERGE.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/FORMAT.md](FORMAT.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](BUILD.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
+词频合并清洗、B1/A-safe 的权威定义在 **[docs/specs/MERGE.md](specs/MERGE.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/specs/FORMAT.md](specs/FORMAT.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](BUILD.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
 
 - **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
@@ -270,17 +270,20 @@ msp-dict/
 │   ├── verify.sh              # 本地/钩子统一校验（go test -buildvcs=false -v ./... + go build；可手动补 go vet 与 -race）
 │   ├── install-hooks.sh       # 安装 pre-push 钩子，强制跑 verify.sh
 │   └── gen_report.py          # 生成单页 HTML 验收报告到 .dsh-reports/
-├── docs/
+├── docs/                      # 根目录只放总纲与运维手册
 │   ├── DEVELOPMENT.md         # 本文件
 │   ├── BUILD.md               # 词库构建五阶段流水线规格与手册（已实现）
-│   ├── FORMAT.md              # mschxudp 二进制格式与 Profile 契约（已实现）
-│   ├── MERGE.md               # 阶段 2 清洗合并规格与 AC-M 矩阵（已实现）
-│   ├── DIFF.md                # msp-dict diff 语义对比规格与手册（已实现）
-│   ├── PATCH.md               # msp-dict patch 定制补丁规格与手册（已实现）
 │   ├── RECOVERY.md            # 卡死恢复流程
-│   ├── CANARY_TESTING.md      # 探针测试指南
-│   ├── ISSUE3_DIAGNOSIS.md    # 导入失败的实证诊断
-│   └── release-notes-template.md  # Release 正文模板（CI 消费）
+│   ├── specs/                 # 核心硬规格（协议/契约/验收矩阵）
+│   │   ├── FORMAT.md          # mschxudp 二进制格式与 Profile 契约（AC-F01~F21）
+│   │   ├── MERGE.md           # 阶段 2 清洗合并规格（AC-M01~M19）
+│   │   ├── DIFF.md            # msp-dict diff 语义对比规格与手册
+│   │   ├── PATCH.md           # msp-dict patch 定制补丁规格与手册
+│   │   └── CANARY_TESTING.md  # 探针测试指南
+│   ├── templates/
+│   │   └── release-notes-template.md  # Release 正文模板（CI 消费）
+│   └── archive/
+│       └── ISSUE3_DIAGNOSIS.md        # 历史排障归档（只读）
 ├── AGENTS.md                  # Agent 入口（规则正文在 .trellis/spec/）
 ├── go.mod                     # Go 1.26 模块定义（零第三方外部依赖）
 ├── LICENSE                    # MIT
@@ -290,10 +293,10 @@ msp-dict/
 ## 相关文档
 
 - [词库构建五阶段流水线规格（状态：已实现）](BUILD.md)
-- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](FORMAT.md)
-- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](MERGE.md)
-- [msp-dict diff 语义对比规格（状态：已实现）](DIFF.md)
-- [msp-dict patch 定制补丁规格（状态：已实现）](PATCH.md)
+- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](specs/FORMAT.md)
+- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](specs/MERGE.md)
+- [msp-dict diff 语义对比规格（状态：已实现）](specs/DIFF.md)
+- [msp-dict patch 定制补丁规格（状态：已实现）](specs/PATCH.md)
 - [卡死恢复流程](RECOVERY.md)
-- [Canary 探针测试](CANARY_TESTING.md)
-- [Issue #3 诊断报告](ISSUE3_DIAGNOSIS.md)
+- [Canary 探针测试](specs/CANARY_TESTING.md)
+- [Issue #3 诊断报告](archive/ISSUE3_DIAGNOSIS.md)

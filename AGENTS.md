@@ -12,7 +12,7 @@
 
 ## 文档所有权与过程隔离
 
-- **唯一职责**：`README.md`（终端用户）、`docs/*.md`（长期架构/规格/手册，含 `docs/DIFF.md`）、`CHANGELOG.md`（发版记录）、`docs/ISSUE3_DIAGNOSIS.md`（历史归档只读）。
+- **唯一职责**：`README.md`（终端用户）、`docs/*.md`（长期架构/规格/手册；硬规格在 `docs/specs/`）、`CHANGELOG.md`（发版记录）、`docs/archive/ISSUE3_DIAGNOSIS.md`（历史归档只读）。
 - **过程隔离**：严禁向仓库提交一次性调研草稿、阶段计划或 AI 工作日志；临时产物与验收报告一律隔离在 `.tmp/` 或 `.dsh-reports/`。
 
 ## Git 内容与大文件红线
@@ -33,14 +33,14 @@
 | 改构建器 / 解析器 / 编辑器 / 校验器 | `.trellis/spec/src/index.md` | 动手前 |
 | 改合并 / 三档构建 / CI 发布 | `.trellis/spec/scripts/index.md` | 动手前 |
 | 词库构建五阶段流水线与 Schema | `docs/BUILD.md` | 改动或排查构建前 |
-| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/FORMAT.md` | 改编解码、Profile 或格式校验前 |
-| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/MERGE.md` | 改合并流水线或扩展源规则前 |
+| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/specs/FORMAT.md` | 改编解码、Profile 或格式校验前 |
+| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/specs/MERGE.md` | 改合并流水线或扩展源规则前 |
 | 新增或修改测试 | `.trellis/spec/tests/index.md` | 动手前 |
 | 提交信息、命名、错误处理 | `.trellis/spec/guides/conventions.md` | 提交前 |
-| 语义对比（`diff`）规格与验收 | `docs/DIFF.md` | 实施或改动前 |
-| 定制补丁（`patch`）规格与验收 | `docs/PATCH.md` | 实施或改动前 |
-| 排查导入失败 / 格式根因 | `docs/ISSUE3_DIAGNOSIS.md` | 处理 Issue #3 类问题 |
-| 验证词库是否真被 Windows 加载 | `docs/CANARY_TESTING.md` | 跑探针 / 解读 check-canary |
+| 语义对比（`diff`）规格与验收 | `docs/specs/DIFF.md` | 实施或改动前 |
+| 定制补丁（`patch`）规格与验收 | `docs/specs/PATCH.md` | 实施或改动前 |
+| 排查导入失败 / 格式根因 | `docs/archive/ISSUE3_DIAGNOSIS.md` | 处理 Issue #3 类问题 |
+| 验证词库是否真被 Windows 加载 | `docs/specs/CANARY_TESTING.md` | 跑探针 / 解读 check-canary |
 
 ## 常驻规则与 Canary
 

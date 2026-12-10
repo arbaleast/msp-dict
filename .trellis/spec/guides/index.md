@@ -21,7 +21,7 @@
 | 改三档构建 / CI 发布 | `scripts/index.md` + `.github/workflows/biweekly-build.yml` | 产物名与 README 统计块必须一致 |
 | 改编辑器 / 批量导入 | `src/index.md` + `tests/index.md` | 索引与底层列表必须 100% 一致 |
 | 写测试 | `tests/index.md` | 硬编码期望、强断言、先红后绿 |
-| 改文档 | `README.md` + `docs/ISSUE3_DIAGNOSIS.md` | 词条数以 DAT 回读 / CI 实测为准，`build_summary.json` 只是构建器自述 |
+| 改文档 | `README.md` + `docs/archive/ISSUE3_DIAGNOSIS.md` | 词条数以 DAT 回读 / CI 实测为准，`build_summary.json` 只是构建器自述 |
 
 ## 架构地图（与真实目录一一对应）
 

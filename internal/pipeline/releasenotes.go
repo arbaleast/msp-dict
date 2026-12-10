@@ -35,7 +35,7 @@ func GenReleaseNotes(opts ReleaseNotesOptions) error {
 		opts.DatDir = "."
 	}
 	if opts.Template == "" {
-		opts.Template = filepath.Join("docs", "release-notes-template.md")
+		opts.Template = filepath.Join("docs", "templates", "release-notes-template.md")
 	}
 	if opts.Output == "" {
 		opts.Output = "release_notes.md"

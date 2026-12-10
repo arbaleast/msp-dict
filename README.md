@@ -152,7 +152,7 @@ certutil -hashfile msp_lite.dat SHA256
 
 </details>
 
-导入失败的其他排查见 [导入失败诊断](docs/ISSUE3_DIAGNOSIS.md)。
+导入失败的其他排查见 [导入失败诊断](docs/archive/ISSUE3_DIAGNOSIS.md)。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -265,7 +265,7 @@ msp-dict build-releases --input .tmp/msp_full.txt --profiles lite --with-canary
 msp-dict check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dist/msp_lite_canary.json
 ```
 
-探针原理、四维输出与实机闭环步骤见 [Canary 探针测试](docs/CANARY_TESTING.md)。
+探针原理、四维输出与实机闭环步骤见 [Canary 探针测试](docs/specs/CANARY_TESTING.md)。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 

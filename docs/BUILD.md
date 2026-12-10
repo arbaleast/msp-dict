@@ -16,7 +16,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 ### 1.2 明确非目标（Non-Goals）
 - **不涉及 Windows 图形界面导入步骤**：终端用户导入指引见 [README.md](../README.md)。
 - **不定义 `.scel` 二进制细节**：搜狗细胞词库解析属于 `crawl` 子系统（`merge` 仅按可选扩展源读取 `.cache/scel/*.scel`）。
-- **不涵盖两版对比与个人叠加**：见 [docs/DIFF.md](DIFF.md) 与 [docs/PATCH.md](PATCH.md)。
+- **不涵盖两版对比与个人叠加**：见 [docs/specs/DIFF.md](specs/DIFF.md) 与 [docs/specs/PATCH.md](specs/PATCH.md)。
 
 ---
 
@@ -33,7 +33,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
 | `validate` | `<file.dat>`、`--json=false`、`--n 5`、`--strict=false` | `0` 通过；`2` 格式错误；`3` 文件损坏；`4` 内容违规（`--strict` 下含告警也返回 `4`） |
 | `check-canary` | `<file.dat>`、`--manifest <file.json>`（必填）、`--json=false` | `0` 通过；`1` 任一维度失败（`STRUCT`/`CANARY`/`MANIFEST`）；`2` 参数错误 |
-| `gen-release-notes` | `--tag ""`、`--dat-dir .`、`--previous-body ""`、`--changelog CHANGELOG.md`、`--template docs/release-notes-template.md`、`--output release_notes.md`、`--no-compare=false` | `0` 成功；`1` DAT 缺失/解析或模板校验失败；`2` 参数错误 |
+| `gen-release-notes` | `--tag ""`、`--dat-dir .`、`--previous-body ""`、`--changelog CHANGELOG.md`、`--template docs/templates/release-notes-template.md`、`--output release_notes.md`、`--no-compare=false` | `0` 成功；`1` DAT 缺失/解析或模板校验失败；`2` 参数错误 |
 | `update-readme` | `--root .`、`--readme ""`（默认 `<root>/README.md`） | `0` 成功；`1` 无可用 DAT/摘要或锚点缺失；`2` 参数错误 |
 
 > **注意**：`validate --strict` 仅用于本地或按需严格卡口；`.github/workflows/biweekly-build.yml` 实际执行 `./msp-dict validate "$f"`（不带 `--strict`）。`download`/`merge` 的 `--strict-ext` 用于控制扩展源缺失时是否阻断流程。
@@ -61,7 +61,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
-> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[MERGE.md](MERGE.md)**；本节只保留流水线摘要。
+> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[specs/MERGE.md](specs/MERGE.md)**；本节只保留流水线摘要。
 
 - **词级 max**：同一词条的多个读音全部保留，频次统一取该词在全部基础源中的最大值。
 - **B1**：`rime-ice_tencent.txt` / `rime-ice_ext.txt` / `rime-frost_luna_pinyin.txt` 读入后整表降为 `Freq=1`，`BuildCharWeight` 与 Bigram 同口径。
@@ -71,7 +71,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.3 三档裁剪与 Rank 映射
 
-> 字节级布局（Header / 偏移表 / Entry 记录）、字段上限、清洗顺序与 Profile 字段语义以 **[FORMAT.md](FORMAT.md)** 为准；本节只保留流水线视角的摘要，不重复维护字节表。
+> 字节级布局（Header / 偏移表 / Entry 记录）、字段上限、清洗顺序与 Profile 字段语义以 **[specs/FORMAT.md](specs/FORMAT.md)** 为准；本节只保留流水线视角的摘要，不重复维护字节表。
 
 `internal/profile/profile.go` 定义三档策略：
 
@@ -88,7 +88,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 ### 3.4 产物校验与 Canary 验活
 
 - `msp-dict validate` 检查 64 字节头、偏移表、记录魔数、`+0x07=0x06`、保留字节全 0、UTF-16LE（含孤立代理项拦截）与拼音合法性，返回 `0/2/3/4`。
-- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认），详见 [docs/CANARY_TESTING.md](CANARY_TESTING.md)。
+- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认），详见 [docs/specs/CANARY_TESTING.md](specs/CANARY_TESTING.md)。
 
 ### 3.5 发版与清理策略
 
@@ -226,28 +226,28 @@ done
 
 ### 6.1 五阶段验收矩阵（Acceptance Criteria）
 
-下表将五阶段核心契约映射到现有 Go 单元测试，并如实标注当前测试缺口（不虚标未验证边界）：
+下表将五阶段核心契约映射到现有 Go 单元测试（`S1`–`S5` = 阶段编号），并如实标注测试缺口（不虚标未验证边界）：
 
-| 编号 | 阶段 | 验收场景与核心断言 | 当前测试覆盖状态 |
-|---|---|---|---|
-| `AC-B01` | 阶段 1 | 三镜像 URL 扩展顺序（`cdn.jsdelivr` → `fastly.jsdelivr` → `raw`）与反向回退 | 已覆盖：`TestMirrorURLsTable` (`download_test.go:29`) |
-| `AC-B02` | 阶段 1 | 主源失败回退备源、`.part` 原子写入/清理、全镜像失败报错及热缓存 0 HTTP 命中 | 已覆盖：`TestDownloadSourcesOffline` (`download_test.go:75-185`) |
-| `AC-B03` | 阶段 1 | 扩展源失败默认降级告警 vs `--strict-ext` 硬失败 | 已覆盖：`strict_ext_vs_non_strict_ext` (`download_test.go:150`) |
-| `AC-B04` | 阶段 1 | `.cache/manifest.json` 字段完整（`updated_at`/`files`）、热跳过不写入及 `--force` 重下、GitHub Release API 失败回退 `FallbackURL` | 已覆盖：`ac_b04_manifest_schema_force_and_api_fallback` (`download_test.go:187`) |
-| `AC-B05` | 阶段 2 | Rime/扩展词典解析、`CleanExtended` 合法性与词级最大词频保留多音字 | 已覆盖：`TestParseRimeAndExtendedClean`、`TestFlattenConstantFreqB1AndMergeBase` (`merge_test.go:11,43`) |
-| `AC-B06` | 阶段 2 | B1 常量频次降级至 `1`（`rime-ice_tencent` / `rime-ice_ext` / `rime-frost_luna_pinyin`）与 `BuildCharWeight` 口径 | 已覆盖：`TestFlattenConstantFreqB1AndMergeBase` (`merge_test.go:43`) |
-| `AC-B07` | 阶段 2 | A-safe 四情形与 `WritableMinFreq=1` 门槛（拦截冲突读音、保护纯词频词与 OOV） | 已覆盖：`TestMergeBasePolyphonicAndASafeAuthority` (`merge_test.go:82`) |
-| `AC-B08` | 阶段 2 | `RunMerge` 产出 `msp_full.txt`/`msp_full.meta.json`（含 `merge_stats.dropped_ext_bad_reading`）、剔除无拼音项、缺失基础源报错 | 已覆盖：`TestRunMergeEndToEndAndMetadata` (`merge_test.go:140`) |
-| `AC-B09` | 阶段 2 | `RunMerge` 的 `--no-extended` 跳过扩展源与 `--strict-ext` 扩展源/SCEL 缺失报错 | 已覆盖：`TestRunMergeNoExtendedAndStrictExt` (`merge_test.go:210`) |
-| `AC-B10` | 阶段 3 | `lite`/`standard`/`full` 三档配置参数与非法档位报错（`Limit`/`ExcludeSingle`/`MaxWordUnits`/`ExtendedRatio`/`ExtendedMin..MaxWordUnits`） | 已覆盖：`TestProfilesConfig`、`TestGetInvalidProfile` (`profile_test.go:8,63`) |
-| `AC-B11` | 阶段 3 | `frequency` vs `position` 模式、`MaxCandidatePosition=9` 截断与 `candidate_overflow`/`invalid_position` 统计 | 已覆盖：`TestBuilderFrequencyAndPositionModes`、`TestBuilderCleaningTable` (`builder_parser_test.go:24,96`) |
-| `AC-B12` | 阶段 3 | `BuildReleases` 产出三档 `.dat`、`build_summary.json`、`MakeScaleSamples` 与无 `msp_win10.dat` | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples` (`release_test.go:11`) |
-| `AC-B13` | 阶段 3 | `BuildReleases --canary-only` 不出正式三档、`build_summary_canary.json` 及 `limit - len(probes)` 配额预留 | 已覆盖：`TestBuildReleasesCanaryOnlyAndLimitReservation` (`release_test.go:175`) |
-| `AC-B14` | 阶段 4 | `validate` `0/2/3/4` 退出码与 `check-canary` 四维核验（`STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS=PENDING`） | 已覆盖：`TestValidatorExitCodesAndContainers`、`TestCanaryResolveManifestAndDimensions` (`validator_canary_test.go:13,178`) |
-| `AC-B15` | 阶段 4 | `validate --strict` 将纯 `warning`（如 `position_sequence`）升级为退出码 `4` | 已覆盖：`validate_all_exit_codes` (`commands_io_test.go:216`) |
-| `AC-B16` | 阶段 5 | `UpdateReadme` 回读 DAT 刷新 `STATS`/`TAGLINE`/`BUILD_DATE`/徽章与无文件报错 | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples`、`TestUpdateReadmeAndReleaseNotesErrors` (`release_test.go:49,96`) |
-| `AC-B17` | 阶段 5 | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | 已覆盖：`TestUpdateReadmeAndReleaseNotesErrors` (`release_test.go:108`) |
-| `AC-B18` | 阶段 5 | `GenReleaseNotes` 含 `--previous-body` 对比、`--no-compare`、缺失 `entries: dat-parse` 降级与模板占位符校验 | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples`、`TestUpdateReadmeAndReleaseNotesErrors` (`release_test.go:73,131`) |
+| 编号 | 验收场景与核心断言 | 测试定位 |
+|---|---|---|
+| `AC-B01` (S1) | 三镜像 URL 扩展顺序（`cdn.jsdelivr` → `fastly.jsdelivr` → `raw`）与反向回退 | ✅ `download_test.go:29` |
+| `AC-B02` (S1) | 主源失败回退备源、`.part` 原子写入/清理、全镜像失败报错、热缓存 0 HTTP 命中 | ✅ `download_test.go:75` |
+| `AC-B03` (S1) | 扩展源失败默认降级告警 vs `--strict-ext` 硬失败 | ✅ `download_test.go:150` |
+| `AC-B04` (S1) | `manifest.json` 字段完整、热跳过不写入、`--force` 重下、Release API 失败回退 `FallbackURL` | ✅ `download_test.go:187` |
+| `AC-B05` (S2) | Rime/扩展词典解析、`CleanExtended` 合法性、词级最大词频保留多音字 | ✅ `merge_test.go:11`、`:49` |
+| `AC-B06` (S2) | B1 常量频次降级至 `1` 与 `BuildCharWeight` 口径 | ✅ `merge_test.go:49` |
+| `AC-B07` (S2) | A-safe 四情形与 `WritableMinFreq=1` 门槛 | ✅ `merge_test.go:88` |
+| `AC-B08` (S2) | `RunMerge` 产出 txt/meta（含 `dropped_ext_bad_reading`）、剔除无拼音项、缺源报错 | ✅ `merge_test.go:146` |
+| `AC-B09` (S2) | `--no-extended` 跳过扩展源与 `--strict-ext` 缺失/SCEL 损坏报错 | ✅ `merge_test.go:216` |
+| `AC-B10` (S3) | 三档参数与非法档位报错（`Limit`/`ExcludeSingle`/`MaxWordUnits`/`ExtendedRatio`/长度区间） | ✅ `profile_test.go:8`、`:63` |
+| `AC-B11` (S3) | `frequency` vs `position` 模式、`MaxCandidatePosition=9` 截断与三类统计 | ✅ `builder_parser_test.go:25`、`:97` |
+| `AC-B12` (S3) | `BuildReleases` 产出三档 `.dat`、`build_summary.json`、规模样本 | ✅ `release_test.go:11` |
+| `AC-B13` (S3) | `--canary-only` 不出正式三档、`build_summary_canary.json`、`limit-2` 配额预留 | ✅ `release_test.go:174` |
+| `AC-B14` (S4) | `validate` `0/2/3/4` 退出码与 `check-canary` 四维（`WINDOWS=PENDING`） | ✅ `validator_canary_test.go:13`、`:178` |
+| `AC-B15` (S4) | `validate --strict` 将纯 warning 升级为退出码 `4` | ✅ `commands_io_test.go:186` |
+| `AC-B16` (S5) | `UpdateReadme` 回读 DAT 刷新 `STATS`/`TAGLINE`/`BUILD_DATE`/徽章与无文件报错 | ✅ `release_test.go:11`、`:96` |
+| `AC-B17` (S5) | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | ✅ `release_test.go:96` |
+| `AC-B18` (S5) | `GenReleaseNotes` 的 `--previous-body` 对比、`--no-compare`、缺 `entries: dat-parse` 降级、占位符校验 | ✅ `release_test.go:11`、`:96` |
 
 ### 6.2 回归门禁与联动清单
 

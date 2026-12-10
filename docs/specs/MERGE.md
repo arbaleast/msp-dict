@@ -194,27 +194,27 @@ secondary = Σ charWeight[r] / len(runes)
 
 覆盖统计：**19 条全部覆盖（AC-M01 ~ AC-M19）**；`meta.sources` 空数组断言并入 AC-M15（`merge_test.go:336` `TestAC_M_metaSourcesEmptyIsArray`）。
 
-| 编号 | 场景 | 预期 | 对应测试 / 状态 |
+| 编号 | 场景 | 预期 | 测试定位 |
 |---|---|---|---|
-| AC-M01 | 3 列 Rime 行解析 | 取词/拼音/频次，注释与 `---` 头跳过 | `merge_test.go:11` `TestParseRimeAndExtendedClean` |
-| AC-M02 | 2 列拼音行 | 无数字的第二列 → 拼音，`Freq=1` | 同上 |
-| AC-M03 | 2 列纯词频行 | 数字第二列 → `Pinyin=""`，保留频次 | 同上 |
-| AC-M04 | 非法/负频次行 | 静默跳过 | 同上（`bad\t-1` 用例） |
-| AC-M05 | 词级 max + 多音保留 | 同词多读音全留，频次取该词最大值 | `merge_test.go:49` `TestFlattenConstantFreqB1AndMergeBase` |
-| AC-M06 | B1 三源降级 | 三源 `Freq` → 1；非常量源不变 | `merge_test.go:49` |
-| AC-M07 | `BuildCharWeight` 口径 | 降级后按 `log1p(1)` 计 | `merge_test.go:49` |
-| AC-M08 | A-safe 四情形 | 重复去重 / 错音拦截并计数 / 纯词频词保留 / OOV 保留 | `merge_test.go:88` `TestMergeBasePolyphonicAndASafeAuthority` |
-| AC-M09 | 扩展 `(word,code)` 去重 | 与基础重复者不重复引入 | `merge_test.go:88` |
-| AC-M10 | `RunMerge` 端到端 | 产出 `msp_full.txt` + meta + CHANGELOG，meta 含 `dropped_ext_bad_reading` | `merge_test.go:146` `TestRunMergeEndToEndAndMetadata` |
-| AC-M11 | 无拼音行不写盘 | `msp_full.txt` 不含纯词频词 | `merge_test.go:146` |
-| AC-M12 | 必需基础源缺失 | 返回错误 | `merge_test.go:146` |
-| AC-M13 | `--no-extended` | 扩展词不进入产物 | `merge_test.go:216` `TestRunMergeNoExtendedAndStrictExt` |
-| AC-M14 | `StrictExt` + 损坏 SCEL | 返回错误；默认仅告警 | `merge_test.go:216` |
-| AC-M15 | 可选源 `composite` 缺失 + meta Schema | 缺失不报错；`meta.sources` 无源时为 `[]`（非 `null`） | `merge_test.go:146`；空数组断言 `merge_test.go:336` `TestAC_M_metaSourcesEmptyIsArray` |
-| AC-M16 | 扩展打分排序确定性 | `primary` 降序 → `secondary` 降序 → 词长 → word → pinyin；扩展行整体在基础行之后 | 已覆盖：`merge_test.go:247` `TestAC_M16_ExtendedScoringOrder` |
-| AC-M17 | 合并阶段不注入 Canary | `msp_full.txt` 与 meta 不含 `cikutanzhen`/`zuiweitan` | 已覆盖：`merge_test.go:276` `TestAC_M17_MergeDoesNotInjectCanary` |
-| AC-M18 | 4 列 TSV 输入行为 | 逐行跳过、不报错（现状锁定） | 已覆盖：`merge_test.go:300` `TestAC_M18_FourColumnTSVIsSkipped` |
-| AC-M19 | 超长行（>4 MiB） | `ParseRimeContent` / `ParseExtendedDict` 均返回错误 | 已覆盖：`merge_test.go:321` `TestAC_M19_OverlongLineReturnsError` |
+| AC-M01 | 3 列 Rime 行解析 | 取词/拼音/频次，注释与 `---` 头跳过 | ✅ `merge_test.go:11` |
+| AC-M02 | 2 列拼音行 | 无数字第二列 → 拼音，`Freq=1` | ✅ `merge_test.go:11` |
+| AC-M03 | 2 列纯词频行 | 数字第二列 → `Pinyin=""`，保留频次 | ✅ `merge_test.go:11` |
+| AC-M04 | 非法/负频次行 | 静默跳过 | ✅ `merge_test.go:11` |
+| AC-M05 | 词级 max + 多音保留 | 同词多读音全留，频次取该词最大值 | ✅ `merge_test.go:49` |
+| AC-M06 | B1 三源降级 | 三源 `Freq`→1；非常量源不变 | ✅ `merge_test.go:49` |
+| AC-M07 | `BuildCharWeight` 口径 | 降级后按 `log1p(1)` 计 | ✅ `merge_test.go:49` |
+| AC-M08 | A-safe 四情形 | 重复去重 / 错音拦截计数 / 纯词频词保留 / OOV 保留 | ✅ `merge_test.go:88` |
+| AC-M09 | 扩展 `(word,code)` 去重 | 与基础重复者不重复引入 | ✅ `merge_test.go:88` |
+| AC-M10 | `RunMerge` 端到端 | 产出 txt + meta + CHANGELOG，meta 含 `dropped_ext_bad_reading` | ✅ `merge_test.go:146` |
+| AC-M11 | 无拼音行不写盘 | `msp_full.txt` 不含纯词频词 | ✅ `merge_test.go:146` |
+| AC-M12 | 必需基础源缺失 | 返回错误 | ✅ `merge_test.go:146` |
+| AC-M13 | `--no-extended` | 扩展词不进入产物 | ✅ `merge_test.go:216` |
+| AC-M14 | `StrictExt` + 损坏 SCEL | 返回错误；默认仅告警 | ✅ `merge_test.go:216` |
+| AC-M15 | 可选源缺失 + meta Schema | 缺失不报错；`sources` 无源时为 `[]` | ✅ `merge_test.go:146`、`:336` |
+| AC-M16 | 扩展打分排序确定性 | `primary`→`secondary`→词长→word→pinyin；扩展行在基础行之后 | ✅ `merge_test.go:247` |
+| AC-M17 | 合并阶段不注入 Canary | 产物不含 `cikutanzhen`/`zuiweitan` | ✅ `merge_test.go:276` |
+| AC-M18 | 4 列 TSV 输入 | 逐行跳过、不报错（现状锁定） | ✅ `merge_test.go:300` |
+| AC-M19 | 超长行（>4 MiB） | 两个解析器均返回错误 | ✅ `merge_test.go:321` |
 
 ---
 
@@ -222,7 +222,7 @@ secondary = Σ charWeight[r] / len(runes)
 
 | 文档 | 负责内容 | 本文不重复 |
 |---|---|---|
-| [BUILD.md](BUILD.md) | 五阶段总览、阶段 1 拉取、阶段 3–5 与 Runbook | 阶段 1/3–5 细节 |
+| [BUILD.md](../BUILD.md) | 五阶段总览、阶段 1 拉取、阶段 3–5 与 Runbook | 阶段 1/3–5 细节 |
 | [FORMAT.md](FORMAT.md) | 二进制布局、Profile 参数、候选位分配 | 字节级格式与 Rank 截断 |
 | [CANARY_TESTING.md](CANARY_TESTING.md) | 探针定义、manifest 四维、实机验活 | 探针注入时机（本文只声明「合并阶段不注入」） |
 | [DIFF.md](DIFF.md) / [PATCH.md](PATCH.md) | 两版对比、定制补丁 | 记录布局 |

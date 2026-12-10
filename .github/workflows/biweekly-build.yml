@@ -129,7 +129,7 @@ jobs:
           fi
 
           ./msp-dict gen-release-notes --tag "$TAG" --dat-dir . \
-            --template docs/release-notes-template.md --changelog .tmp/merge_changelog.md \
+            --template docs/templates/release-notes-template.md --changelog .tmp/merge_changelog.md \
             "${PREV_ARGS[@]}" --output release_notes.md
           sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
           ASSETS="msp_lite.dat msp_standard.dat msp_full.dat SHA256SUMS"

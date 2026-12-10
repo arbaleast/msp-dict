@@ -1,7 +1,7 @@
 # `mschxudp` 二进制格式与档位契约规范
 
 > 状态：已实现 — 对应包 `internal/format`、`internal/mschxudp`（builder / parser / validator）、`internal/profile`。
-> 本文只描述**字节级格式与档位参数**；五阶段流水线规则见 [BUILD.md](BUILD.md)，Canary 四维见 [CANARY_TESTING.md](CANARY_TESTING.md)。
+> 本文只描述**字节级格式与档位参数**；五阶段流水线规则见 [BUILD.md](../BUILD.md)，Canary 四维见 [CANARY_TESTING.md](CANARY_TESTING.md)。
 
 ---
 
@@ -17,7 +17,7 @@
 
 - **不覆盖 `ChsPinyinUDL.dat` / `ChsPinyinEUDPv1.lex`**：前者是自学习词库、后者是输入法私有短语库，都不属于本格式。
 - **不做 G2P / 注音**：拼音由上游词库提供，格式层只做归一化与合法性校验。
-- **不定义合并与配额规则**：词源拉取、A-safe、B1、扩展源打分属于流水线，见 [BUILD.md](BUILD.md) 第 3 节。
+- **不定义合并与配额规则**：词源拉取、A-safe、B1、扩展源打分属于流水线，见 [BUILD.md](../BUILD.md) 第 3 节。
 - **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [CANARY_TESTING.md](CANARY_TESTING.md)。
 - **不引入任何第三方依赖**：实现只用 Go 标准库。
 
@@ -275,29 +275,29 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 覆盖统计：**21 条全部由现有单测覆盖（AC-F01 ~ AC-F21），无待补缺口**。
 
-| 编号 | 验收场景 | 预期 | 对应测试 / 状态 |
+| 编号 | 验收场景 | 预期 | 测试定位 |
 |---|---|---|---|
-| AC-F01 | 常量表与格式上限 | magic/flag/version/offset/上限逐项匹配 | `internal/format/spec_test.go:9` `TestSpecConstants` |
-| AC-F02 | UTF-16 单元计数（BMP/SMP/混合） | 补充平面按 2 单元计 | `spec_test.go:27` `TestUTF16UnitsTable` |
-| AC-F03 | UTF-16LE 编解码表 | 往返一致；奇数字节与孤立代理项解码失败 | `spec_test.go:50` `TestEncodeDecodeUTF16LETable` |
-| AC-F04 | 拼音归一化与合法性 | 去空格/小写/去调/ü→v；否则 `IsValidPinyin=false` | `spec_test.go:98` `TestNormalizeAndValidatePinyinTable` |
-| AC-F05 | 控制字符与代理项判定 | NUL/`<0x20`/`0x7F`/孤立代理项命中 | `spec_test.go:132` `TestForbiddenAndSurrogateTable` |
-| AC-F06 | Builder 模式校验 | 未知 rank mode 报错；空串默认 `frequency` | `builder_parser_test.go:14` `TestNewBuilderValidation` |
-| AC-F07 | Frequency 排序与确定性 | base 先于 ext；重复取大 freq；两次 Build 字节相同；候选位 `1..3` | `builder_parser_test.go:24`（`frequency_mode_base_before_extended_and_determinism`） |
-| AC-F08 | Position 模式边界 | `0`→`invalid_position`、`10`→`candidate_overflow`、同位置→`duplicate_position` | `builder_parser_test.go:24`（`position_mode_explicit_and_errors`） |
-| AC-F09 | 清洗原因表 | 空词/空拼音/非法拼音等 → 对应 reason 计数 | `builder_parser_test.go:96` `TestBuilderCleaningTable` |
-| AC-F10 | 文本过滤与配额 | `MinFreq`/单字/长度/`ExtendedRatio`/补足名额 | `builder_parser_test.go:133` `TestAddFromTextFileQuotasAndFilters` |
-| AC-F11 | 损坏文件拒收不 panic | 过小/魔数/词条数异常/`phrase_end` 越界/偏移非单调/记录魔数/孤立代理项 → 正确 `FormatError.Category` | `builder_parser_test.go:190` `TestParserMalformedInputsNoPanic` |
-| AC-F12 | 尾部多余字节 | strict 不报错但记 warning | 同上（`trailing_bytes_non_strict_warning`） |
-| AC-F13 | 真实 Windows 样本解析 | `testdata/mschxudp_wubi_sample.dat` 可解析且条数正确 | `builder_parser_test.go:298` `TestParserRealWubiSampleFixture` |
-| AC-F14 | 校验器退出码与容器识别 | 0/2/3/4 分类；非 mschxudp 容器给提示 | `validator_canary_test.go:13` `TestValidatorExitCodesAndContainers` |
-| AC-F15 | Profile 三档取值 | 三档字段与 `Describe()` 文本 | `internal/profile/profile_test.go:8` `TestProfilesConfig`；未知档位见 `:63` |
-| AC-F16 | 构建→解析 Round-Trip 字节级断言 | Header 各字段、`hanzi_offset`、偏移表首项、`entry_size` 公式逐字节校验 | 已覆盖：`builder_parser_test.go:321` `TestAC_F16_BuildRoundTripByteLayout` |
-| AC-F17 | 空词库（0 条） | 产出 64 字节文件，`phrase_start == phrase_end == 0x40`，parser 返回 0 且无 warning，validator 返回 0 | 已覆盖：`builder_parser_test.go:380` `TestAC_F17_EmptyDictionary64Bytes` |
-| AC-F18 | 4 GiB / uint32 溢出边界 | 超上限时明确报错而非静默截断 | 已覆盖：`builder_parser_test.go:417` `TestAC_F18_Uint32BoundsOverflow` |
-| AC-F19 | 时间戳边界校验 | `fileTS > math.MaxUint32` 或 `< 0` 被拒收；合法 `uint32` 上限通过 `validator` 且无 `format` error | 已覆盖：`builder_parser_test.go:433` `TestAC_F19_TimestampBounds` |
-| AC-F20 | 同拼音候选位截断 | 第 10 条起丢弃并计 `candidate_overflow`（不钳位），解析后 rank 连续 `1..9` | 已覆盖：`format_layout_test.go:12` `TestAC_F20_CandidateOverflowTruncation` |
-| AC-F21 | 文本过滤与配额边界 | `Limit=0` 选 0 条；扩展配额不足由基础补足；扩展长度 0 值回退 2..6；`ExcludeSingle` 生效 | 已覆盖：`format_layout_test.go:45` `TestAC_F21_TextFilterBoundaries` |
+| AC-F01 | 常量表与格式上限 | magic/flag/version/offset/上限逐项匹配 | ✅ `spec_test.go:9` |
+| AC-F02 | UTF-16 单元计数 | BMP 1 单元、补充平面 2 单元、混合计数 | ✅ `spec_test.go:27` |
+| AC-F03 | UTF-16LE 编解码 | 往返一致；奇数字节/孤立代理项解码失败 | ✅ `spec_test.go:50` |
+| AC-F04 | 拼音归一化与合法性 | 去空格/小写/去调/ü→v；否则 `IsValidPinyin=false` | ✅ `spec_test.go:98` |
+| AC-F05 | 控制字符与代理项判定 | NUL/`<0x20`/`0x7F`/孤立代理项命中 | ✅ `spec_test.go:132` |
+| AC-F06 | Builder 模式校验 | 未知 rank mode 报错；空串默认 `frequency` | ✅ `builder_parser_test.go:15` |
+| AC-F07 | Frequency 排序与确定性 | base 先于 ext；重复取大 freq；两次 Build 字节相同 | ✅ `builder_parser_test.go:26` |
+| AC-F08 | Position 模式边界 | `0`→`invalid_position`、`10`→`candidate_overflow`、同位置→`duplicate_position` | ✅ `builder_parser_test.go:66` |
+| AC-F09 | 清洗原因表 | 空词/空拼音/非法拼音 → 对应 reason 计数 | ✅ `builder_parser_test.go:97` |
+| AC-F10 | 文本过滤与配额 | `MinFreq`/单字/长度/`ExtendedRatio`/补足名额 | ✅ `builder_parser_test.go:134` |
+| AC-F11 | 损坏文件拒收不 panic | 过小/魔数/词条数/偏移越界/非单调/记录魔数/孤立代理项 → 正确 `FormatError.Category` | ✅ `builder_parser_test.go:191` |
+| AC-F12 | 尾部多余字节 | strict 不报错但记 warning | ✅ `builder_parser_test.go:256` |
+| AC-F13 | 真实 Windows 样本 | `testdata/mschxudp_wubi_sample.dat` 可解析且条数正确 | ✅ `builder_parser_test.go:299` |
+| AC-F14 | 校验器退出码与容器识别 | `0/2/3/4` 分类；非 mschxudp 容器给提示 | ✅ `validator_canary_test.go:13` |
+| AC-F15 | Profile 三档取值 | 三档字段与 `Describe()`；未知档位报错 | ✅ `profile_test.go:8`、`:63` |
+| AC-F16 | Round-Trip 字节级断言 | Header 各字段、`hanzi_offset`、偏移表首项、`entry_size` 公式逐字节校验 | ✅ `builder_parser_test.go:321` |
+| AC-F17 | 空词库（0 条） | 64 字节文件，`phrase_start == phrase_end == 0x40`，解析 0 条无 warning | ✅ `builder_parser_test.go:380` |
+| AC-F18 | uint32 溢出边界 | 超上限明确报错而非静默截断 | ✅ `builder_parser_test.go:417` |
+| AC-F19 | 时间戳边界校验 | `<0` 或 `>MaxUint32` 被拒；上限值通过 `validator` | ✅ `builder_parser_test.go:433` |
+| AC-F20 | 同拼音候选位截断 | 第 10 条起丢弃并计 `candidate_overflow`（不钳位） | ✅ `format_layout_test.go:13` |
+| AC-F21 | 文本过滤与配额边界 | `Limit=0` 选 0 条；配额不足由基础补足；长度 0 值回退 2..6 | ✅ `format_layout_test.go:44` |
 
 ---
 
@@ -305,7 +305,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 | 文档 | 负责内容 | 本文不重复 |
 |---|---|---|
-| [BUILD.md](BUILD.md) | 五阶段流水线、33 源清单、A-safe/B1、元数据 Schema、Runbook | 源清单与合并规则 |
+| [BUILD.md](../BUILD.md) | 五阶段流水线、33 源清单、A-safe/B1、元数据 Schema、Runbook | 源清单与合并规则 |
 | [CANARY_TESTING.md](CANARY_TESTING.md) | 探针定义、manifest 四维、实机验活 | 探针词条如何编码 |
 | [DIFF.md](DIFF.md) / [PATCH.md](PATCH.md) | 两版对比、定制补丁 | 记录布局 |
-| [ISSUE3_DIAGNOSIS.md](ISSUE3_DIAGNOSIS.md) | 历史故障归因（只读归档） | 现行格式约定 |
+| [ISSUE3_DIAGNOSIS.md](../archive/ISSUE3_DIAGNOSIS.md) | 历史故障归因（只读归档） | 现行格式约定 |

@@ -928,7 +928,7 @@ func cmdGenReleaseNotes(args []string) int {
 	datDir := fs.String("dat-dir", ".", "DAT 文件目录")
 	prevBody := fs.String("previous-body", "", "上一版 Release 正文")
 	changelog := fs.String("changelog", "CHANGELOG.md", "CHANGELOG 路径")
-	tmpl := fs.String("template", filepath.Join("docs", "release-notes-template.md"), "模板路径")
+	tmpl := fs.String("template", filepath.Join("docs", "templates", "release-notes-template.md"), "模板路径")
 	output := fs.String("output", "release_notes.md", "输出文件路径")
 	noCompare := fs.Bool("no-compare", false, "不对比上一版")
 	if err := parseMixedFlags(fs, args); err != nil {
