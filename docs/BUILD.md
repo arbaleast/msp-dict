@@ -167,7 +167,34 @@ done
 
 ---
 
-## 6. 验收与回归清单
+## 6. 验收矩阵与回归清单
+
+### 6.1 五阶段验收矩阵（Acceptance Criteria）
+
+下表将五阶段核心契约映射到现有 Go 单元测试，并如实标注当前测试缺口（不虚标未验证边界）：
+
+| 编号 | 阶段 | 验收场景与核心断言 | 当前测试覆盖状态 |
+|---|---|---|---|
+| `AC-B01` | 阶段 1 | 三镜像 URL 扩展顺序（`cdn.jsdelivr` → `fastly.jsdelivr` → `raw`）与反向回退 | 已覆盖：`TestMirrorURLsTable` (`download_test.go:29`) |
+| `AC-B02` | 阶段 1 | 主源失败回退备源、`.part` 原子写入/清理、全镜像失败报错及热缓存 0 HTTP 命中 | 已覆盖：`TestDownloadSourcesOffline` (`download_test.go:75-185`) |
+| `AC-B03` | 阶段 1 | 扩展源失败默认降级告警 vs `--strict-ext` 硬失败 | 已覆盖：`strict_ext_vs_non_strict_ext` (`download_test.go:150`) |
+| `AC-B04` | 阶段 1 | `.cache/manifest.json` 字段完整（`updated_at`/`files`）、热跳过不写入及 `--force` 重下、GitHub Release API 失败回退 `FallbackURL` | **缺口（待补单测）**（`download_test.go:104` 仅判文件存在，API 仅测 200） |
+| `AC-B05` | 阶段 2 | Rime/扩展词典解析、`CleanExtended` 合法性与词级最大词频保留多音字 | 已覆盖：`TestParseRimeAndExtendedClean`、`TestFlattenConstantFreqB1AndMergeBase` (`merge_test.go:11,43`) |
+| `AC-B06` | 阶段 2 | B1 常量频次降级至 `1`（`rime-ice_tencent` / `rime-ice_ext` / `rime-frost_luna_pinyin`）与 `BuildCharWeight` 口径 | **部分覆盖 / 缺口（待补单测）**（`merge_test.go:44` 仅测 `rime-ice_tencent`，未测另两源与字频权重口径） |
+| `AC-B07` | 阶段 2 | A-safe 四情形与 `WritableMinFreq=1` 门槛（拦截冲突读音、保护纯词频词与 OOV） | 已覆盖：`TestMergeBasePolyphonicAndASafeAuthority` (`merge_test.go:71`) |
+| `AC-B08` | 阶段 2 | `RunMerge` 产出 `msp_full.txt`/`msp_full.meta.json`（含 `merge_stats.dropped_ext_bad_reading`）、剔除无拼音项、缺失基础源报错 | 已覆盖：`TestRunMergeEndToEndAndMetadata` (`merge_test.go:129`) |
+| `AC-B09` | 阶段 2 | `RunMerge` 的 `--no-extended` 跳过扩展源与 `--strict-ext` 扩展源/SCEL 缺失报错 | **缺口（待补单测）**（`merge.go:559-608` 分支未覆盖） |
+| `AC-B10` | 阶段 3 | `lite`/`standard`/`full` 三档配置参数与非法档位报错（`Limit`/`ExcludeSingle`/`MaxWordUnits`/`ExtendedRatio`/`ExtendedMaxWordUnits`） | **部分覆盖 / 缺口（待补单测）**（`profile_test.go:8` 覆盖主体字段，漏检 `ExtendedMinWordUnits`） |
+| `AC-B11` | 阶段 3 | `frequency` vs `position` 模式、`MaxCandidatePosition=9` 截断与 `candidate_overflow`/`invalid_position` 统计 | 已覆盖：`TestBuilderFrequencyAndPositionModes`、`TestBuilderCleaningTable` (`builder_parser_test.go:24,96`) |
+| `AC-B12` | 阶段 3 | `BuildReleases` 产出三档 `.dat`、`build_summary.json`、`MakeScaleSamples` 与无 `msp_win10.dat` | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples` (`release_test.go:11`) |
+| `AC-B13` | 阶段 3 | `BuildReleases --canary-only` 不出正式三档、`build_summary_canary.json` 及 `limit - len(probes)` 配额预留 | **缺口（待补单测）**（`release_test.go:28` 仅测 4 条词 `WithCanary: true`） |
+| `AC-B14` | 阶段 4 | `validate` `0/2/3/4` 退出码与 `check-canary` 四维核验（`STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS=PENDING`） | 已覆盖：`TestValidatorExitCodesAndContainers`、`TestCanaryResolveManifestAndDimensions` (`validator_canary_test.go:13,178`) |
+| `AC-B15` | 阶段 4 | `validate --strict` 将纯 `warning`（如 `position_sequence`）升级为退出码 `4` | **缺口（待补单测）**（`commands_io_test.go:194` 仅对全绿文件测了返回 `0`） |
+| `AC-B16` | 阶段 5 | `UpdateReadme` 回读 DAT 刷新 `STATS`/`TAGLINE`/`BUILD_DATE`/徽章与无文件报错 | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples`、`TestUpdateReadmeAndReleaseNotesErrors` (`release_test.go:49,96`) |
+| `AC-B17` | 阶段 5 | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | **缺口（待补单测）**（`readme.go:48-66` 分支未覆盖） |
+| `AC-B18` | 阶段 5 | `GenReleaseNotes` 含 `--previous-body` 对比、`--no-compare`、缺失 `entries: dat-parse` 降级与模板占位符校验 | **部分覆盖 / 缺口（待补单测）**（`release_test.go:73` 仅测对比成功路径，缺 `--no-compare`、无 `dat-parse` 降级与占位符错误） |
+
+### 6.2 回归门禁与联动清单
 
 - **本地门禁（`scripts/verify.sh`）**：实际执行 `go test -buildvcs=false -v ./...` 与 `go build -buildvcs=false -o .tmp/msp-dict ./cmd/msp-dict`；若需竞态检测与静态检查，手动补充 `go test -buildvcs=false -race -count=1 ./...` 与 `go vet -buildvcs=false ./...`。
 - **CI 双平台矩阵（`.github/workflows/test.yml`）**：在 `ubuntu-latest` 与 `windows-latest` 上运行 `go test ./...` 与二进制编译冒烟。
