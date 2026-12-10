@@ -3,24 +3,19 @@
 面向需要自己构建词库、改代码或跑爬虫的人。只想用词库的话，看
 [README](../README.md) 就够了。
 
-## 安装
+## 构建与安装
 
 ```bash
 git clone https://github.com/arbaleast/msp-dict.git
 cd msp-dict
 
-# 核心链路（src/）只用标准库；requests 是唯一的基础依赖
-pip install -e ".[test]"          # 日常开发 + 跑测试
+# 纯 Go 1.26 标准库实现，零第三方外部依赖
 go build -o msp-dict ./cmd/msp-dict
+# Windows:
+go build -o msp-dict.exe ./cmd/msp-dict
 ```
 
-使用 `./msp-dict <子命令>` 执行所有构建、校验、合并与爬虫操作。
-
-| 依赖组 | 内容 | 用途 |
-|---|---|---|
-| （基础） | `requests>=2.28` | 下载器 |
-| `test` | `pytest>=7.0` | 跑测试 |
-| `crawler` | `python-dotenv>=1.0`、`pypinyin>=0.49` | 爬虫补拼音、读 `.env` |
+使用 `./msp-dict <子命令>`（Windows 下为 `.\msp-dict.exe <子命令>`）执行所有构建、校验、合并与爬虫操作。
 
 ## 完整构建流程
 
@@ -28,8 +23,8 @@ go build -o msp-dict ./cmd/msp-dict
 # 0) 下载源词库到 .cache/（.cache/ 不入库，新克隆必须先跑一次，约 140MB）
 msp-dict download
 
-# 1) 合并 -> .tmp/msp_full.txt + 根目录 CHANGELOG.md（缺失源文件会直接报错，不再静默产出残缺词库）
-msp-dict merge
+# 1) 合并 -> .tmp/msp_full.txt + .tmp/msp_full.meta.json（缺失基础源文件会直接报错）
+msp-dict merge --changelog .tmp/merge_changelog.md
 
 # 2) 三档构建（产物默认 .tmp/dist/，含 build_summary.json）
 msp-dict build-releases
@@ -56,18 +51,16 @@ go test ./...
 **产物落点**：词源缓存 → `.cache/`；构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。
 仓库根与源码树不生成散落文件；`.cache/` 与 `.tmp/` 均已在 `.gitignore` 中。
 
-## 脚本参数速查
+## 命令参数速查
 
 <details>
-<summary><b>scripts/download_frost.py</b></summary>
+<summary><b>msp-dict download</b></summary>
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `--cache` | `./.cache` | 缓存目录 |
+| `--cache` | `.cache` | 缓存目录 |
 | `--force` | 关 | 已存在也重新下载 |
 | `--retries` | `3` | 单个文件的下载重试次数（每轮轮换镜像） |
-| `--no-extended` | 关 | 不下载扩展源（萌娘/维基） |
-| `--extended-only` | 关 | 只下载扩展源 |
 | `--strict-ext` | 关 | 扩展源失败也视为失败（默认只告警） |
 
 基础源缺失一律失败；扩展源缺失默认只告警（第三方站点波动不该瘫痪整个构建），
@@ -76,44 +69,45 @@ go test ./...
 </details>
 
 <details>
-<summary><b>scripts/merge.py</b></summary>
+<summary><b>msp-dict merge</b></summary>
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `--cache` | `./.cache` | 缓存目录（不存在直接报错） |
-| `--output` | `./.tmp` | 输出目录，生成 `msp_full.txt` / `msp_full.meta.json` |
-| `--changelog` | `./CHANGELOG.md` | CHANGELOG 输出路径（保留写仓库根） |
-| `--emit-freq-tiers` | 关 | 额外输出旧的 `msp_freq*.txt`（仅调试用） |
+| `--cache` | `.cache` | 缓存目录（不存在直接报错） |
+| `--output` | `.tmp` | 输出目录，生成 `msp_full.txt` / `msp_full.meta.json` |
+| `--changelog` | `CHANGELOG.md` | 合并统计输出路径（CI 中传 `.tmp/merge_changelog.md` 以隔离根 `CHANGELOG.md`） |
 | `--no-extended` | 关 | 不合并扩展源 |
 | `--strict-ext` | 关 | 扩展源缺失时直接失败 |
 
 </details>
 
 <details>
-<summary><b>scripts/build_releases.py</b></summary>
+<summary><b>msp-dict build-releases</b></summary>
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--input` | `.tmp/msp_full.txt` | 合并后的文本词库 |
 | `--output-dir` | `.tmp/dist` | 产物目录（仓库根不落产物） |
 | `--profiles` | `lite,standard,full` | 要构建的档位 |
-| `--timestamp` | `0`（用当前时间） | 固定时间戳以获得可复现产物 |
 | `--summary` | `build_summary.json` | 构建摘要文件名（相对 `--output-dir`） |
+| `--timestamp` | `0`（用当前时间） | 固定时间戳以获得可复现产物 |
 | `--with-canary` | 关 | 额外生成 `<profile>_canary.dat` + `.json` |
 | `--canary-only` | 关 | 只生成 Canary（必须配合 `--with-canary`） |
-| `--canary-pinyin` / `--canary-word` | 默认探针 | 成对使用、可重复 |
+| `--no-validate` | 关 | 跳过构建后校验 |
+
+> 如需自定义探针拼音与词条（`--canary-pinyin` / `--canary-word`），请使用 `msp-dict build` 子命令。
 
 </details>
 
 <details>
-<summary><b>scripts/make_scale_samples.py</b></summary>
+<summary><b>msp-dict make-scale-samples</b></summary>
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `--input` | `.tmp/msp_full.txt` | 合并后的文本词库 |
 | `--output-dir` | `.tmp/scale_samples` | 梯度样本输出目录 |
-| `--sizes` | `10000,30000,50000,100000` | 各档条数 |
-| `--timestamp` | `0` | 固定时间戳 |
+
+默认生成 `[10000, 50000, 200000, 500000, 1000000]` 五档规模样本。
 
 </details>
 
@@ -138,21 +132,7 @@ go test ./...
 ## 爬虫
 
 爬虫是**独立于发布流水线**的辅助工具：发布用的正式词库来自 Rime 官方词典，
-爬虫用于按需补充网络热词、百科新词。
-
-### 依赖
-
-```bash
-pip install -e ".[crawler]"
-```
-
-| 包 | 用途 | 缺失后果 |
-|---|---|---|
-| `pypinyin` | 给采集到的纯词条补全拼音 | 采集结果无法写入 DAT，全部进 `unresolved.txt` |
-| `python-dotenv` | 读取 `.env` 里的 `SOGOU_COOKIE` | 只有搜狗细胞词库下载器不可用，其余源照常 |
-
-> `python-dotenv` 是**可选依赖**：`crawler/fetchers/__init__.py` 用惰性加载，
-> 没装它时基础命令（`--help`、非搜狗数据源）依然能正常启动。
+爬虫用于按需补充网络热词、百科新词。全部抓取器与内置拼音映射均基于 Go 标准库实现，无需安装额外依赖。
 
 ### 用法
 
@@ -167,24 +147,22 @@ msp-dict crawl update --all --mspinyin .tmp/my_words.dat
 msp-dict crawl update --sources wikipedia,moegirl --mspinyin .tmp/my_words.dat
 
 # 常用参数
-#   --limit N        每个数据源抓取数量（默认 100）
-#   --proxy URL      代理地址（不传时自动读 HTTPS_PROXY / HTTP_PROXY，都没有则直连；
-#                    显式传 --proxy "" 强制直连）
-#   --existing FILE  已有词库文件，用于去重
+#   --limit N           每个数据源抓取数量（默认 100）
+#   --unresolved FILE   未匹配拼音词条输出路径（默认 unresolved.txt）
+# 代理可通过标准环境变量 HTTPS_PROXY / HTTP_PROXY 控制
 ```
 
-`MSPinyinEditor.load()` 对不存在的文件抛 `FileNotFoundError`，所以 `.tmp/my_words.dat`
-不能凭空出现在命令里——先 `build` 一份或复制现有产物。
+目标 `.dat` 文件必须预先存在（先 `build-releases` 一份或复制现有产物），否则 `msp-dict crawl update` 会报错退出。
 
 ### 工作原理与产出
 
 ```
 Fetcher 抓取纯词条
-  → pypinyin 补全拼音（逐词校验合法性）
-      ├─ 成功 → 写成「词条<TAB>拼音」交给 BatchImporter
+  → internal/crawler/pinyin.go 补全拼音（逐词校验合法性）
+      ├─ 成功 → 写成「词条<TAB>拼音」交给导入器
       │            └─ 缺拼音 / 非法拼音 → 计入 errors，不会写入词库
-      └─ 失败 → 写入 <词库同目录>/unresolved.txt（不是静默丢弃）
-  → MSPinyinEditor 载入目标 DAT → 导入 → 保存
+      └─ 失败 → 写入 unresolved.txt（不是静默丢弃）
+  → mschxudp.Editor 载入目标 DAT → 导入 → 保存
 ```
 
 - `unresolved.txt` 与目标词库同目录，每行一个词；补上拼音后可以手动加回；
@@ -195,8 +173,8 @@ Fetcher 抓取纯词条
 
 ## 编辑器批量导入性能
 
-旧 `MSPinyinEditor.add_entry` 每条都线性扫描「待添加列表」，批量导入是 O(N²)。改成
-`text -> DictEntry` 哈希索引（`_index` + `_pending_add`）后单条 O(1)，并在 `parse_bytes`
+旧实现按条线性扫描「待添加列表」，批量导入是 O(N²)。改为
+`text -> index` 哈希索引（`internal/mschxudp/editor.go`）后单条 O(1)，并在解析
 后重建索引，保证索引与底层列表一致。
 
 实测（同一台机器、`BatchImporter.import_txt`，仅导入不保存）：
@@ -242,12 +220,12 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 - 候选序号是「同一拼音下的第几个候选」，从 1 起、最多 9，**不是词频**；
 - 头部 `0x28–0x3F` 与记录 `+0x08–+0x0B` 是保留字节，必须为 0（校验器会拦）。
 
-字段常量集中在 `src/format_spec.py`，是唯一事实来源；改格式必须同步
-`src/parser.py`、`src/validator.py` 与测试。
+字段常量集中在 `internal/format/spec.go`，是唯一事实来源；改格式必须同步
+`internal/mschxudp/parser.go`、`internal/mschxudp/validator.go` 与测试。
 
 ## 词频合并与扩展源读音规则
 
-`scripts/merge.py` 的两条清洗规则直接决定三档排序，改动前先看这一节。
+`internal/pipeline/merge.go` 的两条清洗规则直接决定三档排序，改动前先看这一节。
 
 ### 1. 词级最大词频（未变）
 
@@ -271,18 +249,17 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 不再决定基础源排序；注意扩展源打分用的「单字热度」代理
 （`build_char_weight`）仍按降级后的 `1` 计入，这是有意为之——常量不能当热度。
 
-实测（同一份 `.cache/`、同一版代码，仅开/关 B1 对比——把 `main()` 里的
-`flatten_constant_freq(fn, entries)` 临时改成直传 `entries` 即可复现）：
+实测（同一份 `.cache/`、同一版代码，仅开/关 B1 对比）：
 lite 档 0 换词，standard 档 97,711 进 / 99,788 出（约 9.8 万条换血）。
 
-`CONSTANT_FREQ_SOURCES` + `CONSTANT_FREQ_FALLBACK` 定义在 `scripts/merge.py`
-顶部，新增常量源时改这里，并补一条 `tests/test_merge.py` 用例。
+常量源映射与降级阈值定义在 `internal/pipeline/merge.go`，
+新增常量源时改这里，并补一条 `internal/pipeline/pipeline_test.go` 用例。
 
 ### 3. 基础源读音权威（优化 A，A-safe）
 
 扩展源（moegirl / zhwiki / SCEL）的注音是众包的，会给基础源已收录的词带上
 错音（如 wiki 的 `长三角 -> zhangsanjiao`，基础源只有 `changsanjiao`）。
-规则如下（`build_base_readings` + `conflicts_with_base_reading`）：
+规则如下（`internal/pipeline/merge.go`）：
 
 | 情形 | 处理 |
 |---|---|
@@ -312,25 +289,26 @@ freq 为 0、会被 `write_full` 丢弃的词（如 `一色藤长`，`rime-frost
 
 | 元数据文件 | 由谁生成 | 内容 |
 |---|---|---|
-| `.cache/sources_metadata.json` | `scripts/download_frost.py` | 每个下载源的 URL / 状态 / 时间 / 大小 / **SHA-256** |
-| `msp_full.meta.json` | `scripts/merge.py` | 基础源与扩展源各自的 SHA-256、合并条数、可写入条数、产物 SHA-256 |
-| `<输出名>.meta.json` | `crawler/pipeline.py` | 采集输出的条目数与 SHA-256、各数据源贡献条数 |
-| `SHA256SUMS` | CI | 四个 Release 产物的 SHA-256 清单（canary 只进 artifact，不进 Release） |
+| `.cache/manifest.json` | `msp-dict download` | 每个下载源的 URL / 状态 / 时间 / 大小 / **SHA-256** |
+| `msp_full.meta.json` | `msp-dict merge` | 基础源与扩展源各自的 SHA-256、合并条数、可写入条数、产物 SHA-256 |
+| `<输出名>.meta.json` | `msp-dict crawl` | 采集输出的条目数与 SHA-256、各数据源贡献条数 |
+| `SHA256SUMS` | CI | 三个 Release 产物的 SHA-256 清单（canary 与 `msp_full.meta.json` 仅进 artifact，不进 Release） |
 
 ## 自动更新流程
 
-GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron；
+GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron（为兼容历史 Actions URL，工作流文件沿用 `.github/workflows/biweekly-build.yml` 命名）；
 GitHub 的 schedule 可能延迟十几小时，所以不设第二条兜底 cron（避免同一批数据跑两遍、
-跨天多出一个 Release）。需要补跑时用 `workflow_dispatch`，tag 绑定当月，重跑只更新同一页。
+跨天多出一个 Release）。手动触发 `workflow_dispatch` 时默认 `dry_run: true`（仅构建、校验并上传 Artifacts，跳过自动提交、发版与旧 Release 清理）。
 
 ```
-下载源词库（30+ 文件，约 140MB，含扩展源；三镜像回退）
-  → merge.py 合并去重（同词同读音保留，多音字各读音都保留，剔除无拼音项）
-  → build_releases.py 构建 lite / standard / full + msp_win10.dat
-  → validate 逐文件校验（失败即阻断发布）
-  → build_releases.py --with-canary 生成诊断产物 → check-canary 校验
-  → update_readme.py 刷新 README 统计 → 提交 → 发布 Release
-  → 生成 SHA256SUMS → 淘汰第 4 个及更早的历史版本
+msp-dict download（30+ 文件，约 140MB，含扩展源；三镜像回退）
+  → msp-dict merge --changelog .tmp/merge_changelog.md（隔离根 CHANGELOG.md，同时产出 msp_full.meta.json）
+  → msp-dict build-releases 构建 lite / standard / full
+  → msp-dict validate --strict 逐文件校验（失败即阻断发布）
+  → msp-dict build-releases --with-canary --canary-only 生成诊断产物 → check-canary 校验
+  → 上传三档 DAT + canary + build_summary*.json + msp_full.meta.json 至 Actions Artifact
+  → （仅非 dry_run）msp-dict update-readme 刷新 README.md → 提交推送 → gen-release-notes → 发布 Release
+  → 生成 SHA256SUMS → 仅按 ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ 淘汰第 4 个及更早的周期 Release（豁免 SemVer）
 ```
 
 正式产物与 Canary 产物完全隔离：Canary 只生成 `msp_lite_canary.dat`，不会污染三档词库。
@@ -340,34 +318,22 @@ GitHub 的 schedule 可能延迟十几小时，所以不设第二条兜底 cron�
 ```
 msp-dict/
 ├── .github/workflows/
-│   ├── biweekly-build.yml     # 每月构建、校验、发布（含 Canary 检查与滚动清理）
+│   ├── biweekly-build.yml     # 每月 1 日构建、校验、发布（dry_run 守卫 + Canary 检查 + 周期 Tag 滚动清理）
 │   └── test.yml               # ubuntu + windows 测试矩阵
-├── .cache/                    # 持久缓存：词源 / sogou / pytest（gitignore，不随 .tmp 清理）
+├── .cache/                    # 持久缓存：词源 / manifest.json（gitignore，不随 .tmp 清理）
 ├── .tmp/                      # 本地构建与调试产物：msp_full.txt、dist/、scale_samples/（gitignore）
-├── src/                       # 核心库（只有库代码，无测试）
-│   ├── format_spec.py         # mschxudp 规范常量与字段校验（唯一事实来源）
-│   ├── parser.py              # 解析器（strict 模式区分格式错误与损坏）
-│   ├── builder_win10.py       # 构建器（清洗、候选位、时间戳、配额）
-│   ├── validator.py           # 四类问题分类 + Canary 四维检查
-│   ├── canary.py              # 探针定义、二进制回读、manifest schema
-│   ├── profiles.py            # lite / standard / full 三档策略
-│   ├── converter.py           # Rime ↔ mschxudp 转换
-│   ├── editor.py              # 编辑器（哈希索引，批量导入 O(N)）
-│   ├── exporter.py            # 导出 txt / csv / json
-│   ├── importer.py            # 导入 txt / csv / Rime（拼音必填）
-│   └── cli.py                 # 命令行入口
-├── scripts/                   # 正式流水线脚本（5 个）+ 交付门禁脚本
-│   ├── download_frost.py      # 下载 rime-ice / rime-frost / 扩展源到 .cache/（三镜像回退）
-│   ├── merge.py               # 合并 Rime 源 -> .tmp/msp_full.txt（保留多音字各读音）
-│   ├── build_releases.py      # 三档 DAT + 兼容副本 + Canary + 构建摘要
-│   ├── make_scale_samples.py  # 1w/3w/5w/10w 梯度测试包
-│   ├── update_readme.py       # 自动刷新 README 统计
-│   ├── verify.sh              # 本地/钩子统一校验（pytest + 结构检查）
+├── cmd/msp-dict/              # 统一 CLI 入口与测试
+├── internal/                  # 纯 Go 1.26 标准库核心包
+│   ├── format/                # mschxudp 规范常量、UTF-16LE 与拼音校验（唯一事实来源）
+│   ├── profile/               # lite / standard / full 三档策略
+│   ├── mschxudp/              # 解析器、构建器、编辑器、校验器、Canary、导入导出与转换
+│   ├── pipeline/              # 下载器、合并器、发布构建、规模样本、README/Release Notes 生成
+│   └── crawler/               # SCEL 解析、拼音映射、HTTP 抓取器与调度
+├── testdata/                  # 真实 Windows 样本与测试二进制夹具
+├── scripts/                   # 本地门禁与辅助脚本
+│   ├── verify.sh              # 本地/钩子统一校验（go vet + go test -race + 目录检查）
 │   ├── install-hooks.sh       # 安装 pre-push 钩子，强制跑 verify.sh
-│   ├── gen_release_notes.py   # 用 DAT 真值渲染 Release 正文
 │   └── gen_report.py          # 生成单页 HTML 验收报告到 .dsh-reports/
-├── tests/                     # pytest（fixtures/ 下是真实 Windows 样本与 SCEL 样本）
-├── crawler/                   # 可选词条采集器
 ├── docs/
 │   ├── DEVELOPMENT.md         # 本文件
 │   ├── RECOVERY.md            # 卡死恢复流程
@@ -375,9 +341,8 @@ msp-dict/
 │   ├── ISSUE3_DIAGNOSIS.md    # 导入失败的实证诊断
 │   └── release-notes-template.md  # Release 正文模板（CI 消费）
 ├── AGENTS.md                  # Agent 入口（规则正文在 .trellis/spec/）
-├── pyproject.toml             # 项目元数据 + pytest / coverage 配置
+├── go.mod                     # Go 1.26 模块定义（零第三方外部依赖）
 ├── LICENSE                    # MIT
-├── .env.example               # 凭据模板（复制为 .env，后者已被 gitignore）
 └── README.md
 ```
 

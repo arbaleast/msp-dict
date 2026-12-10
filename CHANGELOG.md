@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [2.0.0] - 2026-12-10
+## [v2026.12.10] - 2026-12-10
 
 ### Added
 - 纯 Go 1.26 零外部依赖重写核心包（`internal/format`、`internal/profile`、`internal/mschxudp`、`internal/pipeline`、`internal/crawler`）。

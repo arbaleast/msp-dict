@@ -22,7 +22,6 @@ body:
         - msp_lite.dat（日常高频主力档，约 20 万条）
         - msp_standard.dat（专业与百科扩充档，约 80 万条）
         - msp_full.dat（全量归档档，约 220 万条，仅供存档/转其他输入法）
-        - msp_lite.dat（核心主力档）
         - 自行用 msp-dict build-releases 构建
         - 不确定 / 从别处拿到的文件
     validations:
@@ -39,7 +38,7 @@ body:
         msp-dict validate msp_lite.dat
         ```
 
-        想看机器可读格式可以加 `--json`。如果命令报 `ModuleNotFoundError`，请贴出完整报错原文。
+        想看机器可读格式可以加 `--json`。请贴出 `msp-dict` 命令的完整报错原文。
       placeholder: |
         $ msp-dict validate msp_lite.dat
         统计: 词条 199,580 条（成功解析 199,580 条）

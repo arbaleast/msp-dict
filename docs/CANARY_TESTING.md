@@ -1,13 +1,13 @@
 # Canary 探针测试指南
 
 > 目标：回答一个静态校验无法回答的问题——**`.dat` 真的被微软拼音加载了吗？**
-> 相关实现：`src/canary.py`、`src/cli.py check-canary`、`src/validator.py CanaryChecker`
+> 相关实现：`internal/mschxudp/canary.go`、`internal/mschxudp/validator.go`、`cmd/msp-dict/main.go`（`check-canary`）
 
 ## 为什么需要探针
 
-Windows 的「用户自定义短语」导入有三种结局，而前两种在 Python 侧看起来完全一样：
+Windows 的「用户自定义短语」导入有三种结局，而前两种在 Go 侧看起来完全一样：
 
-| 结局 | Python `validate` | Windows 表现 |
+| 结局 | `msp-dict validate` | Windows 表现 |
 |---|---|---|
 | 导入成功且生效 | 通过 | 打字能出候选 |
 | 导入成功但被静默截断 | 通过 | 只有前一部分词生效 |
@@ -139,9 +139,9 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 
 `.github/workflows/biweekly-build.yml` 在正式三档构建后：
 
-1. `build_releases.py --with-canary --canary-only` 生成 canary；
+1. `msp-dict build-releases --with-canary --canary-only` 生成 canary；
 2. `check-canary` 检查，非 0 退出即阻断发布；
-3. 四个正式 DAT + canary DAT/JSON + 构建摘要作为 Actions artifact 上传（保留 30 天）；
-4. **Release 附件只有四个正式 DAT 加 `SHA256SUMS`，canary 不发布到 Release**。
+3. 三个正式 DAT + canary DAT/JSON + 构建摘要作为 Actions artifact 上传（保留 30 天）；
+4. **Release 附件只有三个正式 DAT 加 `SHA256SUMS`，canary 不发布到 Release**。
 
 `[WINDOWS]` 维度在 CI 中**不会**变绿——这是设计使然，Windows 加载状态只能由人工在真机确认。

@@ -98,8 +98,8 @@ App 的设置页不做全量物化，2026-12-07 实测导入 223 万条后仍可
 | 文件 | 词条数 | 大小 | 适用场景 |
 |:---|---:|---:|:---|
 | **msp_lite.dat** | 199,580 | ~9 MB | 核心主力档，旧版设置页可用（≤20 万条） |
-| msp_standard.dat | 793,872 | ~41 MB | 扩充档，含单字，适合新版 App |
-| msp_full.dat | 2,238,292 | ~118 MB | 全量归档，仅供存档 / 转其他输入法 |
+| msp_standard.dat | 791,797 | ~40 MB | 扩充档，含单字，适合新版 App |
+| msp_full.dat | 2,236,388 | ~117 MB | 全量归档，仅供存档 / 转其他输入法 |
 <!-- STATS:END -->
 
 按客户端选：
@@ -306,6 +306,6 @@ msp-dict check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dist/msp_lit
 
 ---
 
-<!-- BUILD_DATE: 2026-12-02 -->
+<!-- BUILD_DATE: 2026-12-10 -->
 
 ⭐ **喜欢这个项目？给个 Star 吧！**

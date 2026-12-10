@@ -5,7 +5,7 @@
 
 ## 核心原则
 
-- **先读再改**：动 `src/`、`scripts/`、`tests/` 前先读对应分片；格式类问题先看诊断报告。
+- **先读再改**：动 `cmd/`、`internal/`、`scripts/` 前先读对应分片；格式类问题先看诊断报告。
 - **二进制向后兼容**：`mschxudp` 头部与记录布局不可随手改；任何字段/语义变更必须同步 parser、validator 与测试。
 - **证据驱动**：修复先用真实词库扫描或测试复现，禁止凭猜测改代码。
 - **档位按覆盖面划分**：`lite` 20 万 / `standard` 80 万 / `full` 全量。词条多少不是格式问题，`msp_full.dat` 仅供存档/转其他输入法。
@@ -28,7 +28,7 @@
 - 校验：`msp-dict validate <file.dat>`；退出码 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规。
 - Canary 诊断：`build --with-canary` 产出独立探针词库（正式产物零污染），
   `msp-dict check-canary <dat> --manifest <json>` 输出 `STRUCT/CANARY/MANIFEST/WINDOWS` 四维；
-  `[WINDOWS]` 只能实机验证，Python 侧通过不代表 Windows 已加载。
+  `[WINDOWS]` 只能实机验证，Go 侧通过不代表 Windows 已加载。
 - 不提交 `.dat`、`msp_*.txt`、`build_summary.json`、`scale_samples/`（均已在 `.gitignore`），它们只应出现在 `.tmp/`。
 - 生成物只落两处：持久缓存 `.cache/`、构建/调试产物 `.tmp/`（DAT 在 `.tmp/dist/`，CHANGELOG 例外保留在根）；仓库根与源码树不落散文件。
 - 改二进制语义或 CLI 行为时，提交说明必须写清「旧行为 → 新行为」及原因。
