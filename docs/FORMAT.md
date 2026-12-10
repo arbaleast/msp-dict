@@ -1,0 +1,311 @@
+# `mschxudp` 二进制格式与档位契约规范
+
+> 状态：已实现 — 对应包 `internal/format`、`internal/mschxudp`（builder / parser / validator）、`internal/profile`。
+> 本文只描述**字节级格式与档位参数**；五阶段流水线规则见 [BUILD.md](BUILD.md)，Canary 四维见 [CANARY_TESTING.md](CANARY_TESTING.md)。
+
+---
+
+## 1. 定位与明确非目标
+
+### 1.1 定位
+
+`mschxudp` 是 Windows 10/11 微软拼音「用户自定义短语」的二进制容器格式。本文目标是：**只看这一份文档就能写出等价的读写实现与校验器**，不依赖源码注释或历史文档。
+
+所有偏移、常量、上限均以 `internal/format/spec.go` 为唯一事实来源（该文件注释即声明自己是 single source of truth）。
+
+### 1.2 明确非目标（Non-Goals）
+
+- **不覆盖 `ChsPinyinUDL.dat` / `ChsPinyinEUDPv1.lex`**：前者是自学习词库、后者是输入法私有短语库，都不属于本格式。
+- **不做 G2P / 注音**：拼音由上游词库提供，格式层只做归一化与合法性校验。
+- **不定义合并与配额规则**：词源拉取、A-safe、B1、扩展源打分属于流水线，见 [BUILD.md](BUILD.md) 第 3 节。
+- **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [CANARY_TESTING.md](CANARY_TESTING.md)。
+- **不引入任何第三方依赖**：实现只用 Go 标准库。
+
+---
+
+## 2. 字节级二进制布局
+
+### 2.1 总体结构
+
+```
+[0x00, 0x40)                  Header            固定 64 字节
+[0x40, 0x40+4N)               Offset Table      N 个 uint32，相对词条区起点
+[phrase_start, phrase_end)    Records           N 条变长记录，首尾相接无填充
+```
+
+- 全部多字节整数为 **Little-Endian**。
+- 文件内**不存在**对齐填充：记录严格首尾相接，`offset[i+1] - offset[i]` 就是第 `i` 条记录的字节长度。
+- `N = phrase_count`，`phrase_start = 0x40 + 4N` 恒成立（builder 如此写，validator 校验 `bad_phrase_start`）。
+- `phrase_end` 正常应等于文件实际长度；不等时 parser 记 warning（`phrase_end != len(data)`），validator 记 `trailing_bytes` 类问题。
+
+### 2.2 Header（0x00–0x3F）
+
+| 偏移 | 长度 | 类型 | 字段 | 常量 / 约束 |
+|---:|---:|---|---|---|
+| `0x00` | 8 | ASCII bytes | magic | `mschxudp`（8 字节，无 `\0`） |
+| `0x08` | 4 | uint32 LE | flag | `HeaderFlag = 0x00600002` |
+| `0x0C` | 4 | uint32 LE | version | `HeaderVersion = 1` |
+| `0x10` | 4 | uint32 LE | phrase_offset_start | 必须 `= 0x40`（`PhraseOffsetStart`） |
+| `0x14` | 4 | uint32 LE | phrase_start | `= 0x40 + 4 × phrase_count` |
+| `0x18` | 4 | uint32 LE | phrase_end | `= phrase_start + Σ entry_size` |
+| `0x1C` | 4 | uint32 LE | phrase_count | 词条数 `N`（`uint32`，0 表示空词库） |
+| `0x20` | 8 | uint64 LE | timestamp | Unix 秒；builder 写完整 64 位 |
+| `0x28` | 24 | bytes | reserved | **必须全 0**（`0x28`–`0x3F`） |
+
+> 校验器额外把 `0x24`–`0x27` 单列为「时间戳高位」，要求为 0（`dirty_timestamp_high`）：格式只定义 32 位时间戳，`0x20` 虽是 uint64，但 `≥ 2^32` 的秒数会被判为非法。这条约束与 builder 直接写 uint64 的行为存在张力，见 §5 隐患点。
+
+### 2.3 Offset Table（0x40 起，4 × N 字节）
+
+| 项 | 含义 |
+|---|---|
+| `offset[i]`（i = 0..N-1） | 第 `i` 条记录相对 `phrase_start` 的字节偏移；`offset[0]` 必须为 `0` |
+| 隐含哨兵 `offset[N]` | 不存在于文件，由 `phrase_end - phrase_start` 推出 |
+| 单调性 | 必须严格非递减（`offset[i+1] >= offset[i]`）；相等意味着零长度记录，parser 记为越界/无法解析 |
+| 记录长度 | `size[i] = offset[i+1] - offset[i]`，解析结束位置为 `phrase_start + offset[i+1]` |
+
+### 2.4 Entry 记录布局
+
+`start` 为记录绝对起点，`size` 为记录字节长度：
+
+| 相对偏移 | 长度 | 类型 | 字段 | 约束 |
+|---:|---:|---|---|---|
+| `+0x00` | 4 | uint32 LE | entry magic | `EntryMagic = 0x00100010` |
+| `+0x04` | 2 | uint16 LE | `hanzi_offset` | `= 18 + len(pinyin_bytes)`，必须 `>= 18` 且为**偶数** |
+| `+0x06` | 1 | uint8 | `position` | 候选位 `1..9`（`MaxCandidatePosition = 9`） |
+| `+0x07` | 1 | uint8 | flag | 固定 `EntryFlag = 0x06` |
+| `+0x08` | 4 | bytes | reserved | **必须全 0**（`dirty_entry_reserved`） |
+| `+0x0C` | 4 | uint32 LE | record timestamp | `max(0, file_ts - 946684800)` 截断为 uint32；`0` 只产生 warning |
+| `+0x10` | `hanzi_offset-18` | UTF-16LE | pinyin | 只允许 `a-z` 与 `'`，空串不允许；单元数 `<= 32` |
+| `hanzi_offset-2` | 2 | bytes | split | `0x0000`，拼音与词条的分隔符 |
+| `hanzi_offset` | `size - hanzi_offset - 2` | UTF-16LE | word | 词条，不得为空；单元数 `<= 64` |
+| `size-2` | 2 | bytes | terminator | `0x0000`，记录结尾 |
+
+由此可得记录长度的唯一公式：
+
+```
+entry_size = EntryHeadBase(16) + pinyin_bytes + 2 + word_bytes + 2
+hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
+```
+
+其中 `pinyin_bytes = 2 × utf16_units(pinyin)`、`word_bytes = 2 × utf16_units(word)`。
+
+### 2.5 UTF-16LE 与单元计数
+
+- 编码为 UTF-16LE，**BMP 字符 1 单元，补充平面字符 2 单元**（如 emoji `😀`、`𠀀`）。
+- `utf16_units(s)` 定义：遍历 rune，`r > 0xFFFF → +2`，否则 `+1`。
+- 解码失败条件：字节长度为奇数，或存在孤立代理项（高代理后未紧跟低代理、或低代理单独出现）。
+- 空词条（`word_bytes == 0`）与空拼音均为非法记录。
+
+### 2.6 文件体积上限
+
+| 约束 | 上限 | 依据 |
+|---|---|---|
+| 单文件字节数 | `2^32 - 1` | 所有偏移是 uint32 |
+| 词条数 | `(len(data) - 0x40) / 4` | 偏移表长度受文件大小约束，parser 以此拒绝异常 `phrase_count` |
+| 单条 pinyin | 32 单元 = 64 字节 | `MaxCodeUnits` |
+| 单条 word | 64 单元 = 128 字节 | `MaxWordUnits` |
+
+---
+
+## 3. 档位（Profile）与构建契约
+
+### 3.1 `profile.Profile` 字段
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `Name` | `string` | 档位名，`lite` / `standard` / `full` |
+| `Label` | `string` | 展示名 |
+| `Limit` | `int` | 总词条上限；`<= 0` 表示不限（`0` 也用于 `full`） |
+| `ExcludeSingle` | `bool` | 是否剔除单字词（单字由输入法自带） |
+| `MaxWordUnits` | `int` | 基础源词条最大 UTF-16 单元数 |
+| `MinFreq` | `int` | 来源词频下限（`0` 表示不过滤） |
+| `ExtendedRatio` | `float64` | 扩展源最多占比；`<= 0` 表示不给配额 |
+| `ExtendedMaxWordUnits` | `int` | 扩展源词条最大单元数 |
+| `ExtendedMinWordUnits` | `int` | 扩展源词条最小单元数 |
+
+### 3.2 三档精确取值
+
+| 档位 | `Limit` | `ExcludeSingle` | `MaxWordUnits` | `MinFreq` | `ExtendedRatio` | `ExtendedMin..Max` |
+|---|---:|---|---:|---:|---:|---|
+| `lite` | 200,000 | `true` | 8 | 0 | 0.15 | 2..5 |
+| `standard` | 800,000 | `false` | 16 | 0 | 0.35 | 2..5 |
+| `full` | 0（不限） | `false` | 64 | 0 | 0（不给配额） | 2..6 |
+
+`DefaultProfile = "lite"`，`Order = [lite, standard, full]`。
+
+### 3.3 `mschxudp.TextFilterOptions`（文本→构建的选词参数）
+
+| 字段 | 类型 | 缺省行为 |
+|---|---|---|
+| `MinFreq` | `*int` | `nil` 不过滤 |
+| `ExcludeSingle` | `bool` | 仅作用于 `source == "base"` 的行 |
+| `MaxWordUnits` | `*int` | `nil` 不限制 |
+| `Limit` | `*int` | `nil` 或 `<= 0` 表示不限；**显式 `0` 表示一条都不要** |
+| `ExtendedRatio` | `*float64` | `nil` 或 `<= 0` 时扩展源配额为 0 |
+| `ExtendedMaxWordUnits` | `int` | 传 `0` 时回退为 `6` |
+| `ExtendedMinWordUnits` | `int` | 传 `0` 时回退为 `2` |
+
+### 3.4 CLI 映射
+
+| 命令 | 关键 flag | 对应字段 |
+|---|---|---|
+| `msp-dict build` | `--profile` / `--limit` / `--min-freq` / `--max-word-chars` / `--exclude-single` / `--rank-mode` | 单档构建，`--rank-mode` 取 `frequency`（默认）或 `position` |
+| `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` | 逐档套用 `profile.Profiles` |
+| `msp-dict validate` | `--strict` / `--json` / `-n` | 见 §4.7 分类矩阵 |
+
+---
+
+## 4. 确定性规则与边界
+
+### 4.1 文本过滤流水线（严格按执行顺序）
+
+`Builder.AddFromTextFile` 按行处理，逐条判定后进入 `baseRows` 或 `extRows`：
+
+1. 跳过空行与 `#` 开头的行；
+2. 第 1 列 `word` 为空 → 整行丢弃；
+3. 第 2 列拼音去空格；缺列则视为空拼音（后续清洗阶段记 `empty_pinyin` 丢弃）；
+4. 第 3 列词频，缺列或非整数 → `1`；
+5. 第 4 列来源，缺列或空 → `base`；
+6. `MinFreq` 过滤：`freq < MinFreq` 丢弃；
+7. `source == "base"`：`ExcludeSingle && units < 2` 丢弃；`MaxWordUnits` 超限丢弃（`units` 为 UTF-16 单元数）；
+8. 否则（扩展源）：`units < extMin || units > extMax` 丢弃；
+9. 行序即 `baseRows` / `extRows` 的入列顺序，**不做排序**。
+
+### 4.2 配额分配（选词，发生在清洗之前）
+
+```
+extCap   = int(Limit × ExtendedRatio)          // Ratio<=0 或 nil → 0
+extCap   = min(extCap, len(extRows))
+extSel   = extRows[:extCap]
+baseCap  = min(Limit - len(extSel), len(baseRows))
+baseSel  = baseRows[:baseCap]
+若 len(baseSel) < Limit - len(extSel):
+    rem      = Limit - len(baseSel)
+    extSel   = extRows[:min(rem, len(extRows))]   // 基础源不足时用扩展源补足
+selected = baseSel + extSel
+```
+
+注意两点：配额按**行序**截取，不是按词频排序后截取；`Limit == 0` 明确产出空集合（不是"不限"）。
+
+### 4.3 清洗顺序与拦截原因
+
+`prepareEntries` 对每条候选按固定顺序检查，命中即 `continue` 并计数（`BuildStats.Reasons[key]`）：
+
+| 顺序 | 检查 | reason key | 中文标签 |
+|---:|---|---|---|
+| 1 | UTF-8 非法 / 含代理项 rune | `unpaired_surrogate` | 孤立 UTF-16 代理项 |
+| 2 | 词为空 | `empty_word` | 空词条 |
+| 3 | 归一化后拼音为空 | `empty_pinyin` | 空拼音 |
+| 4 | 词或拼音含 NUL / 控制字符（`<0x20`、`0x7F`） | `illegal_char` | 含控制字符/NUL |
+| 5 | 拼音非法（非 `a-z`/`'`、首尾 `'`、连续 `''`） | `invalid_pinyin` | 非法拼音字符 |
+| 6 | 拼音超 32 单元 | `code_too_long` | 拼音超长(>32) |
+| 7 | 词超 64 单元 | `word_too_long` | 词条超长(>64) |
+| 8 | `(code, word)` 重复 | `duplicate`（不计入 `Skipped`） | 重复(拼音+词) |
+
+`BuildStats` 中 `Skipped` 累加除 `duplicate` 之外的全部拦截数；`Accepted` 为最终写入条数。
+
+### 4.4 去重合并规则
+
+- 去重键 `(归一化拼音, 词)`，`word` 先 `TrimSpace`。
+- `RankModeFrequency`：保留**较大**的 freq（同键后者更大才覆盖），`source` 保留首条。
+- `RankModePosition`：保留**首次出现**的候选位，后续同键直接计 `duplicate` 丢弃。
+
+### 4.5 排序与候选位分配（确定性核心）
+
+**Frequency 模式**（`RankModeFrequency`，构建发布产物用）：
+
+```
+sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen 升序, word 升序)
+```
+
+- 排序后**按 code 分组连续编号**：每组内第 1 条 `position = 1`，第 2 条 `2`……。
+- `position > 9` 直接丢弃并计 `candidate_overflow`（不钳位、不循环回绕）。
+- 基础源永远排在扩展源之前，因此扩展词不会挤占同拼音的第 1 候选位。
+- 该 key 对同一 `(code, word)` 唯一，故结果与 map 遍历顺序无关（`TestBuilderFrequencyAndPositionModes` 断言两次 Build 字节一致）。
+
+**Position 模式**（`RankModePosition`）：
+
+```
+排序 key = (code 升序, pos 升序, runeLen 升序, word 升序)
+```
+
+- 输入候选位 `pos < 1` → `invalid_position`；`pos > 9` → `candidate_overflow`；同 `(code, pos)` 冲突 → `duplicate_position`（保留先入列者）。
+- 不做重排，`pos` 原样写入 `position` 字段；`preparedEntry.rank` 也等于 `pos`。
+
+### 4.6 序列化顺序
+
+1. 先算 `phraseBytesLen = Σ entry_size`，得到 `phraseStart`、`phraseEnd`；
+2. 一次性分配 `phraseEnd` 字节，零值即所有保留位与 `0x0000` 分隔/终止符；
+3. 写 Header（含 uint64 时间戳）；
+4. 顺序写偏移表（`offset[i]` 为累计值，`offset[0] = 0`）；
+5. 顺序写记录：`magic → hanzi_offset → position → 0x06 → ts(uint32) → pinyin → 0x0000 → word → 0x0000`。
+
+### 4.7 异常处理：静默跳过 / warning / fatal
+
+| 场景 | Builder | Parser（strict=false） | Parser（strict=true） | Validator |
+|---|---|---|---|---|
+| 空词条 / 空拼音 / 非法字符 / 超长 | **静默跳过**并计数 | —（合法文件不会有） | — | `content` error（`empty_word` 等） |
+| `(code,word)` 重复 | 去重（计数 `duplicate`） | 逐条返回，不去重 | 同左 | `content` error `duplicate_entry` |
+| `candidate position > 9` | 丢弃（`candidate_overflow`） | 记录照常返回 | 同左 | `content` error `position_out_of_range` |
+| 文件 < 64 字节 / magic 错 | — | **fatal**（`FormatError{format}`） | fatal | `format` error → exit 2 |
+| `phrase_count` 超出可容纳 | — | **fatal**（`corruption`） | fatal | `corruption` → exit 3 |
+| 偏移表非单调 | — | warning + break | **fatal** | `corruption` |
+| 单条记录越界 / 解析失败 | — | warning + `InvalidEntries++`，跳过该条 | **fatal** | `corruption` |
+| `phrase_end != len(data)` | — | warning（尾部多余字节） | 同左（仅 warning） | `trailing_bytes` 类问题 |
+| 记录 timeSt 为 0 | 写 `0`（当 `fileTS <= 946684800`） | 不检查 | 不检查 | `content` **warning** |
+| 保留区非 0 | 永不产生（零初始化） | 不检查 | 不检查 | `format` error（`dirty_reserved`） |
+
+`Validator.ExitCode()` 优先级：`format`(2) → `corruption`(3) → `content`(4) → `0`。`--strict` 只影响 CLI 层「warning 是否也算失败」，不改变上述分类。
+
+---
+
+## 5. 性能与红线
+
+1. **全内存模型**：`Builder.Build()` 一次性分配 `phraseEnd` 字节；`Parser` 一次性 `os.ReadFile` + `Entries` 切片（每条含两个 string）。没有流式 API。220 万词条时单文件约 120 MB、解析常驻内存约为文件体量的 3–5 倍。
+2. **上限即格式上限**：偏移是 uint32，单文件不能超过 4 GiB；`phrase_count` 也是 uint32。`builder.go` 的 `validateBinaryBounds` 在构建期显式校验 `phrase_count`、偏移表终点与总字节长度不得超过 `math.MaxUint32`，超限返回错误而非静默截断（`BuildChecked()`）；`Build()` 为兼容旧调用会在同样条件下 panic，需要错误处理时用 `BuildChecked()`。要支持更大词库必须改格式版本，不能只改常量。
+3. **时间戳双轨与上限契约**：文件头 `0x20` 写 uint64（低 32 位为有效时间戳，高位 `0x24–0x27` 恒为 0）、记录 `+0x0C` 写 uint32（2000 纪元秒）。`NewBuilder` 与 `BuildChecked` 显式拒绝 `fileTS < 0 || fileTS > math.MaxUint32`（消除「自产自拒」与记录时间戳 uint32 回绕）；`fileTS <= 946684800` 时记录时间戳写 0（无下溢）。
+4. **字段命名与校验职责分工**：
+   - `internal/format/spec.go:38` 明确将记录 `+0x08` 标注为 `reserved(4, must be 0)`，与 `validator` 的 `dirty_entry_reserved` 保持一致；
+   - `parser` 的 `readPhrase` 负责二进制结构可读性（`hanzi_offset` 与 `0x0000` 边界），`validator` 负责拼音 32 单元 / 词条 64 单元等语义合规（strict 解析通过的文件仍可能被 `validate` 判退出码 `4`）。
+5. **改格式的联动清单**：`internal/format/spec.go`（常量）→ `builder.go`（写）→ `parser.go`（读）→ `validator.go`（校验）→ `format/spec_test.go` + `builder_parser_test.go`（断言）。缺一处就会出现「自产自拒」。
+
+---
+
+## 6. 验收矩阵（AC-F）
+
+覆盖统计：**21 条全部由现有单测覆盖（AC-F01 ~ AC-F21），无待补缺口**。
+
+| 编号 | 验收场景 | 预期 | 对应测试 / 状态 |
+|---|---|---|---|
+| AC-F01 | 常量表与格式上限 | magic/flag/version/offset/上限逐项匹配 | `internal/format/spec_test.go:9` `TestSpecConstants` |
+| AC-F02 | UTF-16 单元计数（BMP/SMP/混合） | 补充平面按 2 单元计 | `spec_test.go:27` `TestUTF16UnitsTable` |
+| AC-F03 | UTF-16LE 编解码表 | 往返一致；奇数字节与孤立代理项解码失败 | `spec_test.go:50` `TestEncodeDecodeUTF16LETable` |
+| AC-F04 | 拼音归一化与合法性 | 去空格/小写/去调/ü→v；否则 `IsValidPinyin=false` | `spec_test.go:98` `TestNormalizeAndValidatePinyinTable` |
+| AC-F05 | 控制字符与代理项判定 | NUL/`<0x20`/`0x7F`/孤立代理项命中 | `spec_test.go:132` `TestForbiddenAndSurrogateTable` |
+| AC-F06 | Builder 模式校验 | 未知 rank mode 报错；空串默认 `frequency` | `builder_parser_test.go:14` `TestNewBuilderValidation` |
+| AC-F07 | Frequency 排序与确定性 | base 先于 ext；重复取大 freq；两次 Build 字节相同；候选位 `1..3` | `builder_parser_test.go:24`（`frequency_mode_base_before_extended_and_determinism`） |
+| AC-F08 | Position 模式边界 | `0`→`invalid_position`、`10`→`candidate_overflow`、同位置→`duplicate_position` | `builder_parser_test.go:24`（`position_mode_explicit_and_errors`） |
+| AC-F09 | 清洗原因表 | 空词/空拼音/非法拼音等 → 对应 reason 计数 | `builder_parser_test.go:96` `TestBuilderCleaningTable` |
+| AC-F10 | 文本过滤与配额 | `MinFreq`/单字/长度/`ExtendedRatio`/补足名额 | `builder_parser_test.go:133` `TestAddFromTextFileQuotasAndFilters` |
+| AC-F11 | 损坏文件拒收不 panic | 过小/魔数/词条数异常/`phrase_end` 越界/偏移非单调/记录魔数/孤立代理项 → 正确 `FormatError.Category` | `builder_parser_test.go:190` `TestParserMalformedInputsNoPanic` |
+| AC-F12 | 尾部多余字节 | strict 不报错但记 warning | 同上（`trailing_bytes_non_strict_warning`） |
+| AC-F13 | 真实 Windows 样本解析 | `testdata/mschxudp_wubi_sample.dat` 可解析且条数正确 | `builder_parser_test.go:298` `TestParserRealWubiSampleFixture` |
+| AC-F14 | 校验器退出码与容器识别 | 0/2/3/4 分类；非 mschxudp 容器给提示 | `validator_canary_test.go:13` `TestValidatorExitCodesAndContainers` |
+| AC-F15 | Profile 三档取值 | 三档字段与 `Describe()` 文本 | `internal/profile/profile_test.go:8` `TestProfilesConfig`；未知档位见 `:63` |
+| AC-F16 | 构建→解析 Round-Trip 字节级断言 | Header 各字段、`hanzi_offset`、偏移表首项、`entry_size` 公式逐字节校验 | 已覆盖：`builder_parser_test.go:321` `TestAC_F16_BuildRoundTripByteLayout` |
+| AC-F17 | 空词库（0 条） | 产出 64 字节文件，`phrase_start == phrase_end == 0x40`，parser 返回 0 且无 warning，validator 返回 0 | 已覆盖：`builder_parser_test.go:380` `TestAC_F17_EmptyDictionary64Bytes` |
+| AC-F18 | 4 GiB / uint32 溢出边界 | 超上限时明确报错而非静默截断 | 已覆盖：`builder_parser_test.go:417` `TestAC_F18_Uint32BoundsOverflow` |
+| AC-F19 | 时间戳边界校验 | `fileTS > math.MaxUint32` 或 `< 0` 被拒收；合法 `uint32` 上限通过 `validator` 且无 `format` error | 已覆盖：`builder_parser_test.go:433` `TestAC_F19_TimestampBounds` |
+| AC-F20 | 同拼音候选位截断 | 第 10 条起丢弃并计 `candidate_overflow`（不钳位），解析后 rank 连续 `1..9` | 已覆盖：`format_layout_test.go:12` `TestAC_F20_CandidateOverflowTruncation` |
+| AC-F21 | 文本过滤与配额边界 | `Limit=0` 选 0 条；扩展配额不足由基础补足；扩展长度 0 值回退 2..6；`ExcludeSingle` 生效 | 已覆盖：`format_layout_test.go:45` `TestAC_F21_TextFilterBoundaries` |
+
+---
+
+## 7. 与其他文档的边界
+
+| 文档 | 负责内容 | 本文不重复 |
+|---|---|---|
+| [BUILD.md](BUILD.md) | 五阶段流水线、33 源清单、A-safe/B1、元数据 Schema、Runbook | 源清单与合并规则 |
+| [CANARY_TESTING.md](CANARY_TESTING.md) | 探针定义、manifest 四维、实机验活 | 探针词条如何编码 |
+| [DIFF.md](DIFF.md) / [PATCH.md](PATCH.md) | 两版对比、定制补丁 | 记录布局 |
+| [ISSUE3_DIAGNOSIS.md](ISSUE3_DIAGNOSIS.md) | 历史故障归因（只读归档） | 现行格式约定 |

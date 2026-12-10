@@ -52,27 +52,26 @@ download → merge → build-releases / build → validate / check-canary → ge
   - `ext-moegirl.dict.yaml`：Repo `outloudvi/mw2fcitx`，匹配 `moegirl.dict.yaml`，回退 `https://github.com/outloudvi/mw2fcitx/releases/download/20261024/moegirl.dict.yaml`；
   - `ext-zhwiki.dict.yaml`：Repo `felixonmars/fcitx5-pinyin-zhwiki`，匹配 `zhwiki-*.dict.yaml`，回退 `https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/download/0.3.1/zhwiki-20261018.dict.yaml`。
 - **拉取与回退策略**：
-  - 基础源三镜像回退顺序：`cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `raw.githubusercontent.com`（若主 URL 为 `raw.githubusercontent.com`，则顺序为 `raw` → `cdn.jsdelivr` → `fastly.jsdelivr`），每文件默认重试 3 轮（指数退避 `attempt` 秒）；
+  - 基础源三镜像回退顺序：`cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `raw.githubusercontent.com`（若主 URL 为 `raw.githubusercontent.com`，则顺序为 `raw` → `cdn.jsdelivr` → `fastly.jsdelivr`），每文件默认重试 3 轮（第 n 轮前等待 n 秒，线性退避；`.part` 原子写入后 `os.Rename`，空响应视为失败）；
   - 扩展源先请求 GitHub Release API `releases/latest` 动态匹配资产 URL，失败或下载失败则回退 `FallbackURL`；
   - 基础源缺失一律报错退出 `1`；扩展源缺失默认仅打印告警并降级跳过（`--strict-ext` 时报错）；
   - `.part` 原子写入后 `os.Rename`；标准库 `http.Client` 自动继承环境变量 `HTTPS_PROXY` / `HTTP_PROXY`。
 
+**阶段 1 确定性小结**：① 镜像按 `jsDelivr → Fastly → raw.githubusercontent`（主链是 raw 则 `raw → jsDelivr → Fastly`）逐轮尝试，第 n 轮前 sleep n 秒，全链失败才计入 `failures`；② `http.Client{Timeout: 60s}` 的 `Transport` 为 `nil`，沿用 `http.DefaultTransport` 的代理环境变量（`HTTPS_PROXY`/`HTTP_PROXY`，大小写均可）；③ 非空缓存热跳过（`--force` 关闭且 `Size() > 0`）时不下载、不重算 SHA-256、不写 `files` 条目。
+
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
-1. **词级最大词频（`MergeBase`）**：同一词条的多个读音共享该词在各基础源中的最大词频，保留全部合法读音；仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与词频与 Bigram 统计后在写盘前剔除（门槛 `WritableMinFreq = 1`）。
-2. **恒定词频源降级（B1）**：`ConstantFreqSources`（`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt`）读入后全部降为 `ConstantFreqFallback = 1`，避免整表常量 `100` 在取最大值时压过真实语料词频；`BuildCharWeight` 同样按降级后 `1` 计入。
-3. **基础源读音权威（A-safe）**：`BuildBaseReadings` 仅收集 `Freq >= WritableMinFreq`（`1`）且有合法拼音的基础词条作为权威读音集合；`MergeExtended` 按 Bigram + 字频打分（`BigramLambda = 0.7`、`PySaturationPenalty = 1.2`）后判定：
+> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[MERGE.md](MERGE.md)**；本节只保留流水线摘要。
 
-| 情形 | 处理方式 |
-|---|---|
-| 基础源有可落盘读音（`Freq >= 1`），扩展读音在集合内 | 去重丢弃 |
-| 基础源有可落盘读音，扩展读音不在集合内 | **拦截丢弃**，计入 `merge_stats.dropped_ext_bad_reading` |
-| 基础源仅含纯词频行（无拼音）或基础读音 `Freq == 0` | 保留扩展读音（A-safe 边界，保护 `tencent` 等纯词频词） |
-| 词条在基础源完全不存在（OOV） | 保留扩展读音 |
-
-4. **Canary 探针注入**：`build-releases --with-canary` 调用 `buildCanaryRelease` 时，会从 `prof.Limit` 中预留 `len(probes)` 个名额（默认 2 个探针，即 `limit - 2`）再以 `CanarySourceRank` 写入探针；配合 `--canary-only` 且 `--profiles lite` 时仅产出独立的 `msp_lite_canary.dat` 与 `.json`，零污染正式三档。
+- **词级 max**：同一词条的多个读音全部保留，频次统一取该词在全部基础源中的最大值。
+- **B1**：`rime-ice_tencent.txt` / `rime-ice_ext.txt` / `rime-frost_luna_pinyin.txt` 读入后整表降为 `Freq=1`，`BuildCharWeight` 与 Bigram 同口径。
+- **A-safe**：基础源可落盘读音（`Freq>=1`）是权威；扩展源带来的不同读音直接丢弃并计入 `merge_stats.dropped_ext_bad_reading`；纯词频词与 OOV 保留。
+- **输出**：`msp_full.txt`（`词\t拼音\t频次\t来源`，4 列，仅写 `Pinyin!="" && Freq>=1`）+ `msp_full.meta.json`。
+- **Canary**：合并阶段不注入探针，探针在阶段 3 的 `buildCanaryRelease` 生成独立 `*_canary.dat`。
 
 ### 3.3 三档裁剪与 Rank 映射
+
+> 字节级布局（Header / 偏移表 / Entry 记录）、字段上限、清洗顺序与 Profile 字段语义以 **[FORMAT.md](FORMAT.md)** 为准；本节只保留流水线视角的摘要，不重复维护字节表。
 
 `internal/profile/profile.go` 定义三档策略：
 
@@ -100,26 +99,82 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ## 4. 产物、元数据 Schema 与锚点契约
 
-### 4.1 四个构建期 JSON Schema
+### 4.1 构建期 JSON 契约（精确字段 / 类型 / 省略规则）
 
-1. **`.cache/manifest.json`**（`internal/pipeline/download.go:190-195`）：
-   - 顶层：`updated_at`（RFC3339 UTC）、`files`（`map[filename]{url, sha256, size[, kind:"extended"]}`）。
-   - **增量跳过行为**：当 `--force=false` 且目标文件已存在且 `Size() > 0` 时直接跳过下载，**且不会写入本次 `manifest`**（若全部跳过则不覆写 `manifest.json`）。
-2. **`msp_full.meta.json`**（`internal/pipeline/merge.go:671-697`）：
-   - 字段：`format`（`"msp-dict-merge-metadata/1"`）、`generated_at`、`cache_dir`、`merged_entries`、`writable_entries`、`sources[]`（`file`、`size_bytes`、`sha256`、`modified_at`、`kind`）、`output`（`file`、`size_bytes`、`sha256`）、`merge_stats`（非零时输出，含 `dropped_ext_bad_reading`）。
-3. **`build_summary*.json`**（`internal/pipeline/releases.go:94-105`）：
-   - 字段：`generated_at`、`timestamp`、`source`、`profiles[]`（`profile`、`label`、`source`、`file`、`selected`、`entries`、`entries_parsed`、`size_bytes`、`size_mb`、`build`、`validation`）。
-4. **`*_canary.json`**（`internal/mschxudp/canary.go:217-229`）：
-   - 字段：`format`、`profile`、`generated_at`、`dat_file`、`sha256`、`file_size`、`selected_entry_count`、`normal_entry_count`、`canary_entry_count`、`total_entry_count`、`probes[]`（`pinyin`、`word`、`found`、`physical_index`、`byte_offset`、`rank`）。
+统一约定：缩进 2 空格；时间一律 `time.RFC3339`（UTC，形如 `2026-12-10T16:56:01Z`）；Go 侧 `nil` 切片序列化为 `null`，空 map 序列化为 `{}`。
 
-### 4.2 `README.md` 锚点与 Release Notes 模板契约
+#### A. `.cache/manifest.json`（`download.go:186-196`）
 
-- **`README.md` 三组锚点**（`internal/pipeline/readme.go:17-26`，严禁手动删除）：
-  1. `<!-- STATS:START -->` … `<!-- STATS:END -->`：三档统计表；
-  2. `<!-- TAGLINE:START -->` … `<!-- TAGLINE:END -->`（及 `词条-\d+万\+-blue` 徽章）：全量词条万级摘要；
-  3. `<!-- BUILD_DATE: YYYY-MM-DD -->`：构建日期。
-  *(回读优先级：先解析 DAT，无 DAT 时才回退 `build_summary.json`。)*
-- **`docs/release-notes-template.md`**：必须恰好包含 1 次 `{{TAG}}`、`{{CHANGES}}`、`{{TABLE_HEADER}}`、`{{TABLE}}`，并保留 `<!-- entries: dat-parse -->` 溯源标记供下一版 `--previous-body` 识别。
+| 字段 | 类型 | 出现规则 |
+|---|---|---|
+| `updated_at` | string(RFC3339) | 恒有，仅在**本次确实下载了文件**时写盘 |
+| `files` | object，键=文件名 | 恒有；只含本次下载成功的文件 |
+
+`files.<name>`：`url` string；`sha256` string（小写 hex）；`size` number；`kind` string（仅扩展源为 `"extended"`，基础源无此键）。
+
+- **热跳过**：目标已存在且 `Size() > 0` 且未加 `--force` 时直接 `continue`，既不重算摘要也**不写入 `files`**；全部跳过时 `manifest.json` 保持原样（可能为旧值或根本不存在）。
+- **无尾换行**：该文件由 `json.MarshalIndent` 直接落盘，末尾无 `\n`（与下面三份不同）。
+
+#### B. `msp_full.meta.json`（`merge.go:639-697`）
+
+| 字段 | 类型 | 出现规则 |
+|---|---|---|
+| `format` | string | 恒为 `"msp-dict-merge-metadata/1"` |
+| `generated_at` | string(RFC3339) | 恒有 |
+| `cache_dir` | string | 恒有（原样回显 `--cache`） |
+| `merged_entries` | number | 恒有，合并后总条数（含无拼音行） |
+| `writable_entries` | number | 恒有，`freq >= 1` 且有拼音、可落盘的条数 |
+| `sources` | array \| null | 逐个 `os.Stat` 成功且非空的源；**一个都没有时为 `null`** |
+| `output` | object | 恒有：`file`(`"msp_full.txt"`)、`size_bytes`、`sha256` |
+| `merge_stats` | object | **仅在存在非零计数时出现**（全 0 时整键省略） |
+
+`sources[i]`：`file`、`size_bytes`、`sha256`、`modified_at`(RFC3339)，`kind` 仅扩展源为 `"extended"`（基础源省略该键）。文件末尾追加一个 `\n`。
+
+#### C. `build_summary.json` / `build_summary_canary.json`（`releases.go:86-106`）
+
+顶层（键按字母序输出）：`generated_at`(string RFC3339)、`profiles`(array \| **null**)、`source`(string)、`timestamp`(number, Unix 秒)。
+
+| `profiles[]` 字段 | 类型 | 说明 |
+|---|---|---|
+| `profile` / `label` / `source` / `file` | string | 档位名、中文标签、输入文本、产物文件名 |
+| `selected` | number | `AddFromTextFile` 选中的行数 |
+| `entries` | number | `BuildStats.Accepted` |
+| `entries_parsed` | number | 回读产物得到的条数；与 `entries` 不等即整体失败 |
+| `size_bytes` | number | 产物字节数 |
+| `size_mb` | number | 两位小数（四舍五入） |
+| `build` | object | `accepted`/`skipped`/`truncated`(number) + `reasons`(object，空为 `{}`) |
+| `validation` | object | **`--no-validate` 时整键省略**；否则 `exit_code`(number)、`verdict`(string)、`issues`(array \| null) |
+
+`issues[]` 元素：`category`、`severity`、`code`、`message`(string)、`count`(number)、`samples`(array)。
+
+- **`--canary-only` 的确定性差异**：该模式不构建正式档，`records` 保持 `nil`，因此 `build_summary_canary.json` 的 `profiles` 为 **`null`** 而非 `[]`；`timestamp` 为该次构建时间戳，`source` 为输入文本。
+- **`--summary` 是原样路径**（相对当前工作目录），不与 `--output-dir` 拼接；仅当未传时默认 `<output-dir>/build_summary.json`。CI 因 `--output-dir .` 与 CWD 相同而无差异，本地用 `.tmp/dist` 时必须显式写全路径。
+
+### 4.2 `README.md` 锚点与 Release Notes 契约（含失败边界）
+
+#### A. README 三组锚点（`readme.go:16-26`）
+
+| # | 标记 / 正则 | 失败行为 |
+|---|---|---|
+| 1 | 字面量 `<!-- STATS:START -->` … `<!-- STATS:END -->` | **硬错误**：`README 缺少 <!-- STATS:START --> / <!-- STATS:END --> 标记`（进程退出 1，不写文件） |
+| 2 | 字面量 `<!-- TAGLINE:START -->` … `<!-- TAGLINE:END -->` + 徽章正则 `词条-\d+万\+-blue` | **静默跳过**：仅当 `msp_full.dat` 存在且条数 > 0 时才替换；标记缺失不报错 |
+| 3 | 正则 `<!--\s*BUILD_DATE:\s*[^>]*-->`，替换为 `<!-- BUILD_DATE: YYYY-MM-DD -->` | **静默无操作**：无匹配也不报错 |
+
+- **DAT 优先**：按 `msp_lite.dat`/`msp_standard.dat`/`msp_full.dat` 逐个在 `rootDir` 与 `rootDir/.tmp/dist` 查找，取 **mtime 最新**者；解析用非 strict，但出现 `InvalidEntries > 0` 或任一 `Warnings` 即 **硬错误**（不降级、不换文件）。
+- **回退条件**：仅当**三个 DAT 一个都没找到** `len(datStats)==0` 时才读 `build_summary.json`（先 root、再 `.tmp/dist`，取第一个 `profiles` 非空的）；两者皆空才报 `未找到任何 msp_*.dat 或 build_summary.json`。
+- 表格只渲染 stats 中实际存在的档位（缺档即少一行），`msp_lite.dat` 加粗；`< 1 KB` 用 `B`、`< 1 MB` 用 `KB`、其余 `~N MB`。
+
+#### B. Release Notes 占位符与降级（`releasenotes.go`）
+
+| 规则 | 精确条件 | 结果 |
+|---|---|---|
+| 占位符唯一性 | `{{TAG}}`/`{{CHANGES}}`/`{{TABLE_HEADER}}`/`{{TABLE}}` 每个 `strings.Count(tmpl, ph) != 1` | 报错 `模板占位符 X 必须恰好出现 1 次（当前 N 次）`，退出 1 |
+| 溯源标记 | 常量 `releaseProvenance = "<!-- entries: dat-parse -->"` | 渲染时**无条件**追加在表格末行之后 |
+| 上一版对比 | `compare = !NoCompare`；且 `PreviousBody` 文件**内容包含** `<!-- entries: dat-parse -->`；且能解析出至少一行旧数据 | 三者任一不满足 → **静默降级**为无对比表头（不报错、不告警） |
+| 旧版表格行解析 | 正则 `^\|\s*\*{0,2}(msp_\w+\.dat)\*{0,2}\s*\|\s*([\d,]+)\s*\|` | 只认带 `.dat` 的表格行；逗号千分位会被去掉后转 int |
+| CHANGELOG 行解析 | 正则 `^\|\s*([^|]+?)\s*\|\s*([\d,]+)\s*\|`，键名等于 `去重后总词条` 或以 `可写入 DAT` 开头 | 转为 `- 键：N 条` 列表项 |
+| 产物缺失 | 三档任一 `os.Stat` 失败 | 报错 `发布产物缺失: <file>（目录: <dir>）`，退出 1 |
+| 未替换占位符 | **只靠渲染前的 Count 校验**；渲染后不再扫描输出 | 若替换文本自身含 `{{...}}` 不会被发现（已知边界） |
 
 ---
 
@@ -178,21 +233,21 @@ done
 | `AC-B01` | 阶段 1 | 三镜像 URL 扩展顺序（`cdn.jsdelivr` → `fastly.jsdelivr` → `raw`）与反向回退 | 已覆盖：`TestMirrorURLsTable` (`download_test.go:29`) |
 | `AC-B02` | 阶段 1 | 主源失败回退备源、`.part` 原子写入/清理、全镜像失败报错及热缓存 0 HTTP 命中 | 已覆盖：`TestDownloadSourcesOffline` (`download_test.go:75-185`) |
 | `AC-B03` | 阶段 1 | 扩展源失败默认降级告警 vs `--strict-ext` 硬失败 | 已覆盖：`strict_ext_vs_non_strict_ext` (`download_test.go:150`) |
-| `AC-B04` | 阶段 1 | `.cache/manifest.json` 字段完整（`updated_at`/`files`）、热跳过不写入及 `--force` 重下、GitHub Release API 失败回退 `FallbackURL` | **缺口（待补单测）**（`download_test.go:104` 仅判文件存在，API 仅测 200） |
+| `AC-B04` | 阶段 1 | `.cache/manifest.json` 字段完整（`updated_at`/`files`）、热跳过不写入及 `--force` 重下、GitHub Release API 失败回退 `FallbackURL` | 已覆盖：`ac_b04_manifest_schema_force_and_api_fallback` (`download_test.go:187`) |
 | `AC-B05` | 阶段 2 | Rime/扩展词典解析、`CleanExtended` 合法性与词级最大词频保留多音字 | 已覆盖：`TestParseRimeAndExtendedClean`、`TestFlattenConstantFreqB1AndMergeBase` (`merge_test.go:11,43`) |
-| `AC-B06` | 阶段 2 | B1 常量频次降级至 `1`（`rime-ice_tencent` / `rime-ice_ext` / `rime-frost_luna_pinyin`）与 `BuildCharWeight` 口径 | **部分覆盖 / 缺口（待补单测）**（`merge_test.go:44` 仅测 `rime-ice_tencent`，未测另两源与字频权重口径） |
-| `AC-B07` | 阶段 2 | A-safe 四情形与 `WritableMinFreq=1` 门槛（拦截冲突读音、保护纯词频词与 OOV） | 已覆盖：`TestMergeBasePolyphonicAndASafeAuthority` (`merge_test.go:71`) |
-| `AC-B08` | 阶段 2 | `RunMerge` 产出 `msp_full.txt`/`msp_full.meta.json`（含 `merge_stats.dropped_ext_bad_reading`）、剔除无拼音项、缺失基础源报错 | 已覆盖：`TestRunMergeEndToEndAndMetadata` (`merge_test.go:129`) |
-| `AC-B09` | 阶段 2 | `RunMerge` 的 `--no-extended` 跳过扩展源与 `--strict-ext` 扩展源/SCEL 缺失报错 | **缺口（待补单测）**（`merge.go:559-608` 分支未覆盖） |
-| `AC-B10` | 阶段 3 | `lite`/`standard`/`full` 三档配置参数与非法档位报错（`Limit`/`ExcludeSingle`/`MaxWordUnits`/`ExtendedRatio`/`ExtendedMaxWordUnits`） | **部分覆盖 / 缺口（待补单测）**（`profile_test.go:8` 覆盖主体字段，漏检 `ExtendedMinWordUnits`） |
+| `AC-B06` | 阶段 2 | B1 常量频次降级至 `1`（`rime-ice_tencent` / `rime-ice_ext` / `rime-frost_luna_pinyin`）与 `BuildCharWeight` 口径 | 已覆盖：`TestFlattenConstantFreqB1AndMergeBase` (`merge_test.go:43`) |
+| `AC-B07` | 阶段 2 | A-safe 四情形与 `WritableMinFreq=1` 门槛（拦截冲突读音、保护纯词频词与 OOV） | 已覆盖：`TestMergeBasePolyphonicAndASafeAuthority` (`merge_test.go:82`) |
+| `AC-B08` | 阶段 2 | `RunMerge` 产出 `msp_full.txt`/`msp_full.meta.json`（含 `merge_stats.dropped_ext_bad_reading`）、剔除无拼音项、缺失基础源报错 | 已覆盖：`TestRunMergeEndToEndAndMetadata` (`merge_test.go:140`) |
+| `AC-B09` | 阶段 2 | `RunMerge` 的 `--no-extended` 跳过扩展源与 `--strict-ext` 扩展源/SCEL 缺失报错 | 已覆盖：`TestRunMergeNoExtendedAndStrictExt` (`merge_test.go:210`) |
+| `AC-B10` | 阶段 3 | `lite`/`standard`/`full` 三档配置参数与非法档位报错（`Limit`/`ExcludeSingle`/`MaxWordUnits`/`ExtendedRatio`/`ExtendedMin..MaxWordUnits`） | 已覆盖：`TestProfilesConfig`、`TestGetInvalidProfile` (`profile_test.go:8,63`) |
 | `AC-B11` | 阶段 3 | `frequency` vs `position` 模式、`MaxCandidatePosition=9` 截断与 `candidate_overflow`/`invalid_position` 统计 | 已覆盖：`TestBuilderFrequencyAndPositionModes`、`TestBuilderCleaningTable` (`builder_parser_test.go:24,96`) |
 | `AC-B12` | 阶段 3 | `BuildReleases` 产出三档 `.dat`、`build_summary.json`、`MakeScaleSamples` 与无 `msp_win10.dat` | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples` (`release_test.go:11`) |
-| `AC-B13` | 阶段 3 | `BuildReleases --canary-only` 不出正式三档、`build_summary_canary.json` 及 `limit - len(probes)` 配额预留 | **缺口（待补单测）**（`release_test.go:28` 仅测 4 条词 `WithCanary: true`） |
+| `AC-B13` | 阶段 3 | `BuildReleases --canary-only` 不出正式三档、`build_summary_canary.json` 及 `limit - len(probes)` 配额预留 | 已覆盖：`TestBuildReleasesCanaryOnlyAndLimitReservation` (`release_test.go:175`) |
 | `AC-B14` | 阶段 4 | `validate` `0/2/3/4` 退出码与 `check-canary` 四维核验（`STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS=PENDING`） | 已覆盖：`TestValidatorExitCodesAndContainers`、`TestCanaryResolveManifestAndDimensions` (`validator_canary_test.go:13,178`) |
-| `AC-B15` | 阶段 4 | `validate --strict` 将纯 `warning`（如 `position_sequence`）升级为退出码 `4` | **缺口（待补单测）**（`commands_io_test.go:194` 仅对全绿文件测了返回 `0`） |
+| `AC-B15` | 阶段 4 | `validate --strict` 将纯 `warning`（如 `position_sequence`）升级为退出码 `4` | 已覆盖：`validate_all_exit_codes` (`commands_io_test.go:216`) |
 | `AC-B16` | 阶段 5 | `UpdateReadme` 回读 DAT 刷新 `STATS`/`TAGLINE`/`BUILD_DATE`/徽章与无文件报错 | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples`、`TestUpdateReadmeAndReleaseNotesErrors` (`release_test.go:49,96`) |
-| `AC-B17` | 阶段 5 | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | **缺口（待补单测）**（`readme.go:48-66` 分支未覆盖） |
-| `AC-B18` | 阶段 5 | `GenReleaseNotes` 含 `--previous-body` 对比、`--no-compare`、缺失 `entries: dat-parse` 降级与模板占位符校验 | **部分覆盖 / 缺口（待补单测）**（`release_test.go:73` 仅测对比成功路径，缺 `--no-compare`、无 `dat-parse` 降级与占位符错误） |
+| `AC-B17` | 阶段 5 | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | 已覆盖：`TestUpdateReadmeAndReleaseNotesErrors` (`release_test.go:108`) |
+| `AC-B18` | 阶段 5 | `GenReleaseNotes` 含 `--previous-body` 对比、`--no-compare`、缺失 `entries: dat-parse` 降级与模板占位符校验 | 已覆盖：`TestBuildReleasesUpdateReadmeReleaseNotesAndSamples`、`TestUpdateReadmeAndReleaseNotesErrors` (`release_test.go:73,131`) |
 
 ### 6.2 回归门禁与联动清单
 

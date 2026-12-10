@@ -225,7 +225,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 词频合并与数据溯源（摘要）
 
-词频合并清洗、B1/A-safe 策略与构建元数据 Schema 的完整权威定义已统一收口至 **[docs/BUILD.md](BUILD.md)**，改动 `internal/pipeline/` 或 `internal/profile/` 前请先通读该文档：
+词频合并清洗、B1/A-safe 的权威定义在 **[docs/MERGE.md](MERGE.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/FORMAT.md](FORMAT.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](BUILD.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
 
 - **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
@@ -273,6 +273,8 @@ msp-dict/
 ├── docs/
 │   ├── DEVELOPMENT.md         # 本文件
 │   ├── BUILD.md               # 词库构建五阶段流水线规格与手册（已实现）
+│   ├── FORMAT.md              # mschxudp 二进制格式与 Profile 契约（已实现）
+│   ├── MERGE.md               # 阶段 2 清洗合并规格与 AC-M 矩阵（已实现）
 │   ├── DIFF.md                # msp-dict diff 语义对比规格与手册（已实现）
 │   ├── PATCH.md               # msp-dict patch 定制补丁规格与手册（已实现）
 │   ├── RECOVERY.md            # 卡死恢复流程
@@ -288,6 +290,8 @@ msp-dict/
 ## 相关文档
 
 - [词库构建五阶段流水线规格（状态：已实现）](BUILD.md)
+- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](FORMAT.md)
+- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](MERGE.md)
 - [msp-dict diff 语义对比规格（状态：已实现）](DIFF.md)
 - [msp-dict patch 定制补丁规格（状态：已实现）](PATCH.md)
 - [卡死恢复流程](RECOVERY.md)
