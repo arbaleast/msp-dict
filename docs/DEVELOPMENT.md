@@ -223,92 +223,28 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 字段常量集中在 `internal/format/spec.go`，是唯一事实来源；改格式必须同步
 `internal/mschxudp/parser.go`、`internal/mschxudp/validator.go` 与测试。
 
-## 词频合并与扩展源读音规则
+## 词频合并与数据溯源（摘要）
 
-`internal/pipeline/merge.go` 的两条清洗规则直接决定三档排序，改动前先看这一节。
+词频合并清洗、B1/A-safe 策略与构建元数据 Schema 的完整权威定义已统一收口至 **[docs/BUILD.md](BUILD.md)**，改动 `internal/pipeline/` 或 `internal/profile/` 前请先通读该文档：
 
-### 1. 词级最大词频（未变）
-
-同一词条的多个读音共用该词的**词级最大词频**，去重键是 `(词, 归一化拼音)`：
-
-- 基础源内部的多音字各读音**全部保留**（`银行` yin'hang / yin'xing）；
-- 归一化只做「去空格、转小写、去声调、ü→v」，音节分隔符 `'` 保留；
-- 只有词频、没有拼音的行（`rime-ice tencent` 等）无法写入 mschxudp，最后剔除。
-
-### 2. 恒定词频源降级（优化 B1）
-
-| 文件 | 词频实况 | 处理 |
-|---|---|---|
-| `rime-ice_tencent.txt` | 全为 `100` | 读入后统一降为 `1` |
-| `rime-ice_ext.txt` | 全为 `100` | 读入后统一降为 `1` |
-| `rime-frost_luna_pinyin.txt` | 多数行无词频列（解析记 `1`）；2,298 行第三列是百分比（`4.64%`），解析时被跳过；个别 `0` 行抬到 `1` | 统一降为 `1` |
-
-这些源整表只有一个常量，等于没有排序信号；保留原值会与真实语料的 `100`
-段大批并列，并在「取最大词频」时压过真实语料的 90 段（100 词频倒挂）。
-降级后它们仍是**收录来源 + 读音来源**（词频 `1` 仍 >= `write_full` 的 `1` 门槛），
-不再决定基础源排序；注意扩展源打分用的「单字热度」代理
-（`build_char_weight`）仍按降级后的 `1` 计入，这是有意为之——常量不能当热度。
-
-实测（同一份 `.cache/`、同一版代码，仅开/关 B1 对比）：
-lite 档 0 换词，standard 档 97,711 进 / 99,788 出（约 9.8 万条换血）。
-
-常量源映射与降级阈值定义在 `internal/pipeline/merge.go`，
-新增常量源时改这里，并补一条 `internal/pipeline/pipeline_test.go` 用例。
-
-### 3. 基础源读音权威（优化 A，A-safe）
-
-扩展源（moegirl / zhwiki / SCEL）的注音是众包的，会给基础源已收录的词带上
-错音（如 wiki 的 `长三角 -> zhangsanjiao`，基础源只有 `changsanjiao`）。
-规则如下（`internal/pipeline/merge.go`）：
-
-| 情形 | 处理 |
-|---|---|
-| 词条在基础源中**有会落盘的读音**（freq ≥ 1），扩展读音在集合内 | 去重丢弃（重复） |
-| 词条在基础源中**有会落盘的读音**，扩展读音在集合外 | **丢弃扩展读音**，计入 `dropped_ext_bad_reading` |
-| 词条在基础源中**只有纯词频行**（无读音） | 保留扩展读音（没有权威可依，A-safe 边界） |
-| 词条基础源完全没有（OOV） | 保留 |
-| 基础源自身的多音字 | 全部保留，不受影响 |
-
-> ⚠️ 不要把规则收紧成「词条文本在基础源里出现过就丢」（A-literal）：
-> 基础源里有约 95 万个词只出现在纯词频表里、从未注音，字面规则会把它们的
-> 扩展词连同读音整条删掉。A-safe 只删**读音**，不删**词**。
-
-**权威读音必须真的会落盘**：`build_base_readings()` 只收
-`freq >= WRITABLE_MIN_FREQ`（=1，与 `write_full()` 同一门槛）的词条。
-否则会出现「基础行 freq 为 0 被 `write_full` 丢掉 + 扩展读音被判错音丢弃」
-= 整词消失（A-safe 退化成删词）。
-
-实测口径（当前 `.cache/`）：全量池拦截 3,654 条，其中 lite 档换入/换出各 88 条、
-standard 档各 968 条（对照同代码关闭 A 的构建）；两类边界词都保留扩展读音——
-只在纯词频表出现的词（如 `二次元世界`，仅见于 `rime-ice_tencent`），以及基础读音
-freq 为 0、会被 `write_full` 丢弃的词（如 `一色藤长`，`rime-frost_name2` 中词频 0）。
-拦截条数同时写入 `msp_full.meta.json` 的
-`merge_stats.dropped_ext_bad_reading`，并在合并日志里打印一行。
-
-## 数据溯源
-
-| 元数据文件 | 由谁生成 | 内容 |
-|---|---|---|
-| `.cache/manifest.json` | `msp-dict download` | 每个下载源的 URL / 状态 / 时间 / 大小 / **SHA-256** |
-| `msp_full.meta.json` | `msp-dict merge` | 基础源与扩展源各自的 SHA-256、合并条数、可写入条数、产物 SHA-256 |
-| `<输出名>.meta.json` | `msp-dict crawl` | 采集输出的条目数与 SHA-256、各数据源贡献条数 |
-| `SHA256SUMS` | CI | 三个 Release 产物的 SHA-256 清单（canary 与 `msp_full.meta.json` 仅进 artifact，不进 Release） |
+- **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
+- **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
+- **基础源读音权威（A-safe）**：仅以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音（计入 `merge_stats.dropped_ext_bad_reading`），同时保护纯词频词条与 OOV 词条。
+- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`/`sha256`/`size` 与全局 `updated_at`（已存在且非空文件跳过下载且不写入 manifest）；`msp_full.meta.json`、`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [BUILD.md 第 4 节](BUILD.md#4-产物元数据-schema-与锚点契约)。
 
 ## 自动更新流程
 
-GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron（为兼容历史 Actions URL，工作流文件沿用 `.github/workflows/biweekly-build.yml` 命名）；
-GitHub 的 schedule 可能延迟十几小时，所以不设第二条兜底 cron（避免同一批数据跑两遍、
-跨天多出一个 Release）。手动触发 `workflow_dispatch` 时默认 `dry_run: true`（仅构建、校验并上传 Artifacts，跳过自动提交、发版与旧 Release 清理）。
+GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron（为兼容历史 Actions URL，工作流文件沿用 `.github/workflows/biweekly-build.yml` 命名）；手动触发 `workflow_dispatch` 时默认 `dry_run: true`。详细阶段与本地 Runbook 见 [BUILD.md 第 5 节](BUILD.md#5-本地-15-全链路-runbook-与-ci-映射)：
 
-```
-msp-dict download（30+ 文件，约 140MB，含扩展源；三镜像回退）
-  → msp-dict merge --changelog .tmp/merge_changelog.md（隔离根 CHANGELOG.md，同时产出 msp_full.meta.json）
+```text
+msp-dict download（33 个词源：31 必选基础源 + 2 扩展源，约 140MB；三镜像回退）
+  → msp-dict merge --changelog .tmp/merge_changelog.md（隔离根 CHANGELOG.md，产出 msp_full.meta.json）
   → msp-dict build-releases 构建 lite / standard / full
-  → msp-dict validate --strict 逐文件校验（失败即阻断发布）
-  → msp-dict build-releases --with-canary --canary-only 生成诊断产物 → check-canary 校验
+  → msp-dict validate "$f" 逐文件校验（CI 不带 --strict；--strict 为本地可选）
+  → msp-dict build-releases --with-canary --canary-only → check-canary 校验
   → 上传三档 DAT + canary + build_summary*.json + msp_full.meta.json 至 Actions Artifact
-  → （仅非 dry_run）msp-dict update-readme 刷新 README.md → 提交推送 → gen-release-notes → 发布 Release
-  → 生成 SHA256SUMS → 仅按 ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ 淘汰第 4 个及更早的周期 Release（豁免 SemVer）
+  → （仅非 dry_run）update-readme → 提交推送 → gen-release-notes → 发布 Release（SHA256SUMS + 3 DAT）
+  → 仅按 ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ 淘汰第 4 个及更早的周期 Release（豁免 SemVer）
 ```
 
 正式产物与 Canary 产物完全隔离：Canary 只生成 `msp_lite_canary.dat`，不会污染三档词库。
@@ -331,11 +267,12 @@ msp-dict/
 │   └── crawler/               # SCEL 解析、拼音映射、HTTP 抓取器与调度
 ├── testdata/                  # 真实 Windows 样本与测试二进制夹具
 ├── scripts/                   # 本地门禁与辅助脚本
-│   ├── verify.sh              # 本地/钩子统一校验（go vet + go test -race + 目录检查）
+│   ├── verify.sh              # 本地/钩子统一校验（go test -buildvcs=false -v ./... + go build；可手动补 go vet 与 -race）
 │   ├── install-hooks.sh       # 安装 pre-push 钩子，强制跑 verify.sh
 │   └── gen_report.py          # 生成单页 HTML 验收报告到 .dsh-reports/
 ├── docs/
 │   ├── DEVELOPMENT.md         # 本文件
+│   ├── BUILD.md               # 词库构建五阶段流水线规格与手册（已实现）
 │   ├── DIFF.md                # msp-dict diff 语义对比规格与手册（已实现）
 │   ├── PATCH.md               # msp-dict patch 定制补丁规格与手册（已实现）
 │   ├── RECOVERY.md            # 卡死恢复流程
@@ -350,6 +287,7 @@ msp-dict/
 
 ## 相关文档
 
+- [词库构建五阶段流水线规格（状态：已实现）](BUILD.md)
 - [msp-dict diff 语义对比规格（状态：已实现）](DIFF.md)
 - [msp-dict patch 定制补丁规格（状态：已实现）](PATCH.md)
 - [卡死恢复流程](RECOVERY.md)
