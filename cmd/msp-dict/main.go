@@ -20,61 +20,60 @@ import (
 )
 
 func main() {
-	if len(os.Args) < 2 {
+	os.Exit(run(os.Args[1:]))
+}
+
+func run(cliArgs []string) int {
+	if len(cliArgs) < 1 {
 		printUsage()
-		os.Exit(0)
+		return 0
 	}
 
-	cmd := os.Args[1]
-	args := os.Args[2:]
-	var code int
+	cmd := cliArgs[0]
+	args := cliArgs[1:]
 
 	switch cmd {
 	case "-h", "--help", "help":
 		printUsage()
-		return
+		return 0
 	case "parse":
-		code = cmdParse(args)
+		return cmdParse(args)
 	case "export":
-		code = cmdExport(args)
+		return cmdExport(args)
 	case "import":
-		code = cmdImport(args)
+		return cmdImport(args)
 	case "convert":
-		code = cmdConvert(args)
+		return cmdConvert(args)
 	case "add":
-		code = cmdAdd(args)
+		return cmdAdd(args)
 	case "remove":
-		code = cmdRemove(args)
+		return cmdRemove(args)
 	case "stats":
-		code = cmdStats(args)
+		return cmdStats(args)
 	case "build":
-		code = cmdBuild(args)
+		return cmdBuild(args)
 	case "validate":
-		code = cmdValidate(args)
+		return cmdValidate(args)
 	case "check-canary":
-		code = cmdCheckCanary(args)
+		return cmdCheckCanary(args)
 	case "download":
-		code = cmdDownload(args)
+		return cmdDownload(args)
 	case "merge":
-		code = cmdMerge(args)
+		return cmdMerge(args)
 	case "build-releases":
-		code = cmdBuildReleases(args)
+		return cmdBuildReleases(args)
 	case "update-readme":
-		code = cmdUpdateReadme(args)
+		return cmdUpdateReadme(args)
 	case "gen-release-notes":
-		code = cmdGenReleaseNotes(args)
+		return cmdGenReleaseNotes(args)
 	case "make-scale-samples":
-		code = cmdMakeScaleSamples(args)
+		return cmdMakeScaleSamples(args)
 	case "crawl":
-		code = cmdCrawl(args)
+		return cmdCrawl(args)
 	default:
 		fmt.Fprintf(os.Stderr, "未知子命令: %s\n\n", cmd)
 		printUsage()
-		os.Exit(2)
-	}
-
-	if code != 0 {
-		os.Exit(code)
+		return 2
 	}
 }
 
@@ -133,10 +132,11 @@ func parseMixedFlags(fs *flag.FlagSet, args []string) error {
 				name := strings.TrimLeft(a, "-")
 				if f := fs.Lookup(name); f != nil {
 					if bf, ok := f.Value.(interface{ IsBoolFlag() bool }); !ok || !bf.IsBoolFlag() {
-						if i+1 < len(args) {
-							i++
-							flags = append(flags, args[i])
+						if i+1 >= len(args) {
+							return fmt.Errorf("flag needs an argument: %s", a)
 						}
+						i++
+						flags = append(flags, args[i])
 					}
 				}
 			}
@@ -144,7 +144,11 @@ func parseMixedFlags(fs *flag.FlagSet, args []string) error {
 		}
 		pos = append(pos, a)
 	}
-	return fs.Parse(append(flags, pos...))
+	if len(pos) > 0 {
+		flags = append(flags, "--")
+		flags = append(flags, pos...)
+	}
+	return fs.Parse(flags)
 }
 
 func cmdParse(args []string) int {
