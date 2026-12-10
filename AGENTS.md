@@ -1,14 +1,30 @@
 # msp-dict Agent 入口
 
-> 作用域：本仓库。本文件是**路由**，不是规则仓库——规则正文在 `.trellis/spec/`，长文在 `docs/`。
+> 作用域：本仓库。本文件是**仓库宪法与路由**，长文规格在 `docs/`，细分规范在 `.trellis/spec/`。
 > 首次接触先读 `README.md`（项目定位、三档产物、Windows 导入限制）。
 
 ## 核心原则
 
-- **先读再改**：动 `cmd/`、`internal/`、`scripts/` 前先读对应分片；格式类问题先看诊断报告。
+- **先读再改**：动 `cmd/`、`internal/`、`scripts/` 前先读对应规范或规格；格式问题先看诊断报告。
+- **文档驱动契约（Doc-First）**：新增 CLI 子命令或修改 flag、退出码、二进制/JSON 契约前，必须先更新对应 `docs/*.md`（写清 Non-Goals、接口契约、公式边界与验收矩阵），确认后再编码；未实现能力必须显式标注状态，严禁先改代码后补文档或夸大未验证能力。
 - **二进制向后兼容**：`mschxudp` 头部与记录布局不可随手改；任何字段/语义变更必须同步 parser、validator 与测试。
-- **证据驱动**：修复先用真实词库扫描或测试复现，禁止凭猜测改代码。
-- **档位按覆盖面划分**：`lite` 20 万 / `standard` 80 万 / `full` 全量。词条多少不是格式问题，`msp_full.dat` 仅供存档/转其他输入法。
+- **证据驱动与档位划分**：修复先用真实词库或测试复现，禁止凭猜测改码；三档为 `lite`（20 万）/ `standard`（80 万）/ `full`（全量存档）。
+
+## 文档所有权与过程隔离
+
+- **唯一职责**：`README.md`（终端用户）、`docs/*.md`（长期架构/规格/手册，含 `docs/DIFF.md`）、`CHANGELOG.md`（发版记录）、`docs/ISSUE3_DIAGNOSIS.md`（历史归档只读）。
+- **过程隔离**：严禁向仓库提交一次性调研草稿、阶段计划或 AI 工作日志；临时产物与验收报告一律隔离在 `.tmp/` 或 `.dsh-reports/`。
+
+## Git 内容与大文件红线
+
+- Git 仅存源码、轻量配置、测试夹具（`testdata/`）与正式文档；大体积 `.dat`、`.scel`、`.cache/`、`msp_*.txt`、`build_summary.json`、`scale_samples/` 与编译二进制严禁入库，禁止用 `git add -f` 绕过 `.gitignore`。
+- 生成物只落两处：持久缓存 `.cache/`、构建/调试产物 `.tmp/`（DAT 在 `.tmp/dist/`，`CHANGELOG.md` 例外保留在根）；词库仅保留来源清单、SHA-256 与可复现构建流程。
+
+## Go 编码与测试纪律
+
+- **纯 Go 1.26 标准库**：`go.mod` 严禁引入外部 `require` 依赖；注释只写 *why* 不写 *what*，删除代码不留注释墓志铭。
+- **测试与性能实证**：核心逻辑优先表格驱动测试（Table-Driven Tests）；涉及 200 万级数据路径的算法改动必须附带内存/耗时或回归指标实测对比。
+- **门禁对齐 CI**：`scripts/verify.sh`、`go test -race ./...` 与 `GOOS=windows GOARCH=amd64 go build ./...`；改二进制语义或 CLI 行为时提交说明写清「旧行为 → 新行为」及原因。
 
 ## 按需读取（路由表）
 
@@ -18,28 +34,22 @@
 | 改合并 / 三档构建 / CI 发布 | `.trellis/spec/scripts/index.md` | 动手前 |
 | 新增或修改测试 | `.trellis/spec/tests/index.md` | 动手前 |
 | 提交信息、命名、错误处理 | `.trellis/spec/guides/conventions.md` | 提交前 |
-| 不确定读什么 | `.trellis/spec/guides/index.md` | 入口 |
+| 语义对比（`diff`）规格与验收 | `docs/DIFF.md` | 实施或改动前 |
 | 排查导入失败 / 格式根因 | `docs/ISSUE3_DIAGNOSIS.md` | 处理 Issue #3 类问题 |
 | 验证词库是否真被 Windows 加载 | `docs/CANARY_TESTING.md` | 跑探针 / 解读 check-canary |
 
-## 常驻规则
+## 常驻规则与 Canary
 
-- 测试：`go test ./...`（或 `bash scripts/verify.sh`，CI 同一命令，ubuntu + windows 矩阵）。
-- 校验：`msp-dict validate <file.dat>`；退出码 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规。
-- Canary 诊断：`build --with-canary` 产出独立探针词库（正式产物零污染），
-  `msp-dict check-canary <dat> --manifest <json>` 输出 `STRUCT/CANARY/MANIFEST/WINDOWS` 四维；
-  `[WINDOWS]` 只能实机验证，Go 侧通过不代表 Windows 已加载。
-- 不提交 `.dat`、`msp_*.txt`、`build_summary.json`、`scale_samples/`（均已在 `.gitignore`），它们只应出现在 `.tmp/`。
-- 生成物只落两处：持久缓存 `.cache/`、构建/调试产物 `.tmp/`（DAT 在 `.tmp/dist/`，CHANGELOG 例外保留在根）；仓库根与源码树不落散文件。
-- 改二进制语义或 CLI 行为时，提交说明必须写清「旧行为 → 新行为」及原因。
-- 不手改 `.trellis/.runtime/`（会话状态）。
+- **校验退出码**：`msp-dict validate <file.dat>` 返回 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规。
+- **Canary 诊断**：`build --with-canary` 产出独立探针词库（正式产物零污染），`msp-dict check-canary <dat> --manifest <json>` 输出 `STRUCT/CANARY/MANIFEST/WINDOWS` 四维；`[WINDOWS]` 只能实机验证，Go 侧通过不代表 Windows 已加载。
+- **会话状态**：不手改 `.trellis/.runtime/`。
 
 ## 优先级
 
 1. 用户当前明确指令
-2. 本文件
-3. `.trellis/spec/` 分片
-4. `README.md` 与 `docs/`
+2. 本文件（`AGENTS.md`）
+3. `docs/*.md` 与 `.trellis/spec/`
+4. `README.md`
 
 ## 交付前闭环门禁（必做）
 
