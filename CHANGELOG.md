@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 - 纯 Go 1.26 零外部依赖重写核心包（`internal/format`、`internal/profile`、`internal/mschxudp`、`internal/pipeline`、`internal/crawler`）。
 - 统一可执行 CLI `cmd/msp-dict`（整合原 `src.cli`、`scripts/*`、`crawler.cli` 全部子命令），支持 `parseMixedFlags` 混合参数解析与 `validate --strict`（`0/2/3/4` 分类退出码）。
-- 全包离线表格驱动单元测试矩阵（36 个顶级测试 / 96 个子测试，总语句覆盖率 76.3%），通过 `-race` 与 `go vet`。
+- 全包离线表格驱动单元测试矩阵（42 个顶级测试 / 118 个子测试，总语句覆盖率 83.1%，`cmd/msp-dict` 89.9%），通过 `-race` 与 `go vet`。
 
 ### Changed
 - 采用预分配连续字节序列化与 O(1) 哈希索引保序编辑（20 万条 `AddEntry` 约 0.06s），`scripts/verify.sh` 全量门禁缩短至 ~1s。
@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - 修复 `builder.go` 中先规范化后校验导致的非法 UTF-8 绕过风险，锁死 `DecodeUTF16LE` 在 `utf16.Decode` 之前的逐码元孤立代理项拦截。
 - 抽取 `readRimeLines` 修复 `ImportRime` / `ParseRimeDict` 在首行 UTF-8 BOM（`\uFEFF---`）、未闭合 `...` 与正文含 `---` 时的解析边界缺陷。
 - 修复 `.scel` 解析器遇到 12 字节词尾截断时未返回 `ScelParseError` 的问题。
+- 修复 `parseMixedFlags` 遇到 `--` 终止符时未保留分隔标记以及末尾缺值 flag 误吞前置位置参数的解析缺陷。
 
 ### Removed (BREAKING)
 - 移除旧版 Python 源码、爬虫脚本、测试与 `pyproject.toml`。
