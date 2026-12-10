@@ -56,6 +56,10 @@ func run(cliArgs []string) int {
 		return cmdValidate(args)
 	case "check-canary":
 		return cmdCheckCanary(args)
+	case "diff":
+		return cmdDiff(args)
+	case "patch":
+		return cmdPatch(args)
 	case "download":
 		return cmdDownload(args)
 	case "merge":
@@ -94,6 +98,8 @@ func printUsage() {
   build               从文本构建 mschxudp 词库 (支持 lite/standard/full 三档及 canary)
   validate            校验 DAT 文件是否可被 Windows 导入 (0=通过, 2=格式, 3=损坏, 4=内容)
   check-canary        核对 Canary 词库与其 manifest (STRUCT/CANARY/MANIFEST/WINDOWS)
+  diff                语义对比两版 DAT 词库并支持回归门禁 (0=通过, 1=错误, 2=门禁超限)
+  patch               基于规则叠加个人置顶词条与黑名单剔除 (0=成功, 1=错误)
 
 发布流水线命令:
   download            下载 rime-ice/rime-frost 与扩展源到 .cache/
@@ -691,6 +697,129 @@ func cmdCheckCanary(args []string) int {
 		fmt.Println(rep.FormatText())
 	}
 	return rep.ExitCode()
+}
+
+func cmdDiff(args []string) int {
+	fs := flag.NewFlagSet("diff", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	asJSON := fs.Bool("json", false, "输出 JSON 报告 (Schema v1)")
+	topN := fs.Int("top", 20, "每类样例最大输出条数 (0=仅汇总)")
+	shortMaxRunes := fs.Int("short-max-runes", 3, "短词最大汉字数")
+	maxChurnPct := fs.Float64("max-churn-pct", -1, "换血率门禁上限百分比 (<0 禁用)")
+	maxRank1Flips := fs.Int("max-rank1-flips", -1, "Rank-1 首位漂移总数门禁上限 (<0 禁用)")
+	maxShortFlips := fs.Int("max-short-flips", -1, "短词 Rank-1 首位漂移门禁上限 (<0 禁用)")
+
+	if err := parseMixedFlags(fs, args); err != nil {
+		if strings.HasPrefix(err.Error(), "flag needs an argument:") {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		return 1
+	}
+	if fs.NArg() != 2 {
+		fmt.Fprintln(os.Stderr, "用法: msp-dict diff <old.dat> <new.dat> [--json] [--top N] [--short-max-runes N] [--max-churn-pct P] [--max-rank1-flips N] [--max-short-flips N]")
+		return 1
+	}
+	if *topN < 0 {
+		fmt.Fprintf(os.Stderr, "错误: --top 不能为负数 (%d)\n", *topN)
+		return 1
+	}
+	if *shortMaxRunes <= 0 {
+		fmt.Fprintf(os.Stderr, "错误: --short-max-runes 必须大于 0 (%d)\n", *shortMaxRunes)
+		return 1
+	}
+
+	rep, err := mschxudp.DiffFiles(fs.Arg(0), fs.Arg(1), mschxudp.DiffOptions{
+		TopN:          *topN,
+		ShortMaxRunes: *shortMaxRunes,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "错误: %v\n", err)
+		return 1
+	}
+
+	gateEnabled := rep.EvaluateGates(mschxudp.DiffGateThresholds{
+		MaxChurnPct:   *maxChurnPct,
+		MaxRank1Flips: *maxRank1Flips,
+		MaxShortFlips: *maxShortFlips,
+	})
+
+	if *asJSON {
+		b, err := json.MarshalIndent(rep, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "JSON 编码失败: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(b))
+	} else {
+		fmt.Print(rep.FormatText(gateEnabled))
+	}
+
+	if len(rep.GateViolations) > 0 {
+		return 2
+	}
+	return 0
+}
+
+func cmdPatch(args []string) int {
+	fs := flag.NewFlagSet("patch", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	outShort := fs.String("o", "", "输出 .dat 文件路径")
+	outLong := fs.String("output", "", "输出 .dat 文件路径")
+	var addFiles stringSliceFlag
+	var dropFiles stringSliceFlag
+	fs.Var(&addFiles, "add", "个人置顶/补充词表路径（可重复）")
+	fs.Var(&dropFiles, "drop", "黑名单剔除词表路径（可重复）")
+	pinRank := fs.Int("pin-rank", 1, "默认置顶 Rank (1..255)")
+	demoteExisting := fs.Bool("demote-existing", true, "同拼音竞争词条顺延降级")
+	strict := fs.Bool("strict", false, "严格模式（规则非法行报错退出）")
+	dryRun := fs.Bool("dry-run", false, "仅在内存中执行并输出报告，不写文件")
+	force := fs.Bool("force", false, "允许覆盖基准文件")
+	asJSON := fs.Bool("json", false, "输出 JSON 报告 (Schema v1)")
+
+	if err := parseMixedFlags(fs, args); err != nil {
+		if strings.HasPrefix(err.Error(), "flag needs an argument:") {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		return 1
+	}
+	if fs.NArg() != 1 {
+		fmt.Fprintln(os.Stderr, "用法: msp-dict patch <base.dat> -o <out.dat> [--add FILE ...] [--drop FILE ...] [--pin-rank N] [--demote-existing] [--strict] [--dry-run] [--force] [--json]")
+		return 1
+	}
+
+	outPath := *outShort
+	if *outLong != "" {
+		outPath = *outLong
+	}
+
+	rep, err := mschxudp.PatchFile(mschxudp.PatchOptions{
+		BasePath:       fs.Arg(0),
+		OutputPath:     outPath,
+		AddFiles:       addFiles,
+		DropFiles:      dropFiles,
+		PinRank:        *pinRank,
+		DemoteExisting: *demoteExisting,
+		Strict:         *strict,
+		DryRun:         *dryRun,
+		Force:          *force,
+	})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "错误: %v\n", err)
+		return 1
+	}
+
+	if *asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(rep); err != nil {
+			fmt.Fprintf(os.Stderr, "JSON 编码失败: %v\n", err)
+			return 1
+		}
+	} else {
+		fmt.Print(rep.FormatText())
+	}
+	return 0
 }
 
 func cmdDownload(args []string) int {
