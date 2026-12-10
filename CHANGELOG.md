@@ -1,3 +1,30 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## [2.0.0] - 2026-12-10
+
+### Added
+- 纯 Go 1.26 零外部依赖重写核心包（`internal/format`、`internal/profile`、`internal/mschxudp`、`internal/pipeline`、`internal/crawler`）。
+- 统一可执行 CLI `cmd/msp-dict`（整合原 `src.cli`、`scripts/*`、`crawler.cli` 全部子命令），支持 `parseMixedFlags` 混合参数解析与 `validate --strict`（`0/2/3/4` 分类退出码）。
+- 全包离线表格驱动单元测试矩阵（36 个顶级测试 / 96 个子测试，总语句覆盖率 76.3%），通过 `-race` 与 `go vet`。
+
+### Changed
+- 采用预分配连续字节序列化与 O(1) 哈希索引保序编辑（20 万条 `AddEntry` 约 0.06s），`scripts/verify.sh` 全量门禁缩短至 ~1s。
+- 完整对齐三档（`lite` / `standard` / `full`）发布策略、A-safe 基础源读音权威拦截、B1 恒定词频降级、`.part` 原子下载回退、Canary 零污染探针与 `STRUCT/CANARY/MANIFEST/WINDOWS` 四维核对。
+- 同步迁移 `scripts/verify.sh`、GitHub Actions 工作流、`README.md`、`AGENTS.md`、`docs/` 与 Issue 模板至 Go 工具链。
+
+### Fixed
+- 修复 `builder.go` 中先规范化后校验导致的非法 UTF-8 绕过风险，锁死 `DecodeUTF16LE` 在 `utf16.Decode` 之前的逐码元孤立代理项拦截。
+- 抽取 `readRimeLines` 修复 `ImportRime` / `ParseRimeDict` 在首行 UTF-8 BOM（`\uFEFF---`）、未闭合 `...` 与正文含 `---` 时的解析边界缺陷。
+- 修复 `.scel` 解析器遇到 12 字节词尾截断时未返回 `ScelParseError` 的问题。
+
+### Removed (BREAKING)
+- 移除旧版 Python 源码、爬虫脚本、测试与 `pyproject.toml`。
+- 移除冗余的 `msp_win10.dat` 发布产物及相关构建、CI 与文档引用，统一收敛为 `msp_lite.dat` / `msp_standard.dat` / `msp_full.dat`。
+
+---
+
 ## 词库统计
 
 | 指标 | 数值 |
