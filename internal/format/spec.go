@@ -35,7 +35,7 @@ const (
 // Record constants.
 const (
 	EntryMagic           = uint32(0x00100010)
-	EntryHeadBase        = 16 // magic(4) + hanzi_offset(2) + position(1) + flag(1) + unk(4) + ts(4)
+	EntryHeadBase        = 16 // magic(4) + hanzi_offset(2) + position(1) + flag(1) + reserved(4, must be 0) + ts(4)
 	EntryFlag            = uint8(0x06)
 	EntryHanziOffsetBase = 18 // EntryHeadBase + 2 (0x0000 separator after pinyin)
 	EntrySplit           = uint16(0x0000)

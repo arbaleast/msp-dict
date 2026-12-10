@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -141,6 +142,9 @@ type Builder struct {
 
 // NewBuilder creates a Builder with the given timestamp (0 = now) and rank mode.
 func NewBuilder(timestamp int64, rankMode RankMode) (*Builder, error) {
+	if timestamp < 0 || timestamp > math.MaxUint32 {
+		return nil, fmt.Errorf("时间戳超出 uint32 范围 [0, %d]: %d", uint64(math.MaxUint32), timestamp)
+	}
 	if rankMode == "" {
 		rankMode = RankModeFrequency
 	}
@@ -495,8 +499,34 @@ func assignExplicitPositions(best map[dedupKey]dedupVal, order []dedupKey, stats
 	return result
 }
 
+// validateBinaryBounds checks that phrase_count, phrase_start, and total file size fit in uint32.
+func validateBinaryBounds(phraseCount int, phraseBytesLen uint64) (uint32, uint32, error) {
+	if phraseCount < 0 || uint64(phraseCount) > math.MaxUint32 {
+		return 0, 0, fmt.Errorf("词条数超出 uint32 上限: %d", phraseCount)
+	}
+	phraseStart64 := uint64(format.PhraseOffsetStart) + uint64(phraseCount)*4
+	if phraseStart64 > math.MaxUint32 {
+		return 0, 0, fmt.Errorf("偏移表终点超出 uint32 上限 (4 GiB): %d", phraseStart64)
+	}
+	phraseEnd64 := phraseStart64 + phraseBytesLen
+	if phraseEnd64 > math.MaxUint32 {
+		return 0, 0, fmt.Errorf("文件总长度超出 uint32 上限 (4 GiB): %d", phraseEnd64)
+	}
+	return uint32(phraseStart64), uint32(phraseEnd64), nil
+}
+
 // Build serializes all queued words into mschxudp binary bytes and updates Stats.
+// Use BuildChecked if you need explicit error handling for bounds or timestamp checks.
 func (b *Builder) Build() []byte {
+	out, err := b.BuildChecked()
+	if err != nil {
+		panic(err)
+	}
+	return out
+}
+
+// BuildChecked serializes all queued words into mschxudp binary bytes with explicit bounds and timestamp validation.
+func (b *Builder) BuildChecked() ([]byte, error) {
 	entries := b.prepareEntries()
 	phraseCount := len(entries)
 
@@ -504,20 +534,29 @@ func (b *Builder) Build() []byte {
 	if fileTS == 0 {
 		fileTS = time.Now().Unix()
 	}
+	if fileTS < 0 || fileTS > math.MaxUint32 {
+		return nil, fmt.Errorf("时间戳超出 uint32 范围 [0, %d]: %d", uint64(math.MaxUint32), fileTS)
+	}
 	recTS := uint32(0)
 	if fileTS > format.Epoch2000Unix {
+		// fileTS <= MaxUint32 (4294967295) - Epoch2000Unix (946684800) <= 3348282495 < MaxUint32
 		recTS = uint32(fileTS - format.Epoch2000Unix)
 	}
 
 	offsets := make([]uint32, phraseCount)
-	var phraseBytesLen uint32
+	var phraseBytesLen uint64
 	for i, e := range entries {
-		offsets[i] = phraseBytesLen
-		phraseBytesLen += uint32(format.EntryHeadBase + len(e.codeUTF16) + 2 + len(e.wordUTF16) + 2)
+		if phraseBytesLen > math.MaxUint32 {
+			return nil, fmt.Errorf("词条区偏移超出 uint32 上限 (4 GiB): %d", phraseBytesLen)
+		}
+		offsets[i] = uint32(phraseBytesLen)
+		phraseBytesLen += uint64(format.EntryHeadBase + len(e.codeUTF16) + 2 + len(e.wordUTF16) + 2)
 	}
 
-	phraseStart := format.PhraseOffsetStart + uint32(phraseCount)*4
-	phraseEnd := phraseStart + phraseBytesLen
+	phraseStart, phraseEnd, err := validateBinaryBounds(phraseCount, phraseBytesLen)
+	if err != nil {
+		return nil, err
+	}
 
 	out := make([]byte, phraseEnd)
 	copy(out[0:8], format.Magic)
@@ -555,12 +594,15 @@ func (b *Builder) Build() []byte {
 		cur += 2
 	}
 
-	return out
+	return out, nil
 }
 
 // Save builds and writes the dictionary to filepath.
 func (b *Builder) Save(filepath string) error {
-	data := b.Build()
+	data, err := b.BuildChecked()
+	if err != nil {
+		return err
+	}
 	return os.WriteFile(filepath, data, 0o644)
 }
 

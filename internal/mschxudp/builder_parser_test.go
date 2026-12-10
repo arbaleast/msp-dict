@@ -3,6 +3,7 @@ package mschxudp
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -314,5 +315,144 @@ func TestParserRealWubiSampleFixture(t *testing.T) {
 	}
 	if _, ok := p.FindByText("不存在的词条XYZ"); ok {
 		t.Fatalf("FindByText should return false for missing entry")
+	}
+}
+
+func TestAC_F16_BuildRoundTripByteLayout(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AddWord("中国", "zhongguo", 500, "base")
+	b.AddWord("测试", "ceshi", 300, "base")
+
+	data, err := b.BuildChecked()
+	if err != nil {
+		t.Fatalf("BuildChecked failed: %v", err)
+	}
+	if got := binary.LittleEndian.Uint32(data[format.OffFlag:]); got != format.HeaderFlag {
+		t.Fatalf("OffFlag = 0x%08x, want 0x%08x", got, format.HeaderFlag)
+	}
+	if got := binary.LittleEndian.Uint32(data[format.OffVersion:]); got != format.HeaderVersion {
+		t.Fatalf("OffVersion = %d, want %d", got, format.HeaderVersion)
+	}
+	if got := binary.LittleEndian.Uint32(data[format.OffPhraseOffsetStart:]); got != format.PhraseOffsetStart {
+		t.Fatalf("OffPhraseOffsetStart = 0x%x, want 0x%x", got, format.PhraseOffsetStart)
+	}
+	phraseStart := binary.LittleEndian.Uint32(data[format.OffPhraseStart:])
+	if phraseStart != format.PhraseOffsetStart+4*2 {
+		t.Fatalf("OffPhraseStart = 0x%x, want 0x%x", phraseStart, format.PhraseOffsetStart+8)
+	}
+	phraseEnd := binary.LittleEndian.Uint32(data[format.OffPhraseEnd:])
+	if int(phraseEnd) != len(data) {
+		t.Fatalf("OffPhraseEnd = %d, want %d", phraseEnd, len(data))
+	}
+	if got := binary.LittleEndian.Uint32(data[format.OffPhraseCount:]); got != 2 {
+		t.Fatalf("OffPhraseCount = %d, want 2", got)
+	}
+	off0 := binary.LittleEndian.Uint32(data[format.PhraseOffsetStart:])
+	off1 := binary.LittleEndian.Uint32(data[format.PhraseOffsetStart+4:])
+	if off0 != 0 {
+		t.Fatalf("offset[0] = %d, want 0", off0)
+	}
+
+	p := NewParser()
+	cnt, err := p.ParseBytes(data, true)
+	if err != nil || cnt != 2 {
+		t.Fatalf("ParseBytes failed: cnt=%d err=%v", cnt, err)
+	}
+	offsets := []uint32{off0, off1, phraseEnd - phraseStart}
+	for i, e := range p.Entries {
+		pos := int(phraseStart + offsets[i])
+		hanziOff := binary.LittleEndian.Uint16(data[pos+4:])
+		wantHanziOff := uint16(format.EntryHanziOffsetBase + len(format.EncodeUTF16LE(e.Pinyin)))
+		if hanziOff != wantHanziOff {
+			t.Fatalf("entry[%d] hanzi_offset = %d, want %d", i, hanziOff, wantHanziOff)
+		}
+		entrySize := offsets[i+1] - offsets[i]
+		wantSize := uint32(format.EntryHeadBase + len(format.EncodeUTF16LE(e.Pinyin)) + 2 + len(format.EncodeUTF16LE(e.Text)) + 2)
+		if entrySize != wantSize {
+			t.Fatalf("entry[%d] size = %d, want %d", i, entrySize, wantSize)
+		}
+	}
+}
+
+func TestAC_F17_EmptyDictionary64Bytes(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := b.BuildChecked()
+	if err != nil {
+		t.Fatalf("empty BuildChecked failed: %v", err)
+	}
+	if len(data) != format.HeaderSize {
+		t.Fatalf("len(data) = %d, want %d", len(data), format.HeaderSize)
+	}
+	if got := binary.LittleEndian.Uint32(data[format.OffPhraseStart:]); got != format.HeaderSize {
+		t.Fatalf("phrase_start = 0x%x, want 0x%x", got, format.HeaderSize)
+	}
+	if got := binary.LittleEndian.Uint32(data[format.OffPhraseEnd:]); got != format.HeaderSize {
+		t.Fatalf("phrase_end = 0x%x, want 0x%x", got, format.HeaderSize)
+	}
+	if got := binary.LittleEndian.Uint32(data[format.OffPhraseCount:]); got != 0 {
+		t.Fatalf("phrase_count = %d, want 0", got)
+	}
+
+	p := NewParser()
+	cnt, err := p.ParseBytes(data, true)
+	if err != nil || cnt != 0 || len(p.Warnings) != 0 {
+		t.Fatalf("ParseBytes empty failed: cnt=%d warn=%v err=%v", cnt, p.Warnings, err)
+	}
+
+	emptyPath := filepath.Join(t.TempDir(), "empty.dat")
+	if err := b.Save(emptyPath); err != nil {
+		t.Fatal(err)
+	}
+	if code := NewDatValidator(1700000000).Validate(emptyPath).ExitCode(); code != 0 {
+		t.Fatalf("validator empty exit code = %d, want 0", code)
+	}
+}
+
+func TestAC_F18_Uint32BoundsOverflow(t *testing.T) {
+	if _, _, err := validateBinaryBounds(-1, 0); err == nil {
+		t.Error("expected error for negative phrase_count")
+	}
+	if _, _, err := validateBinaryBounds(int(math.MaxUint32), 0); err == nil {
+		t.Error("expected error when offset table exceeds uint32")
+	}
+	if _, _, err := validateBinaryBounds(1, uint64(math.MaxUint32)); err == nil {
+		t.Error("expected error when total file size exceeds uint32")
+	}
+	ps, pe, err := validateBinaryBounds(1, 100)
+	if err != nil || ps != format.PhraseOffsetStart+4 || pe != format.PhraseOffsetStart+104 {
+		t.Fatalf("unexpected valid bounds result: ps=%d pe=%d err=%v", ps, pe, err)
+	}
+}
+
+func TestAC_F19_TimestampBounds(t *testing.T) {
+	if _, err := NewBuilder(5000000000, RankModeFrequency); err == nil {
+		t.Fatal("expected NewBuilder to reject fileTS > MaxUint32")
+	}
+	if _, err := NewBuilder(-1, RankModeFrequency); err == nil {
+		t.Fatal("expected NewBuilder to reject negative fileTS")
+	}
+	mutated := &Builder{Timestamp: 5000000000, RankMode: RankModeFrequency, Stats: NewBuildStats()}
+	if _, err := mutated.BuildChecked(); err == nil {
+		t.Fatal("expected BuildChecked to reject mutated Timestamp > MaxUint32")
+	}
+
+	b, err := NewBuilder(int64(math.MaxUint32), RankModeFrequency)
+	if err != nil {
+		t.Fatalf("valid uint32 max timestamp rejected: %v", err)
+	}
+	b.AddWord("测试", "ceshi", 100, "base")
+	p := filepath.Join(t.TempDir(), "max_ts.dat")
+	if err := b.Save(p); err != nil {
+		t.Fatalf("Save with MaxUint32 timestamp failed: %v", err)
+	}
+	rep := NewDatValidator(int64(math.MaxUint32)).Validate(p)
+	if rep.ExitCode() != 0 {
+		t.Fatalf("validator exit code = %d, issues=%+v", rep.ExitCode(), rep.Issues)
 	}
 }
