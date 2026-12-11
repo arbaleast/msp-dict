@@ -5,6 +5,7 @@
     ".trellis/spec/guides/conventions.md",
     ".trellis/spec/src/index.md",
     ".trellis/spec/scripts/index.md",
-    ".trellis/spec/tests/index.md"
+    ".trellis/spec/tests/index.md",
+    "docs/content/docs/dev/writing-guide.md"
   ]
 }
