@@ -38,7 +38,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
 | `validate` | `<file.dat>`、`--json=false`、`--n 5`、`--strict=false` | `0` 通过；`2` 格式错误；`3` 文件损坏；`4` 内容违规（`--strict` 下含告警也返回 `4`） |
 | `check-canary` | `<file.dat>`、`--manifest <file.json>`（必填）、`--json=false` | `0` 通过；`1` 任一维度失败（`STRUCT`/`CANARY`/`MANIFEST`）；`2` 参数错误 |
-| `gen-release-notes` | `--tag ""`、`--dat-dir .`、`--previous-body ""`、`--changelog CHANGELOG.md`、`--template docs/templates/release-notes-template.md`、`--output release_notes.md`、`--no-compare=false`、`--valias-summary ""` | `0` 成功；`1` DAT 缺失/解析或模板校验失败；`2` 参数错误；`--valias-summary` 可选，传入且文件存在时追加 Experimental 变体小节，不传时正文逐字不变 |
+| `gen-release-notes` | `--tag ""`、`--dat-dir .`、`--previous-body ""`、`--changelog CHANGELOG.md`、`--template docs/templates/release-notes-template.md`、`--output release_notes.md`、`--no-compare=false`、`--valias-summary ""` | `0` 成功；`1` DAT 缺失/解析或模板校验失败；`2` 参数错误；`--valias-summary` 可选，传入且文件存在时追加 `*-valias.dat` 变体小节，不传时正文逐字不变 |
 | `update-readme` | `--root .`、`--readme ""`（默认 `<root>/README.md`） | `0` 成功；`1` 无可用 DAT/摘要或锚点缺失；`2` 参数错误 |
 
 > **注意**：`validate --strict` 仅用于本地或按需严格卡口；`.github/workflows/biweekly-build.yml` 实际执行 `./msp-dict validate "$f"`（不带 `--strict`）。`download`/`merge` 的 `--strict-ext` 用于控制扩展源缺失时是否阻断流程。

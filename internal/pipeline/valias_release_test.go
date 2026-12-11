@@ -91,8 +91,8 @@ func TestGenReleaseNotesVAliasSectionAndMainlineUnchanged(t *testing.T) {
 	if string(baseBytes) != string(base2Bytes) {
 		t.Fatal("mainline release notes changed when a missing --valias-summary was supplied")
 	}
-	if strings.Contains(string(baseBytes), "Experimental") {
-		t.Fatal("mainline release notes must not contain Experimental section")
+	if strings.Contains(string(baseBytes), "可选变体") {
+		t.Fatal("mainline release notes must not contain the variant section")
 	}
 
 	// 2) With a valid variant summary: section appended.
@@ -117,11 +117,11 @@ func TestGenReleaseNotesVAliasSectionAndMainlineUnchanged(t *testing.T) {
 	variantBytes, _ := os.ReadFile(variantOut)
 	text := string(variantBytes)
 	for _, frag := range []string{
-		"## 可选变体（Experimental / *-valias.dat）",
+		"## 可选变体（*-valias.dat 双编码）",
 		"msp_lite-valias.dat",
 		"199,980",
 		"29,980",
-		"仅 `jv` 已 Windows 实机验证",
+		"16 个 v 别名码位均已在 Windows 微软拼音实机验证通过",
 		"不参与整句连打",
 	} {
 		if !strings.Contains(text, frag) {

@@ -962,7 +962,7 @@ func cmdGenReleaseNotes(args []string) int {
 	tmpl := fs.String("template", filepath.Join("docs", "templates", "release-notes-template.md"), "模板路径")
 	output := fs.String("output", "release_notes.md", "输出文件路径")
 	noCompare := fs.Bool("no-compare", false, "不对比上一版")
-	valiasSummary := fs.String("valias-summary", "", "变体摘要 JSON 路径（可选；存在时追加 Experimental 变体小节）")
+	valiasSummary := fs.String("valias-summary", "", "变体摘要 JSON 路径（可选；存在时追加 *-valias.dat 变体小节）")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}

@@ -81,10 +81,10 @@ msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-ali
 3. 同一词同时写 `ju` 与 `jv` 时打 `jv`，确认是否出现**重复候选**（客户端自带 `jv→ju` 映射时会重复）；
 4. 设置页「导出」回环后跑 `check-canary`，确认 `jv` 记录未被 Windows 改写或丢弃。
 
-2026-12-11 实机结论：**`jv`** 记录可被微软拼音匹配（`--v-alias` 因此按 opt-in 实现）。
-`qv/xv/yv` 与派生的 `jve/jvan/jvn` 等码位**未做实机验证**，只能视为“同规则推导、待验证”。
-该结论只覆盖当次客户端版本，
-`[WINDOWS]` 维度仍恒为 `PENDING`，换版本需重跑本节。
+2026-12-11 实机结论：全部 **16 个 v 别名码位**已被微软拼音正确匹配并生效——
+`jv/qv/xv/yv` 及派生码位 `jve/jvan/jvn`、`qve/qvan/qvn`、`xve/xvan/xvn`、`yve/yvan/yvn`。
+`v2026.12.11` 的 `msp_*-valias.dat` 已随 Release 正式发布，v 别名轨已转正、变体小节不再带实验性标注。
+该结论覆盖当次客户端版本；`[WINDOWS]` 维度在自动检查中仍恒为 `PENDING`（换客户端大版本时建议按本节复验）。
 
 ## Manifest
 

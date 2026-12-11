@@ -29,7 +29,7 @@ type ReleaseNotesOptions struct {
 	Output       string
 	NoCompare    bool
 	// VAliasSummary is an optional path to build_summary_valias.json. When set
-	// and the file exists, an "Experimental" variant section is appended. When
+	// and the file exists, a *-valias.dat variant section is appended. When
 	// empty, the mainline release notes are byte-for-byte unchanged.
 	VAliasSummary string
 }
@@ -150,7 +150,7 @@ func GenReleaseNotes(opts ReleaseNotesOptions) error {
 	out = strings.Replace(out, "{{TABLE_HEADER}}", tableHeader, 1)
 	out = strings.Replace(out, "{{TABLE}}", strings.Join(rows, "\n")+"\n"+releaseProvenance, 1)
 
-	// Optional Experimental variant section. Only appended when a summary path
+	// Optional *-valias.dat variant section. Only appended when a summary path
 	// was supplied AND the file exists; otherwise mainline output is untouched.
 	if opts.VAliasSummary != "" {
 		if section, ok := renderVAliasSection(opts.VAliasSummary); ok {
@@ -161,7 +161,7 @@ func GenReleaseNotes(opts ReleaseNotesOptions) error {
 	return os.WriteFile(opts.Output, []byte(out), 0o644)
 }
 
-// renderVAliasSection renders the Experimental variant section from a
+// renderVAliasSection renders the *-valias.dat variant section from a
 // build_summary_valias.json. It returns false when the file cannot be read so
 // a stale/missing path never breaks mainline release notes.
 func renderVAliasSection(path string) (string, bool) {
@@ -186,13 +186,13 @@ func renderVAliasSection(path string) (string, bool) {
 	}
 
 	var sb strings.Builder
-	sb.WriteString("## 可选变体（Experimental / *-valias.dat）\n\n")
+	sb.WriteString("## 可选变体（*-valias.dat 双编码）\n\n")
 	sb.WriteString("| 文件 | 词条数 | 别名数 |\n|---|---:|---:|\n")
 	for _, pr := range payload.Profiles {
 		sb.WriteString(fmt.Sprintf("| %s | %s | %s |\n",
 			pr.File, formatCommaInt(pr.Entries), formatCommaInt(pr.Build.Aliases)))
 	}
-	sb.WriteString("\n> 边界提示：仅 `jv` 已 Windows 实机验证，`qv/xv/yv` 及派生码位（`jve/jvan/jvn` 等）待验证；")
+	sb.WriteString("\n> 说明：16 个 v 别名码位均已在 Windows 微软拼音实机验证通过；")
 	sb.WriteString("自定义短语仅精确匹配单字/整词，不参与整句连打。\n")
 	return sb.String(), true
 }

@@ -12,7 +12,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - 双轨发布：CI 新增 `build_valias` 灰度开关（dispatch 默认 false，schedule 不构建变体），变体产物 `msp_<tier>-valias.dat` + `build_summary_valias.json` + `SHA256SUMS-valias` 隔离于 `.tmp/valias/`；主线三 DAT / `build_summary.json` / `SHA256SUMS` / README / Release Notes 逐字不变。
-- `build-releases --file-suffix` 变体命名；`gen-release-notes --valias-summary` 可选 Experimental 变体小节（仅 jv 实机验证、qv/xv/yv 待验证、精确匹配边界提示）。
+- `build-releases --file-suffix` 变体命名；`gen-release-notes --valias-summary` 可选 `*-valias.dat` 变体小节（含精确匹配边界提示）。
+
+### Changed
+- v-alias 正式转正：全部 16 个码位（`jv/qv/xv/yv` 及 12 个派生码位）已在 Windows 微软拼音实机验证通过，`v2026.12.11` 的 `msp_*-valias.dat` 随 Release 正式发布，变体小节去除实验性标注。
 - `MaxTotalEntries` 打包预算（lite=200000）：`AliasV && >0` 时按成本（可别名词条记 2）拆分 ExtendedRatio 选词，余量不足立即停止，最终写入严格 ≤ 预算；canary 路径先扣 `len(probes)`。
 
 ### Docs

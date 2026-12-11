@@ -157,14 +157,18 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 |---|---|---|
 | `msp-dict build` | `--profile` / `--limit` / `--min-freq` / `--max-word-chars` / `--exclude-single` / `--rank-mode` / `--v-alias` / `--max-total-entries` | 单档构建，`--rank-mode` 取 `frequency`（默认）或 `position`；`--v-alias` 见 §3.5，`--max-total-entries` 见 §3.6 |
 | `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` / `--v-alias` / `--file-suffix` | 逐档套用 `profile.Profiles`；`--v-alias` 见 §3.5，`--file-suffix` 用于变体产物命名，`MaxTotalEntries` 由 profile 提供（见 §3.6） |
-| `msp-dict gen-release-notes` | `--valias-summary`（可选） | 传入且文件存在时在正文追加「可选变体（Experimental）」小节；不传时正文逐字不变 |
+| `msp-dict gen-release-notes` | `--valias-summary`（可选） | 传入且文件存在时在正文追加「可选变体（`*-valias.dat`）」小节；不传时正文逐字不变 |
 | `msp-dict validate` | `--strict` / `--json` / `-n` | 见 §4.7 分类矩阵 |
 
 ### 3.5 可选 v 别名展开（`--v-alias`，默认关闭）
 
-2026-12-11 实机验证：微软拼音可把 **`jv`** 当独立编码匹配。`qv/xv/yv` 以及由全替换派生的
-`jve/jvan/jvn`、`qve/...`、`xve/...`、`yve/...` 等码位**尚无实机证据**，按同一规则生成、待验证，
-不得据此宣称“微软拼音支持全部 v 码位”（见 [CANARY_TESTING.md](../dev/canary-testing.md)）。
+2026-12-11 实机验证结论：微软拼音可把全部 **16 个 v 别名码位**当独立编码匹配并生效——
+基础码位 `jv/qv/xv/yv`，以及由全替换派生的 `jve/jvan/jvn`、`qve/qvan/qvn`、
+`xve/xvan/xvn`、`yve/yvan/yvn`。`v2026.12.11` 的 `msp_*-valias.dat` 已随 Release 正式发布，
+v 别名轨已正式转正，实机验证方法见 [CANARY_TESTING.md](../dev/canary-testing.md)。
+
+> 引擎边界（与实机通过无关，属微软拼音自定义短语机制）：`.dat` 仅支持单字/整词的精确编码匹配，
+> 不参与引擎整句切分与连打；整句级 `v=u` 模糊音仍需外部热字串或支持拼写运算的输入法。
 
 开启后，`Builder` 在**候选位分配之后**为含 `ju`/`qu`/`xu`/`yu` **子串**的词条额外派生一条全替换别名
 （因此 `jue→jve`、`juan→jvan`、`jun→jvn` 等派生码一并生成）：
