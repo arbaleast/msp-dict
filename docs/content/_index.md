@@ -10,8 +10,7 @@ msp-dict 把公开词库清洗成 Windows 微软拼音「用户定义的短语�
 | 入口 | 内容 |
 |---|---|
 | [使用指南](/docs/guide/quickstart/) | 下载、选档、导入与确认生效；卡住时看[卡死恢复](/docs/guide/recovery/) |
-| [开发与构建](/docs/dev/ci-release/) | CI 校验、双轨发版流水线；本地契约见[开发指南](/docs/dev/development/)与[写作规范](/docs/dev/writing-guide/) |
-| [技术规格](/docs/specs/format/) | 二进制格式、合并规则与 diff/patch 契约 |
+| [开发与技术](/docs/dev/) | 开发协作、五阶段流水线规格、CI 校验与双轨发版；本地契约见[开发指南](/docs/dev/development/)与[写作规范](/docs/dev/writing-guide/) |
 | [历史归档](/docs/archive/) | 已结案问题的取证与归因记录 |
 
 > [!NOTE]

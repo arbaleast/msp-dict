@@ -1,12 +1,13 @@
 ---
 title: "mschxudp 二进制格式与档位契约规范"
 linkTitle: "二进制格式 (mschxudp)"
-weight: 50
+weight: 90
 description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~F23）"
+aliases: ["/docs/specs/format/"]
 ---
 
 > 状态：已实现 — 对应包 `internal/format`、`internal/mschxudp`（builder / parser / validator）、`internal/profile`。
-> 本文只描述**字节级格式与档位参数**；五阶段流水线规则见 [BUILD.md](../dev/build.md)，Canary 四维见 [CANARY_TESTING.md](../dev/canary-testing.md)。
+> 本文只描述**字节级格式与档位参数**；五阶段流水线规则见 [BUILD.md](../dev/build.md)，Canary 四维见 [CANARY_TESTING.md](validate.md#7-操作手册与排障)。
 
 ---
 
@@ -25,7 +26,7 @@ description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~
 - **不覆盖 `ChsPinyinUDL.dat` / `ChsPinyinEUDPv1.lex`**：前者是自学习词库、后者是输入法私有短语库，都不属于本格式。
 - **不做 G2P / 注音**：拼音由上游词库提供，格式层只做归一化与合法性校验。
 - **不定义合并与配额规则**：词源拉取、A-safe、B1、扩展源打分属于流水线，见 [BUILD.md](../dev/build.md) 第 3 节。
-- **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [CANARY_TESTING.md](../dev/canary-testing.md)。
+- **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [CANARY_TESTING.md](validate.md#7-操作手册与排障)。
 - **不引入任何第三方依赖**：实现只用 Go 标准库。
 
 ---
@@ -181,7 +182,7 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 2026-12-11 实机验证结论：微软拼音可把全部 **16 个 v 别名码位**当独立编码匹配并生效——
 基础码位 `jv/qv/xv/yv`，以及由全替换派生的 `jve/jvan/jvn`、`qve/qvan/qvn`、
 `xve/xvan/xvn`、`yve/yvan/yvn`。`v2026.12.11` 的 `msp_*-valias.dat` 已随 Release 正式发布，
-v 别名轨已正式转正，实机验证方法见 [CANARY_TESTING.md](../dev/canary-testing.md)。
+v 别名轨已正式转正，实机验证方法见 [CANARY_TESTING.md](validate.md#7-操作手册与排障)。
 
 > 引擎边界（与实机通过无关，属微软拼音自定义短语机制）：`.dat` 仅支持单字/整词的精确编码匹配，
 > 不参与引擎整句切分与连打；整句级 `v=u` 模糊音仍需外部热字串或支持拼写运算的输入法。
@@ -388,6 +389,6 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 | 文档 | 负责内容 | 本文不重复 |
 |---|---|---|
 | [BUILD.md](../dev/build.md) | 五阶段流水线、33 源清单、A-safe/B1、元数据 Schema、Runbook | 源清单与合并规则 |
-| [CANARY_TESTING.md](../dev/canary-testing.md) | 探针定义、manifest 四维、实机验活 | 探针词条如何编码 |
+| [CANARY_TESTING.md](validate.md#7-操作手册与排障) | 探针定义、manifest 四维、实机验活 | 探针词条如何编码 |
 | [DIFF.md](diff.md) / [PATCH.md](patch.md) | 两版对比、定制补丁 | 记录布局 |
 | [ISSUE3_DIAGNOSIS.md](../archive/issue3-diagnosis.md) | 历史故障归因（只读归档） | 现行格式约定 |

@@ -1,8 +1,9 @@
 ---
-title: "msp-dict patch 规格与使用手册"
+title: "patch 词库叠加规格"
 linkTitle: "patch 词库叠加"
-weight: 70
+weight: 110
 description: "在既有词库上叠加个人置顶词与黑名单"
+aliases: ["/docs/specs/patch/"]
 ---
 
 > 状态：已实现 — 对应包 `internal/mschxudp` 与 `cmd/msp-dict`

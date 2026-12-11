@@ -1,8 +1,9 @@
 ---
 title: "受控 B2 跨源词频对齐规格（草稿）"
 linkTitle: "B2 频次对齐实验"
-weight: 80
+weight: 120
 description: "跨源词频对齐实验通道：算法、实测数据与判定（默认关闭）"
+aliases: ["/docs/specs/b2-ranking/"]
 ---
 
 > 状态：**实验通道（默认关闭）** — `--freq-mode=b2` 已实现但**不进入正式产线**；

@@ -12,7 +12,7 @@
 
 ## 文档所有权与过程隔离
 
-- **唯一职责**：`README.md`（终端用户）、`docs/content/docs/*.md`（长期架构/规格/手册；硬规格在 `docs/content/docs/specs/`）、`CHANGELOG.md`（发版记录）、`docs/content/docs/archive/issue3-diagnosis.md`（历史归档只读）。
+- **唯一职责**：`README.md`（终端用户）、`docs/content/docs/*.md`（长期架构/规格/手册与操作 Runbook，按 weight 平铺在 `docs/content/docs/dev/`）、`CHANGELOG.md`（发版记录）、`docs/content/docs/archive/issue3-diagnosis.md`（历史归档只读）。
 - **过程隔离**：严禁向仓库提交一次性调研草稿、阶段计划或 AI 工作日志；临时产物一律隔离在 `.tmp/` 或 `.dsh-reports/`。
 
 ## Git 内容与大文件红线
@@ -33,15 +33,15 @@
 | 改构建器 / 解析器 / 编辑器 / 校验器 | `.trellis/spec/src/index.md` | 动手前 |
 | 改合并 / 三档构建 / CI 发布 | `.trellis/spec/scripts/index.md` | 动手前 |
 | 词库构建五阶段流水线与 Schema | `docs/content/docs/dev/build.md` | 改动或排查构建前 |
-| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/content/docs/specs/format.md` | 改编解码、Profile 或格式校验前 |
-| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/content/docs/specs/merge.md` | 改合并流水线或扩展源规则前 |
-| 跨源词频对齐（B2，**实验通道，默认关闭**） | `docs/content/docs/specs/b2-ranking.md` | 改对齐算法或调参前 |
+| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/content/docs/dev/format.md` | 改编解码、Profile 或格式校验前 |
+| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/content/docs/dev/merge.md` | 改合并流水线或扩展源规则前 |
+| 跨源词频对齐（B2，**实验通道，默认关闭**） | `docs/content/docs/dev/b2-ranking.md` | 改对齐算法或调参前 |
 | 新增或修改测试 | `.trellis/spec/tests/index.md` | 动手前 |
 | 提交信息、命名、错误处理 | `.trellis/spec/guides/conventions.md` | 提交前 |
-| 语义对比（`diff`）规格与验收 | `docs/content/docs/specs/diff.md` | 实施或改动前 |
-| 定制补丁（`patch`）规格与验收 | `docs/content/docs/specs/patch.md` | 实施或改动前 |
+| 语义对比（`diff`）规格与验收 | `docs/content/docs/dev/diff.md` | 实施或改动前 |
+| 定制补丁（`patch`）规格与验收 | `docs/content/docs/dev/patch.md` | 实施或改动前 |
 | 排查导入失败 / 格式根因 | `docs/content/docs/archive/issue3-diagnosis.md` | 处理 Issue #3 类问题 |
-| 验证词库是否真被 Windows 加载 | `docs/content/docs/dev/canary-testing.md` | 跑探针 / 解读 check-canary |
+| 验证词库是否真被 Windows 加载 | `docs/content/docs/dev/validate.md` | 跑探针 / 解读 check-canary |
 
 ## 常驻规则与 Canary
 

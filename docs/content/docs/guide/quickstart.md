@@ -27,7 +27,7 @@ description: 三档词库怎么选、Windows 11/10 怎么导入、怎么确认�
 - 从微软商店装过独立的「中文输入法」App，可以用 `msp_standard.dat` 或 `msp_full.dat`。
 
 > [!NOTE]
-> 随 Release 还发布 `*-valias.dat` 双轨变体（`jv/qv/xv/yv` 别名编码，已转正）。它和上面三档的选法相同，只在你需要这类别名匹配时才用，规则见[格式规格 §3.5](../specs/format.md)。
+> 随 Release 还发布 `*-valias.dat` 双轨变体（`jv/qv/xv/yv` 别名编码，已转正）。它和上面三档的选法相同，只在你需要这类别名匹配时才用，规则见[格式规格 §3.5](../dev/format.md)。
 
 下载后可以用附件里的 `SHA256SUMS` 校验文件完整性。在文件所在目录打开 PowerShell：
 
@@ -80,7 +80,7 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 
 - 正常情况：回到「用户定义的短语」，点「清除」即可清空导入的词。
 - 设置页打不开（一直转圈）：按 [词库恢复指南](recovery.md) 用命令行删除词库文件并回滚。
-- 只是想知道 Windows 到底有没有加载：见 [Canary 探针测试](../dev/canary-testing.md)。
+- 只是想知道 Windows 到底有没有加载：见 [Canary 探针测试](../dev/validate.md#7-操作手册与排障)。
 
 > [!NOTE]- 常见问题折叠
 > **Q：导入后打字没反应？** 确认导入走的是「添加或编辑自定义短语 → 导入」，不是「导入自学习词汇」。后者要的是另一种格式，必然报「文件格式错误或文件已损坏」。

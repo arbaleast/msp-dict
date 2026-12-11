@@ -246,7 +246,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 词频合并与数据溯源（摘要）
 
-词频合并清洗、B1/A-safe 的权威定义在[合并与排序规则](../specs/merge.md)，`mschxudp` 字节布局与 Profile 参数在[二进制格式规格](../specs/format.md)，五阶段总览、元数据 Schema 与 Runbook 在[构建五阶段](build.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
+词频合并清洗、B1/A-safe 的权威定义在[合并与排序规则](merge.md)，`mschxudp` 字节布局与 Profile 参数在[二进制格式规格](format.md)，五阶段总览、元数据 Schema 与 Runbook 在[构建五阶段](build.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
 
 - **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
@@ -255,7 +255,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 自动更新流程
 
-词库由 GitHub Actions 每月定时构建并发布，手动触发默认空跑。工作流清单、双轨发布各阶段、资产规范与故障排查见 [CI 与自动化发布流水线](ci-release.md)，本地逐命令 Runbook 见 [BUILD.md 第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
+词库由 GitHub Actions 每月定时构建并发布，手动触发默认空跑。工作流清单、双轨发布各阶段、资产规范与故障排查见 [CI 与自动化发布流水线](release.md#7-操作手册与排障)，本地逐命令 Runbook 见 [BUILD.md 第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
 
 ## 项目结构
 
@@ -283,11 +283,10 @@ msp-dict/
 │   ├── hugo.yml               # 站点配置（含 OINK 主题模块导入）
 │   ├── content/
 │   │   ├── _index.md          # 站点首页
-│   │   └── docs/              # 「文档」分区，下分四组
+│   │   └── docs/              # 「文档」分区，下分三组
 │   │       ├── _index.md      # 文档总览
 │   │       ├── guide/         # quickstart / custom-patch / recovery
-│   │       ├── dev/           # development（本文件）/ build / canary-testing / ci-release
-│   │       ├── specs/         # format / merge / diff / patch / b2-ranking
+│   │       ├── dev/           # development（本文件）/ build / download / merge / validate / release / format / diff / patch / b2-ranking / writing-guide / decisions（平铺 12 篇）
 │   │       └── archive/       # issue3-diagnosis（历史排障，只读）
 │   └── templates/
 │       └── release-notes-template.md  # Release 正文模板（CI 消费）
@@ -300,11 +299,11 @@ msp-dict/
 ## 相关文档
 
 - [词库构建五阶段流水线规格（状态：已实现）](build.md)
-- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](../specs/format.md)
-- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](../specs/merge.md)
-- [msp-dict diff 语义对比规格（状态：已实现）](../specs/diff.md)
-- [msp-dict patch 定制补丁规格（状态：已实现）](../specs/patch.md)
+- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](format.md)
+- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](merge.md)
+- [msp-dict diff 语义对比规格（状态：已实现）](diff.md)
+- [msp-dict patch 定制补丁规格（状态：已实现）](patch.md)
 - [卡死恢复流程](../guide/recovery.md)
-- [Canary 探针测试](canary-testing.md)
-- [CI 与自动化发布流水线](ci-release.md)
+- [Canary 探针测试](validate.md#7-操作手册与排障)
+- [CI 与自动化发布流水线](release.md#7-操作手册与排障)
 - [Issue #3 诊断报告](../archive/issue3-diagnosis.md)

@@ -1,8 +1,9 @@
 ---
 title: "词源下载规格"
 linkTitle: "词源下载"
-weight: 10
+weight: 50
 description: "源清单、镜像回退、HTTP 健壮性、缓存校验与原子写盘契约（AC-D1~D11）"
+aliases: ["/docs/specs/download/"]
 ---
 
 > 状态：**已实现** — `internal/pipeline/download.go` 覆盖 33 个配置源、三镜像回退、显式 Transport 与 `--timeout`、响应体上限、重试分类与逐镜像告警、GitHub Token/限流处理、SHA256 缓存校验、`.part` 与清单原子写、`partial` 标记；AC-D1~D11 全部满足，测试见 `download_test.go`。
@@ -320,5 +321,5 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 |---|---|---|
 | [构建五阶段](../dev/build.md) | 五阶段总览、阶段 1 摘要与 Runbook | 阶段 1 字段级契约 |
 | [合并规格](merge.md) | 词级合并、B1、A-safe 与 `msp_full.txt` | 源文件如何落地 |
-| [CI 与发布](../dev/ci-release.md) | 工作流编排、发版与清理 | 下载器内部实现 |
+| [CI 与发布](release.md#7-操作手册与排障) | 工作流编排、发版与清理 | 下载器内部实现 |
 | [写作规范](../dev/writing-guide.md) | 排版底线与文档骨架 | 技术口径 |

@@ -28,7 +28,7 @@
 | msp_full.dat | 2,236,386 | ~117 MB | 商店新版 App / 全量存档、转其他输入法 |
 <!-- STATS:END -->
 
-三档各有随 Release 发布的 `*-valias.dat` 双轨变体（`jv/qv/xv/yv` 别名编码，已转正），选档口径与上表相同，只在需要这类别名匹配时选用；规则见[格式规格](https://arbaleast.github.io/msp-dict/docs/specs/format/)。
+三档各有随 Release 发布的 `*-valias.dat` 双轨变体（`jv/qv/xv/yv` 别名编码，已转正），选档口径与上表相同，只在需要这类别名匹配时选用；规则见[格式规格](https://arbaleast.github.io/msp-dict/docs/dev/format/)。
 
 ---
 
@@ -68,7 +68,7 @@ certutil -hashfile msp_lite.dat SHA256
 | [fcitx5-pinyin-zhwiki](https://github.com/felixonmars/fcitx5-pinyin-zhwiki) | 中文维基百科实体与专有名词 |
 | 搜狗输入法细胞词库 | 网络新词与计算机、医药、财经等垂直领域词库（`.scel`），需自行放入 `.cache/scel/` |
 
-技术栈为纯 Go 1.26 标准库（零外部依赖、单二进制分发）。合并与去重细节见[构建与清洗规格](https://arbaleast.github.io/msp-dict/docs/specs/merge/)。
+技术栈为纯 Go 1.26 标准库（零外部依赖、单二进制分发）。合并与去重细节见[构建与清洗规格](https://arbaleast.github.io/msp-dict/docs/dev/merge/)。
 
 ---
 
@@ -84,7 +84,7 @@ msp-dict build-releases                      # 生成三档 .dat -> .tmp/dist/
 msp-dict validate .tmp/dist/msp_lite.dat     # 校验产物
 ```
 
-全部子命令（导入导出、爬虫、Canary 探针、diff、patch 等）与参数说明见[开发与构建指南](https://arbaleast.github.io/msp-dict/docs/dev/development/)和[Canary 探针测试](https://arbaleast.github.io/msp-dict/docs/dev/canary-testing/)。提交 PR 前运行 `bash scripts/verify.sh` 确认门禁全绿。
+全部子命令（导入导出、爬虫、Canary 探针、diff、patch 等）与参数说明见[开发与构建指南](https://arbaleast.github.io/msp-dict/docs/dev/development/)和[Canary 探针测试](https://arbaleast.github.io/msp-dict/docs/dev/validate/)。提交 PR 前运行 `bash scripts/verify.sh` 确认门禁全绿。
 
 ---
 

@@ -1,7 +1,7 @@
 ---
-title: "词库构建五阶段流水线规格与手册"
+title: "词库构建五阶段规格"
 linkTitle: "构建五阶段"
-weight: 20
+weight: 40
 description: "词源拉取、合并、三档构建、校验与发版的五阶段总纲"
 ---
 
@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 > [!IMPORTANT]
-> `download` 负责拉取 Rime 基础源与社区扩展源（31 个基础源 + 2 个扩展源 = 33 个配置源），与按需补充热词的 `crawl` 爬虫子系统（`internal/crawler`）职责正交。源清单、重试分类与缓存校验的字段级契约以 [阶段 1 下载规格](../specs/download.md) 为准，本节只保留摘要。
+> `download` 负责拉取 Rime 基础源与社区扩展源（31 个基础源 + 2 个扩展源 = 33 个配置源），与按需补充热词的 `crawl` 爬虫子系统（`internal/crawler`）职责正交。源清单、重试分类与缓存校验的字段级契约以 [阶段 1 下载规格](download.md) 为准，本节只保留摘要。
 
 ## 1. 定位与明确非目标（Scope & Non-Goals）
 
@@ -35,7 +35,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 ### 1.2 明确非目标（Non-Goals）
 - **不涉及 Windows 图形界面导入步骤**：终端用户导入指引见 [README.md](https://github.com/arbaleast/msp-dict/blob/main/README.md)。
 - **不定义 `.scel` 二进制细节**：搜狗细胞词库解析属于 `crawl` 子系统（`merge` 仅按可选扩展源读取 `.cache/scel/*.scel`）。
-- **不涵盖两版对比与个人叠加**：见 [docs/content/docs/specs/diff.md](../specs/diff.md) 与 [docs/content/docs/specs/patch.md](../specs/patch.md)。
+- **不涵盖两版对比与个人叠加**：见 [diff 语义对比](diff.md) 与 [patch 词库叠加](patch.md)。
 
 ---
 
@@ -46,7 +46,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 | 子命令 | 完整 Flag 与默认值 | 退出码约定 |
 |---|---|---|
 | `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false`、`--timeout 60s` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误 |
-| `merge` | `--cache .cache`、`--output .tmp`、`--changelog .tmp/merge_changelog.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [specs/B2_RANKING.md](../specs/b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
+| `merge` | `--cache .cache`、`--output .tmp`、`--changelog .tmp/merge_changelog.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [B2 频次对齐实验](b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
 | `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false`、`--v-alias=false`、`--file-suffix ""` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误；`--file-suffix` 用于变体产物命名（如 `-valias`） |
 | `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`）、`--v-alias=false`、`--max-total-entries -1` | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
@@ -65,7 +65,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.1 词源清单与拉取策略（33 源 = 31 基础源 + 2 扩展源）
 
-清单定义在 `internal/pipeline/download.go`（下载）与 `internal/pipeline/merge.go`（消费），完整字段级契约见 [阶段 1 下载规格](../specs/download.md)。
+清单定义在 `internal/pipeline/download.go`（下载）与 `internal/pipeline/merge.go`（消费），完整字段级契约见 [阶段 1 下载规格](download.md)。
 
 - **rime-ice 基础源（5 个）**：`rime-ice_base.txt`、`rime-ice_ext.txt`（**B1 常量源**）、`rime-ice_tencent.txt`（**B1 常量源，纯词频表**）、`rime-ice_8105.txt`、`rime-ice_others.txt`。
 - **rime-frost 基础源（26 个，含 `rime-frost_luna_pinyin.txt`）**：`rime-frost_base.txt`、`rime-frost_ext.txt`、`rime-frost_8105.txt`、`rime-frost_others.txt`、`rime-frost_food.txt`、`rime-frost_idiom.txt`、`rime-frost_history.txt`、`rime-frost_medication.txt`、`rime-frost_computer.txt`、`rime-frost_sport.txt`、`rime-frost_geography.txt`、`rime-frost_exthot.txt`、`rime-frost_game.txt`、`rime-frost_music.txt`、`rime-frost_media.txt`、`rime-frost_animal.txt`、`rime-frost_chess.txt`、`rime-frost_chess2.txt`、`rime-frost_industry_product.txt`、`rime-frost_inputmethod.txt`、`rime-frost_literature.txt`、`rime-frost_name.txt`、`rime-frost_name2.txt`、`rime-frost_place.txt`、`rime-frost_shulihua.txt`、`rime-frost_luna_pinyin.txt`（**B1 常量源**）。
@@ -74,7 +74,7 @@ download → merge → build-releases / build → validate / check-canary → ge
   - `ext-moegirl.dict.yaml`：Repo `outloudvi/mw2fcitx`，匹配 `moegirl.dict.yaml`，回退固定 tag `20261024`；
   - `ext-zhwiki.dict.yaml`：Repo `felixonmars/fcitx5-pinyin-zhwiki`，匹配 `zhwiki-*.dict.yaml`，回退固定 tag `0.3.1`。
 
-阶段 1 的摘要如下，细则与验收矩阵见 [阶段 1 下载规格](../specs/download.md)。
+阶段 1 的摘要如下，细则与验收矩阵见 [阶段 1 下载规格](download.md)。
 
 | 项 | 规则 |
 |---|---|
@@ -86,7 +86,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
-> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[specs/MERGE.md](../specs/merge.md)**；本节只保留流水线摘要。
+> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[合并与排序规格](merge.md)**；本节只保留流水线摘要。
 
 - **词级 max**：同一词条的多个读音全部保留，频次统一取该词在全部基础源中的最大值。
 - **B1**：`rime-ice_tencent.txt` / `rime-ice_ext.txt` / `rime-frost_luna_pinyin.txt` 读入后整表降为 `Freq=1`，`BuildCharWeight` 与 Bigram 同口径。
@@ -96,7 +96,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.3 三档裁剪与 Rank 映射
 
-> 字节级布局（Header / 偏移表 / Entry 记录）、字段上限、清洗顺序与 Profile 字段语义以 **[specs/FORMAT.md](../specs/format.md)** 为准；本节只保留流水线视角的摘要，不重复维护字节表。
+> 字节级布局（Header / 偏移表 / Entry 记录）、字段上限、清洗顺序与 Profile 字段语义以 **[二进制格式规格](format.md)** 为准；本节只保留流水线视角的摘要，不重复维护字节表。
 
 `internal/profile/profile.go` 定义三档策略：
 
@@ -123,24 +123,24 @@ download → merge → build-releases / build → validate / check-canary → ge
 {{< /tab >}}
 {{< /tabs >}}
 
-`--v-alias`（默认 `false`）在候选位分配**之后**为含 `ju/qu/xu/yu` 子串的词条派生 `jv/qv/xv/yv` 别名，`jue→jve`、`juan→jvan` 一并派生；规则与位次守卫见 [specs/FORMAT.md](../specs/format.md) §3.5。其语义按四条红线掌握：
+`--v-alias`（默认 `false`）在候选位分配**之后**为含 `ju/qu/xu/yu` 子串的词条派生 `jv/qv/xv/yv` 别名，`jue→jve`、`juan→jvan` 一并派生；规则与位次守卫见 [二进制格式规格](format.md) §3.5。其语义按四条红线掌握：
 
 > [!IMPORTANT]
 > **默认零回归**：三档内置 profile 的 `AliasV` 全为 `false`。未显式传 `--v-alias` 时 `.dat` 产物逐字节不变；`build_summary.json` 的 `build` 对象会多一个 `"aliases": 0` 键（JSON 侧非逐字节一致）。
 
 > [!NOTE]- 配额、预算与 Canary 组合的细节
 > 1. **配额顺序**：`Limit` 只在 `AddFromTextFile` 选词阶段生效，别名在选词之后展开，因此不挤占原始配额。`BuildStats.Accepted` 含别名，`BuildStats.Aliases` 单独计数（最终写入的别名条数，被截断的不计），二者差值为原始写入数。
-> 2. **lite 20 万预算**：`lite` profile 配置 `MaxTotalEntries=200000`。开启 `--v-alias` 时选词阶段按成本预算约束（普通词条成本 1、可派生别名词条成本 2，按预算拆分 `ExtendedRatio`，余量不足立即停止），确保最终写入严格 ≤ 20 万条，详见 [specs/FORMAT.md](../specs/format.md) §3.6。未配置预算或 `AliasV=false` 时走原配额路径、零行为变化。旧口径“实测约 229k 会破线”仅针对不启用预算的裸 `--v-alias`。
+> 2. **lite 20 万预算**：`lite` profile 配置 `MaxTotalEntries=200000`。开启 `--v-alias` 时选词阶段按成本预算约束（普通词条成本 1、可派生别名词条成本 2，按预算拆分 `ExtendedRatio`，余量不足立即停止），确保最终写入严格 ≤ 20 万条，详见 [二进制格式规格](format.md) §3.6。未配置预算或 `AliasV=false` 时走原配额路径、零行为变化。旧口径“实测约 229k 会破线”仅针对不启用预算的裸 `--v-alias`。
 > 3. **Canary 组合提醒**：`--with-canary --v-alias` 同时开启时，探针预留仍是 `limit - len(probes)`，而别名在选词后追加。`msp_lite_canary.dat` 的 `total_entry_count` 会超过档位上限，`selected_entry_count` 不再等于 `normal_entry_count`（AC-B13 的不变式只在未开 `--v-alias` 时成立）。
 
 ### 3.4 产物校验与 Canary 验活
 
 - `msp-dict validate` 检查 64 字节头、偏移表、记录魔数、`+0x07=0x06`、保留字节全 0、UTF-16LE（含孤立代理项拦截）与拼音合法性，返回 `0/2/3/4`。
-- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认）。字段级契约见 [阶段 4 校验规格](../specs/validate.md)，实机操作见 [canary-testing.md](canary-testing.md)。
+- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认）。字段级契约见 [阶段 4 校验规格](validate.md)，实机操作与排障见 [validate.md 第 7 节](validate.md#7-操作手册与排障)。
 
 ### 3.5 发版与清理策略
 
-发版与清理按下表分工，资产与回写契约见 [阶段 5 发布规格](../specs/release.md)，`monthly-build.yml` 的完整编排见 [CI 与自动化发布流水线](ci-release.md)：
+发版与清理按下表分工，资产与回写契约见 [阶段 5 发布规格](release.md)，`monthly-build.yml` 的完整编排见 [CI 与自动化发布流水线](release.md#7-操作手册与排障)：
 
 | 项 | 规则 |
 |---|---|
@@ -169,7 +169,7 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 
 #### A. cache manifest.json（DownloadSources 与 downloadAtomic）
 
-`manifest.json` 是 `.cache/` 的唯一权威清单，完整 Schema 与缓存命中红线见 [阶段 1 下载规格](../specs/download.md) §6。现行落盘字段如下。
+`manifest.json` 是 `.cache/` 的唯一权威清单，完整 Schema 与缓存命中红线见 [阶段 1 下载规格](download.md) §6。现行落盘字段如下。
 
 | 字段 | 类型 | 出现规则 |
 |---|---|---|
@@ -352,7 +352,7 @@ done
 | `AC-B23` (S3) | CLI 文档参数与 `main.go` 对齐（含 BOM 剥离） | ✅ 文档已对齐；`builder.go` 首行剥离 BOM |
 | `AC-B24` (S3) | `full` 档 Canary 显式拒绝 | ✅ `releases.go` 返回明确错误；`pipeline_crawl_test.go` |
 
-> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。Stage 3 的 `AC-B19`~`AC-B24` 均已落地，构建字段级契约见 [format.md](../specs/format.md)。
+> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](download.md) 的 `AC-D1`~`AC-D11` 为准。阶段 3 的 `AC-B19`~`AC-B24` 均已落地，构建字段级契约见 [format.md](format.md)。
 
 ### 6.2 回归门禁与联动清单
 

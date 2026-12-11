@@ -116,4 +116,4 @@ taskkill /f /im ctfmon.exe
 ## 相关文档
 
 - [词库格式与导入入口排查](../archive/issue3-diagnosis.md)
-- [用探针确认词库是否真的生效](../dev/canary-testing.md)
+- [用探针确认词库是否真的生效](../dev/validate.md#7-操作手册与排障)
