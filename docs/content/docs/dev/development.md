@@ -6,7 +6,17 @@ description: "构建、测试、爬虫与目录结构：本地开发入口"
 ---
 
 面向需要自己构建词库、改代码或跑爬虫的人。只想用词库的话，看
-[README](https://github.com/arbaleast/msp-dict/blob/main/README.md) 就够了。
+[README](https://github.com/arbaleast/msp-dict/blob/main/README.md) 就够了。本文先给出代码与产物的数据流，再逐项展开命令与结构。
+
+```mermaid
+flowchart LR
+  A[上游词源] --> B[cmd/msp-dict CLI]
+  B --> C[internal/pipeline<br/>download / merge / build]
+  C --> D[internal/mschxudp<br/>解析 / 构建 / 校验]
+  D --> E[.tmp/dist/*.dat]
+  E --> F[internal/format + profile<br/>契约与档位]
+  G[internal/crawler<br/>可选热词] --> D
+```
 
 ## 构建与安装
 
@@ -47,14 +57,14 @@ go test ./...
 `msp-dict update-readme` 会回读 `msp_*.dat`（仓库根或 `.tmp/dist/`，同名按 mtime 取最新），
 按文件里真实存在的词条数刷新 README：
 
-1. 优先解析 DAT；没有任何 DAT 可解析时才回退 `build_summary.json`；
-2. 最新文件损坏或解析结果不可信时直接失败退出、不写 README，也不退回旧副本；
+1. 优先解析 DAT。没有任何 DAT 可解析时才回退 `build_summary.json`。
+2. 最新文件损坏或解析结果不可信时直接失败退出，不写 README，也不退回旧副本。
 3. 脚本幂等，CI 每次构建后执行，本地也可手动跑。
 
-宁可不更新，也不把 0 条或摘要自述的数字发布出去。
+> [!IMPORTANT]
+> 宁可不更新，也不把 0 条或摘要自述的数字发布出去。
 
-**产物落点**：词源缓存 → `.cache/`；构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。
-仓库根与源码树不生成散落文件；`.cache/` 与 `.tmp/` 均已在 `.gitignore` 中。
+**产物落点**：词源缓存 → `.cache/`；构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。仓库根与源码树不生成散落文件，两类目录均已在 `.gitignore` 中。
 
 ## 命令参数速查
 
@@ -68,8 +78,8 @@ go test ./...
 | `--retries` | `3` | 单个文件的下载重试次数（每轮轮换镜像） |
 | `--strict-ext` | 关 | 扩展源失败也视为失败（默认只告警） |
 
-基础源缺失一律失败；扩展源缺失默认只告警（第三方站点波动不该瘫痪整个构建），
-需要严格时加 `--strict-ext`。每个源支持 jsDelivr / Fastly / GitHub Raw 三镜像回退。
+> [!NOTE]-
+> 基础源缺失一律失败。扩展源缺失默认只告警，因为第三方站点波动不该瘫痪整个构建，需要严格时加 `--strict-ext`。每个源支持 jsDelivr / Fastly / GitHub Raw 三镜像回退。
 
 </details>
 
@@ -130,9 +140,14 @@ go test ./...
 - 第二列：拼音，**只允许小写 `a-z` 与音节分隔符 `'`**（`zhong'guo` 也合法）；
 - 第三列（可选）：词频，仅影响排序，不写入 DAT 的候选序号。
 
-> ⚠️ 缺拼音的行会被**拦截并计入 `errors`**（不是静默跳过），也不会产生空拼音记录。
-> 用 `msp-dict import <词库.dat> <文件.txt>` 导入后，
-> 输出会列出每类错误的原因与样例。
+> [!WARNING]
+> 缺拼音的行会被**拦截并计入 `errors`**（不是静默跳过），也不会产生空拼音记录。
+
+用 `msp-dict import` 导入后，输出会列出每类错误的原因与样例：
+
+```bash
+msp-dict import <词库.dat> <文件.txt>
+```
 
 ## 爬虫
 
@@ -170,11 +185,12 @@ Fetcher 抓取纯词条
   → mschxudp.Editor 载入目标 DAT → 导入 → 保存
 ```
 
-- `unresolved.txt` 与目标词库同目录，每行一个词；补上拼音后可以手动加回；
-- 导入结束会打印 `Imported / Skipped / Errors` 与错误原因分布；
+- `unresolved.txt` 与目标词库同目录，每行一个词。补上拼音后可以手动加回。
+- 导入结束会打印 `Imported / Skipped / Errors` 与错误原因分布。
 - 采集输出同时生成 `<输出名>.meta.json`，记录各源贡献条数与 SHA-256。
 
-> ⚠️ `update` 会**改写** `--mspinyin` 指定的 DAT 文件。建议先复制一份备份再操作。
+> [!WARNING]
+> `update` 会**改写** `--mspinyin` 指定的 DAT 文件。建议先复制一份备份再操作。
 
 ## 编辑器批量导入性能
 
@@ -230,12 +246,12 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 词频合并与数据溯源（摘要）
 
-词频合并清洗、B1/A-safe 的权威定义在 **[docs/content/docs/specs/merge.md](../specs/merge.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/content/docs/specs/format.md](../specs/format.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](build.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
+词频合并清洗、B1/A-safe 的权威定义在[合并与排序规则](../specs/merge.md)，`mschxudp` 字节布局与 Profile 参数在[二进制格式规格](../specs/format.md)，五阶段总览、元数据 Schema 与 Runbook 在[构建五阶段](build.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
 
 - **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
 - **基础源读音权威（A-safe）**：仅以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音（计入 `merge_stats.dropped_ext_bad_reading`），同时保护纯词频词条与 OOV 词条。
-- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`/`sha256`/`size` 与全局 `updated_at`（已存在且非空文件跳过下载且不写入 manifest）；`msp_full.meta.json`、`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [BUILD.md 第 4 节](build.md#4-产物元数据-schema-与锚点契约)。
+- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`、`sha256`、`size` 与全局 `updated_at`。已存在且非空的文件跳过下载且不写入 manifest。`msp_full.meta.json`、`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [BUILD.md 第 4 节](build.md#4-产物元数据-schema-与锚点契约)。
 
 ## 自动更新流程
 

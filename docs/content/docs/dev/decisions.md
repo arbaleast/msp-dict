@@ -5,7 +5,7 @@ weight: 50
 description: 本轮 CI 与文档站四项关键架构决策的背景、结论、取舍与不变约束
 ---
 
-本文件按编号记录 msp-dict 在 CI 与文档站上的关键架构决策，供后续维护者与 AI Agent 查阅设计动机和不可破坏的约束。四条决策均于 2026-12-11 作出并合入 main，编号只追加不复用；每条注明状态与关联 commit，正文只记录仓库级通用契约，不涉及任何本机临时路径或私有配置。各决策的操作细节与命令口径以[CI 与自动化发布流水线](ci-release.md)为单一事实来源，本文件不复述正文。
+本文件按编号记录 msp-dict 在 CI 与文档站上的关键架构决策，供后续维护者与 AI Agent 查阅设计动机和不可破坏的约束。四条决策均于 2026-12-11 作出并合入 main，编号只追加不复用。每条注明状态与关联 commit。正文只记录仓库级通用契约，不涉及任何本机临时路径或私有配置。各决策的操作细节与命令口径以[CI 与自动化发布流水线](ci-release.md)为单一事实来源，本文件不复述正文。
 
 ## ADR-001：纯 Go 离线文档断链与 README 契约门禁
 
@@ -21,11 +21,13 @@ description: 本轮 CI 与文档站四项关键架构决策的背景、结论、
 
 ### 备选方案与取舍
 
-引入现成 Markdown 链接检查器或 Python 脚本虽省事，但会打破「零外部依赖」并新增 Python 运行时，且与离线约束冲突；把检查塞进常包又会污染常规构建与测试。选择独立 Go 脚本 + build tag，代价是需要自行维护 Goldmark 锚点规则，换取零依赖、毫秒级确定执行与构建隔离。
+> [!NOTE]- 备选方案与取舍
+> 引入现成 Markdown 链接检查器或 Python 脚本虽省事，但会打破「零外部依赖」并新增 Python 运行时，且与离线约束冲突。把检查塞进常包又会污染常规构建与测试。选择独立 Go 脚本 + build tag，代价是需要自行维护 Goldmark 锚点规则，换取零依赖、毫秒级确定执行与构建隔离。
 
 ### 影响与不变约束
 
-`go.mod`/`go.sum` 不得为文档检查引入任何 `require`；`check_docs.go` 的 build tag 不得移除；外链跳过与零网络约束不得放宽；README 三组标记必须成对完整存在，改动锚点前须先在副本上跑 `msp-dict update-readme` 验证。
+> [!IMPORTANT]
+> `go.mod`/`go.sum` 不得为文档检查引入任何 `require`。`check_docs.go` 的 build tag 不得移除。外链跳过与零网络约束不得放宽。README 三组标记必须成对完整存在，改动锚点前须先在副本上跑 `msp-dict update-readme` 验证。
 
 ## ADR-002：工作流 YAML 可移植探测链与 CI 双平台分工
 
@@ -37,15 +39,29 @@ description: 本轮 CI 与文档站四项关键架构决策的背景、结论、
 
 ### 决策结论
 
-`verify.sh` 按 `actionlint → python3/yaml.safe_load → ruby/YAML.load_file → node/js-yaml` 顺序探测完整解析器，把命中的解析器名、耗时、状态与各检查统计写入 `.dsh-reports/last-verify.json`。规则分层：`CI=true` 或 `GITHUB_ACTIONS=true` 下若四者全缺则直接硬失败，绝不静默跳过；本地全缺时允许退到零依赖最小结构检查 `scripts/check_yaml.go`，但输出必须显式标注「降级/非完整解析」，不得伪装为完整解析通过。仓库脚本禁止硬编码宿主机绝对路径。`test.yml` 据此按平台分工：`ubuntu-latest` 唯一执行 `bash scripts/verify.sh`（一次覆盖单测、CI 严格 YAML 校验与文档离线检查）并跳过重复的 `go test`；`windows-latest` 跳过 verify.sh，只跑 `go test -v ./...` 与编译冒烟。
+解析器探测按固定顺序执行，命中信息写入 `.dsh-reports/last-verify.json`：
+
+```text
+actionlint → python3/yaml.safe_load → ruby/YAML.load_file → node/js-yaml
+```
+
+规则按环境分层：
+
+- `CI=true` 或 `GITHUB_ACTIONS=true` 下若四者全缺则直接硬失败，绝不静默跳过。
+- 本地全缺时允许退到零依赖最小结构检查 `scripts/check_yaml.go`，但输出必须显式标注「降级/非完整解析」，不得伪装为完整解析通过。
+- 仓库脚本禁止硬编码宿主机绝对路径。
+
+`test.yml` 据此按平台分工：`ubuntu-latest` 唯一执行 `bash scripts/verify.sh`，一次覆盖单测、CI 严格 YAML 校验与文档离线检查，并跳过重复的 `go test`。`windows-latest` 跳过 verify.sh，只跑 `go test -v ./...` 与编译冒烟。
 
 ### 备选方案与取舍
 
-强行在所有平台装同一解析器会带来镜像差异与权限问题；让两平台都跑 verify.sh 则造成 Linux 单测重复且 Windows 严格模式误挂。按平台分工并以 `runner.os` 条件隔离，代价是两平台校验覆盖不同（Windows 不含 YAML/文档门禁），换取跨平台构建保障与零误挂。
+> [!NOTE]- 备选方案与取舍
+> 强行在所有平台装同一解析器会带来镜像差异与权限问题。让两平台都跑 verify.sh 则造成 Linux 单测重复且 Windows 严格模式误挂。按平台分工并以 `runner.os` 条件隔离，代价是两平台校验覆盖不同（Windows 不含 YAML/文档门禁），换取跨平台构建保障与零误挂。
 
 ### 影响与不变约束
 
-不得放宽 CI 严格模式的硬失败规则，不得删除降级状态的显式标注；新增解析器须追加到探测链而非替换；平台 `if` 条件与 `go.mod`/`go.sum`、业务代码、构建产物规则均不在本决策改动范围；`verify.sh` 的临时产物必须保持被 `.gitignore` 忽略。
+> [!IMPORTANT]
+> 不得放宽 CI 严格模式的硬失败规则，也不得删除降级状态的显式标注。新增解析器须追加到探测链而非替换。平台 `if` 条件与 `go.mod`/`go.sum`、业务代码、构建产物规则均不在本决策改动范围。`verify.sh` 的临时产物必须保持被 `.gitignore` 忽略。
 
 ## ADR-003：文档站 docs.yaml 的 PR 预检、权限收口与并发隔离
 
@@ -85,4 +101,8 @@ Hugo 继续锁定 `v0.172.0` extended——历史版本（0.169）会把离线�
 
 ### 影响与不变约束
 
-`docs/content/docs/archive/` 下的历史文件名必须原样保留，不随改名篡改。空跑边界须如实记录：`dry_run=true` 仅跳过四个写副作用步骤（回写 README、提交推送、更新 Release、清理旧版），不跳过 `valias` 变体轨——变体四步只受 `workflow_dispatch && build_valias` 控制，勾选 `build_valias` 时空跑仍会完整执行双轨构建、校验、结构断言与同轨 diff；此前空跑未执行变体轨是因为未勾选默认关闭的 `build_valias`。Badge 激活不等于发版链路已验证，正式发版仍需真实触发确认。
+> [!IMPORTANT]
+> `docs/content/docs/archive/` 下的历史文件名必须原样保留，不随改名篡改。Badge 激活不等于发版链路已验证，正式发版仍需真实触发确认。
+
+> [!NOTE]- 空跑边界的完整口径
+> `dry_run=true` 仅跳过四个写副作用步骤（回写 README、提交推送、更新 Release、清理旧版），不跳过 `valias` 变体轨。变体四步只受 `workflow_dispatch && build_valias` 控制，勾选 `build_valias` 时空跑仍会完整执行双轨构建、校验、结构断言与同轨 diff。此前空跑未执行变体轨是因为未勾选默认关闭的 `build_valias`。

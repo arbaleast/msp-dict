@@ -8,6 +8,9 @@ description: "用探针词库验证 Windows 是否真的加载（四维检查）
 > 目标：回答一个静态校验无法回答的问题——**`.dat` 真的被微软拼音加载了吗？**
 > 相关实现：`internal/mschxudp/canary.go`、`internal/mschxudp/validator.go`、`cmd/msp-dict/main.go`（`check-canary`）
 
+> [!IMPORTANT]
+> `[WINDOWS]` 维度恒为 `PENDING`，只能由人工在 Windows 实机确认。Go 侧与 CI 全绿只代表「文件侧没问题」，不代表 Windows 已加载。
+
 ## 为什么需要探针
 
 Windows 的「用户自定义短语」导入有三种结局，而前两种在 Go 侧看起来完全一样：
@@ -63,10 +66,9 @@ msp-dict build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --with-canary 
   --canary-pinyin zuiweitan  --canary-word 词库尾部已生效
 ```
 
-### v 别名（`jv`）探针
+### v 别名 jv 探针
 
-`--v-alias` 生成的别名是**非标准音节**（`jv/qv/xv/yv`），恰好落在“探针必须是合法拼音音节”这条经验的反面，
-因此必须单独实机验证，不能拿默认探针的结论代替：
+`--v-alias` 生成的别名是非标准音节（`jv/qv/xv/yv`），恰好落在「探针必须是合法拼音音节」这条经验的反面。因此必须单独实机验证，不能拿默认探针的结论代替：
 
 ```bash
 msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-alias \
@@ -77,14 +79,12 @@ msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-ali
 判读顺序：
 
 1. 打 `ju` 出「微软探针乙」→ 文件确实被加载（排除整库未生效）；
-2. 打 `jv` 出「微软探针甲」→ 引擎会匹配 `jv` 记录；不出则说明该类 code 只被存储不被匹配；
+2. 打 `jv` 出「微软探针甲」→ 引擎会匹配 `jv` 记录。不出则说明该类 code 只被存储不被匹配；
 3. 同一词同时写 `ju` 与 `jv` 时打 `jv`，确认是否出现**重复候选**（客户端自带 `jv→ju` 映射时会重复）；
 4. 设置页「导出」回环后跑 `check-canary`，确认 `jv` 记录未被 Windows 改写或丢弃。
 
-2026-12-11 实机结论：全部 **16 个 v 别名码位**已被微软拼音正确匹配并生效——
-`jv/qv/xv/yv` 及派生码位 `jve/jvan/jvn`、`qve/qvan/qvn`、`xve/xvan/xvn`、`yve/yvan/yvn`。
-`v2026.12.11` 的 `msp_*-valias.dat` 已随 Release 正式发布，v 别名轨已转正、变体小节不再带实验性标注。
-该结论覆盖当次客户端版本；`[WINDOWS]` 维度在自动检查中仍恒为 `PENDING`（换客户端大版本时建议按本节复验）。
+> [!NOTE]- 16 个 v 别名码位的实机结论
+> 2026-12-11 实机结论：全部 16 个 v 别名码位已被微软拼音正确匹配并生效——`jv/qv/xv/yv` 及派生码位 `jve/jvan/jvn`、`qve/qvan/qvn`、`xve/xvan/xvn`、`yve/yvan/yvn`。`v2026.12.11` 的 `msp_*-valias.dat` 已随 Release 正式发布，v 别名轨已转正、变体小节不再带实验性标注。该结论覆盖当次客户端版本；`[WINDOWS]` 维度在自动检查中仍恒为 `PENDING`，换客户端大版本时建议按本节复验。
 
 ## Manifest
 
@@ -109,8 +109,8 @@ msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-ali
 }
 ```
 
-- `physical_index`：零基 Offset Table 索引，即文件中的第几条记录；
-- `byte_offset`：该记录在文件中的绝对起始字节（`phrase_start + offset`）；
+- `physical_index`：零基 Offset Table 索引，即文件中的第几条记录。
+- `byte_offset`：该记录在文件中的绝对起始字节（`phrase_start + offset`）。
 - `rank`：**最终候选位**（1~9），不是源词频。
 
 ## 四维检查
@@ -157,19 +157,24 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 
 ## 边界与限制
 
-- 探针依赖「同拼音按词频排序」的 `frequency` 模式；`--rank-mode position` 不做 Canary。
-- `full` 档没有词条上限，不生成 Canary；Canary 只针对 `lite` / `standard`。
-- 探针词条会计入 profile 上限（先给普通词条预留 `limit - 探针数` 个名额），
-  因此 Canary 总量不会突破档位上限。
-- Canary 构建同样走完整清洗与序列化路径，探针不会被去重逻辑误删（有单元测试守护）。
+> [!NOTE]- 边界与限制的完整清单
+> 1. 探针依赖「同拼音按词频排序」的 `frequency` 模式。`--rank-mode position` 不做 Canary。
+> 2. `full` 档没有词条上限，不生成 Canary。Canary 只针对 `lite` / `standard`。
+> 3. 探针词条会计入 profile 上限，先给普通词条预留 `limit - 探针数` 个名额，因此 Canary 总量不会突破档位上限。
+> 4. Canary 构建同样走完整清洗与序列化路径，探针不会被去重逻辑误删，有单元测试守护。
 
 ## CI 中的位置
 
 `.github/workflows/monthly-build.yml` 在正式三档构建后：
 
-1. `msp-dict build-releases --with-canary --canary-only` 生成 canary；
-2. `check-canary` 检查，非 0 退出即阻断发布；
-3. 三个正式 DAT + canary DAT/JSON + 构建摘要作为 Actions artifact 上传（保留 30 天）；
-4. **Release 附件只有三个正式 DAT 加 `SHA256SUMS`，canary 不发布到 Release**。
+CI 在正式三档构建后按四步执行：生成 canary、`check-canary` 检查、上传 artifact、发布 Release。生成命令独立如下：
+
+```bash
+msp-dict build-releases --with-canary --canary-only
+```
+
+1. 生成 canary 后由 `check-canary` 检查，非 0 退出即阻断发布。
+2. 三个正式 DAT + canary DAT/JSON + 构建摘要作为 Actions artifact 上传（保留 30 天）。
+3. **Release 附件只有三个正式 DAT 加 `SHA256SUMS`，canary 不发布到 Release**。
 
 `[WINDOWS]` 维度在 CI 中**不会**变绿——这是设计使然，Windows 加载状态只能由人工在真机确认。

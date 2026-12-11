@@ -7,18 +7,30 @@ description: "词源拉取、合并、三档构建、校验与发版的五阶段
 
 > 状态：已实现 — 对应包 `internal/pipeline`、`internal/profile`、`internal/mschxudp` 与 `cmd/msp-dict`
 
+本文是 `msp-dict` 五阶段词库构建、校验、发版流水线的唯一权威规格与操作手册。下图先给出全链路骨架，后续章节逐段展开契约。
+
+```mermaid
+flowchart LR
+  A[1 download<br/>拉取 33 源] --> B[2 merge<br/>清洗与合并]
+  B --> C[3 build-releases / build<br/>三档与 Canary]
+  C --> D[4 validate / check-canary<br/>结构与验活]
+  D --> E[5 gen-release-notes / update-readme<br/>发版与回写]
+```
+
+> [!IMPORTANT]
+> `download` 负责拉取 Rime 基础源与社区扩展源（33 个固定配置源），与按需补充热词的 `crawl` 爬虫子系统（`internal/crawler`）职责正交。
+
 ## 1. 定位与明确非目标（Scope & Non-Goals）
 
 本节说明本文档的权威范围与明确不覆盖的边界。
 
 ### 1.1 定位
-本文档是 `msp-dict` 五阶段词库构建、校验、发版流水线的唯一权威规格与操作手册，完整覆盖从上游词源拉取到 GitHub Release 产出的全部契约：
+
+本文档完整覆盖从上游词源拉取到 GitHub Release 产出的全部契约：
 
 ```text
 download → merge → build-releases / build → validate / check-canary → gen-release-notes / update-readme
 ```
-
-其中 `download` 负责拉取 Rime 基础源与社区扩展源（33 个固定配置源），与按需补充热词的 `crawl` 爬虫子系统（`internal/crawler`）职责正交。
 
 ### 1.2 明确非目标（Non-Goals）
 - **不涉及 Windows 图形界面导入步骤**：终端用户导入指引见 [README.md](https://github.com/arbaleast/msp-dict/blob/main/README.md)。
@@ -60,13 +72,21 @@ download → merge → build-releases / build → validate / check-canary → ge
 - **扩展源（2 个，`ExtendedSources`）**：
   - `ext-moegirl.dict.yaml`：Repo `outloudvi/mw2fcitx`，匹配 `moegirl.dict.yaml`，回退 `https://github.com/outloudvi/mw2fcitx/releases/download/20261024/moegirl.dict.yaml`；
   - `ext-zhwiki.dict.yaml`：Repo `felixonmars/fcitx5-pinyin-zhwiki`，匹配 `zhwiki-*.dict.yaml`，回退 `https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/download/0.3.1/zhwiki-20261018.dict.yaml`。
-- **拉取与回退策略**：
-  - 基础源三镜像回退顺序：`cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `raw.githubusercontent.com`（若主 URL 为 `raw.githubusercontent.com`，则顺序为 `raw` → `cdn.jsdelivr` → `fastly.jsdelivr`），每文件默认重试 3 轮（第 n 轮前等待 n 秒，线性退避；`.part` 原子写入后 `os.Rename`，空响应视为失败）；
-  - 扩展源先请求 GitHub Release API `releases/latest` 动态匹配资产 URL，失败或下载失败则回退 `FallbackURL`；
-  - 基础源缺失一律报错退出 `1`；扩展源缺失默认仅打印告警并降级跳过（`--strict-ext` 时报错）；
-  - `.part` 原子写入后 `os.Rename`；标准库 `http.Client` 自动继承环境变量 `HTTPS_PROXY` / `HTTP_PROXY`。
+拉取与回退策略定义在 `internal/pipeline/download.go` 与 `internal/pipeline/merge.go`，按下表逐项执行：
 
-**阶段 1 确定性小结**：① 镜像按 `jsDelivr → Fastly → raw.githubusercontent`（主链是 raw 则 `raw → jsDelivr → Fastly`）逐轮尝试，第 n 轮前 sleep n 秒，全链失败才计入 `failures`；② `http.Client{Timeout: 60s}` 的 `Transport` 为 `nil`，沿用 `http.DefaultTransport` 的代理环境变量（`HTTPS_PROXY`/`HTTP_PROXY`，大小写均可）；③ 非空缓存热跳过（`--force` 关闭且 `Size() > 0`）时不下载、不重算 SHA-256、不写 `files` 条目。
+| 项 | 规则 |
+|---|---|
+| 基础源镜像顺序 | `cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `raw.githubusercontent.com`。若主 URL 为 `raw.githubusercontent.com`，顺序改为 `raw` → `cdn.jsdelivr` → `fastly.jsdelivr` |
+| 重试与退避 | 每文件默认重试 3 轮，第 n 轮前等待 n 秒（线性退避）。空响应视为失败 |
+| 原子写入 | `.part` 原子写入后 `os.Rename` |
+| 扩展源 | 先请求 GitHub Release API `releases/latest` 动态匹配资产 URL，失败或下载失败则回退 `FallbackURL` |
+| 缺失处理 | 基础源缺失一律报错退出 `1`。扩展源缺失默认仅打印告警并降级跳过，`--strict-ext` 时报错 |
+| 代理 | 标准库 `http.Client` 自动继承环境变量 `HTTPS_PROXY` / `HTTP_PROXY` |
+
+> [!NOTE]- 阶段 1 确定性小结
+> 1. 镜像按 `jsDelivr → Fastly → raw.githubusercontent`（主链是 raw 则 `raw → jsDelivr → Fastly`）逐轮尝试，第 n 轮前 sleep n 秒，全链失败才计入 `failures`。
+> 2. `http.Client{Timeout: 60s}` 的 `Transport` 为 `nil`，沿用 `http.DefaultTransport` 的代理环境变量（`HTTPS_PROXY`/`HTTP_PROXY`，大小写均可）。
+> 3. 非空缓存热跳过（`--force` 关闭且 `Size() > 0`）时不下载、不重算 SHA-256、不写 `files` 条目。
 
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
@@ -74,7 +94,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 - **词级 max**：同一词条的多个读音全部保留，频次统一取该词在全部基础源中的最大值。
 - **B1**：`rime-ice_tencent.txt` / `rime-ice_ext.txt` / `rime-frost_luna_pinyin.txt` 读入后整表降为 `Freq=1`，`BuildCharWeight` 与 Bigram 同口径。
-- **A-safe**：基础源可落盘读音（`Freq>=1`）是权威；扩展源带来的不同读音直接丢弃并计入 `merge_stats.dropped_ext_bad_reading`；纯词频词与 OOV 保留。
+- **A-safe**：基础源可落盘读音（`Freq>=1`）是权威。扩展源带来的不同读音直接丢弃并计入 `merge_stats.dropped_ext_bad_reading`。纯词频词与 OOV 保留。
 - **输出**：`msp_full.txt`（`词\t拼音\t频次\t来源`，4 列，仅写 `Pinyin!="" && Freq>=1`）+ `msp_full.meta.json`。
 - **Canary**：合并阶段不注入探针，探针在阶段 3 的 `buildCanaryRelease` 生成独立 `*_canary.dat`。
 
@@ -90,16 +110,32 @@ download → merge → build-releases / build → validate / check-canary → ge
 | `standard` | `800,000` | `false` | `16` | `0.35` | `2..5` |
 | `full` | `0`（不限） | `false` | `64` | `0`（不限） | `2..6` |
 
-`internal/mschxudp/builder.go` 的 Rank 分配：
-- `RankModeFrequency`（默认）：基础源按 `freq` 降序、字长升序、词典序；扩展源按 Bigram 得分顺序在 `ExtendedRatio` 配额内交错入围；同一拼音下按顺位分配候选位 `1..9`（`MaxCandidatePosition = 9`），第 10 个及以后候选丢弃并计入 `BuildStats.Reasons["candidate_overflow"]`。
-- `RankModePosition`：显式使用输入第 3 列 `1..9` 作为候选位，非法值计入 `invalid_position` / `candidate_overflow` / `duplicate_position`。
+`internal/mschxudp/builder.go` 提供两种 Rank 模式，按输入口径选择：
 
-**`--v-alias`（默认 `false`）**：开启后在候选位分配**之后**为含 `ju/qu/xu/yu` 子串的词条派生 `jv/qv/xv/yv` 别名（`jue→jve`、`juan→jvan` 一并派生；规则与位次守卫见 [specs/FORMAT.md](../specs/format.md) §3.5）。需要记住的语义：
+{{< tabs >}}
+{{< tab label="frequency（默认）" >}}
 
-- **配额顺序**：`Limit` 只在 `AddFromTextFile` 选词阶段生效，别名在选词之后展开，因此**不挤占原始配额**；`BuildStats.Accepted` 含别名，`BuildStats.Aliases` 单独计数（最终写入的别名条数，被截断的不计），二者差值为原始写入数。
-- **lite 20 万预算**：`lite` profile 配置 `MaxTotalEntries=200000`，开启 `--v-alias` 时选词阶段按“成本预算”约束（普通词条成本 1、可派生别名词条成本 2，按预算拆分 `ExtendedRatio`，余量不足立即停止），确保最终写入严格 ≤ 20 万条；详见 [specs/FORMAT.md](../specs/format.md) §3.6。未配置预算或 `AliasV=false` 时走原配额路径、零行为变化。旧口径“实测约 229k 会破线”仅针对**不启用预算**的裸 `--v-alias`。
-- **Canary 组合提醒**：`--with-canary --v-alias` 同时开启时，探针预留仍是 `limit - len(probes)`，而别名在选词后追加，`msp_lite_canary.dat` 的 `total_entry_count` 会超过档位上限，`selected_entry_count` 不再等于 `normal_entry_count`（AC-B13 的不变式只在未开 `--v-alias` 时成立）。
-- **默认零回归**：三档内置 profile 的 `AliasV` 全为 `false`，未显式传 `--v-alias` 时 `.dat` 产物逐字节不变；`build_summary.json` 的 `build` 对象会多一个 `"aliases": 0` 键（JSON 侧非逐字节一致）。
+基础源按 `freq` 降序、字长升序、词典序排序。扩展源按 Bigram 得分顺序在 `ExtendedRatio` 配额内交错入围。
+
+同一拼音下按顺位分配候选位 `1..9`（`MaxCandidatePosition = 9`）。第 10 个及以后候选丢弃并计入 `BuildStats.Reasons["candidate_overflow"]`。
+
+{{< /tab >}}
+{{< tab label="position" >}}
+
+显式使用输入第 3 列 `1..9` 作为候选位。非法值计入 `invalid_position` / `candidate_overflow` / `duplicate_position`。
+
+{{< /tab >}}
+{{< /tabs >}}
+
+`--v-alias`（默认 `false`）在候选位分配**之后**为含 `ju/qu/xu/yu` 子串的词条派生 `jv/qv/xv/yv` 别名，`jue→jve`、`juan→jvan` 一并派生；规则与位次守卫见 [specs/FORMAT.md](../specs/format.md) §3.5。其语义按四条红线掌握：
+
+> [!IMPORTANT]
+> **默认零回归**：三档内置 profile 的 `AliasV` 全为 `false`。未显式传 `--v-alias` 时 `.dat` 产物逐字节不变；`build_summary.json` 的 `build` 对象会多一个 `"aliases": 0` 键（JSON 侧非逐字节一致）。
+
+> [!NOTE]- 配额、预算与 Canary 组合的细节
+> 1. **配额顺序**：`Limit` 只在 `AddFromTextFile` 选词阶段生效，别名在选词之后展开，因此不挤占原始配额。`BuildStats.Accepted` 含别名，`BuildStats.Aliases` 单独计数（最终写入的别名条数，被截断的不计），二者差值为原始写入数。
+> 2. **lite 20 万预算**：`lite` profile 配置 `MaxTotalEntries=200000`。开启 `--v-alias` 时选词阶段按成本预算约束（普通词条成本 1、可派生别名词条成本 2，按预算拆分 `ExtendedRatio`，余量不足立即停止），确保最终写入严格 ≤ 20 万条，详见 [specs/FORMAT.md](../specs/format.md) §3.6。未配置预算或 `AliasV=false` 时走原配额路径、零行为变化。旧口径“实测约 229k 会破线”仅针对不启用预算的裸 `--v-alias`。
+> 3. **Canary 组合提醒**：`--with-canary --v-alias` 同时开启时，探针预留仍是 `limit - len(probes)`，而别名在选词后追加。`msp_lite_canary.dat` 的 `total_entry_count` 会超过档位上限，`selected_entry_count` 不再等于 `normal_entry_count`（AC-B13 的不变式只在未开 `--v-alias` 时成立）。
 
 ### 3.4 产物校验与 Canary 验活
 
@@ -108,9 +144,18 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.5 发版与清理策略
 
-- **`SHA256SUMS`**：CI 在 `monthly-build.yml:134` 直接通过 shell `sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS` 生成（标准双空格格式，固定三行顺序；不含 `msp_win10.dat` 或 Canary）。
-- **变体双轨产物**（`build_valias=true` 时）：主线三 DAT + `build_summary.json` + `SHA256SUMS` **固定不变**；变体在 `.tmp/valias/` 隔离构建，产物为 `msp_{lite,standard,full}-valias.dat` + `build_summary_valias.json`，校验和单独生成 `SHA256SUMS-valias` 并加入上传资产。变体命名由 `--file-suffix -valias` 决定；未传时主线文件名零变化。
-- **周期 Release 清理**：`monthly-build.yml:149-150` 仅筛选匹配正则 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$` 的 Release，按 `createdAt` 保留最近 3 个并删除更早版本，彻底豁免 `v2.0.0` 等 SemVer 标签。
+发版与清理按下表分工，`monthly-build.yml` 的完整编排见 [CI 与自动化发布流水线](ci-release.md)：
+
+| 项 | 规则 |
+|---|---|
+| `SHA256SUMS` | CI 在 `monthly-build.yml:134` 直接通过 shell 生成，标准双空格格式、固定三行顺序，不含 `msp_win10.dat` 或 Canary |
+| 变体双轨产物 | `build_valias=true` 时主线三 DAT + `build_summary.json` + `SHA256SUMS` 固定不变；变体在 `.tmp/valias/` 隔离构建，产物为 `msp_{lite,standard,full}-valias.dat` + `build_summary_valias.json`，校验和单独生成 `SHA256SUMS-valias` 并加入上传资产 |
+| 变体命名 | 由 `--file-suffix -valias` 决定，未传时主线文件名零变化 |
+| 周期 Release 清理 | `monthly-build.yml:149-150` 仅筛选匹配正则 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$` 的 Release，按 `createdAt` 保留最近 3 个并删除更早版本，彻底豁免 `v2.0.0` 等 SemVer 标签 |
+
+```bash
+sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
+```
 
 ---
 
@@ -120,21 +165,32 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 4.1 构建期 JSON 契约（精确字段 / 类型 / 省略规则）
 
-统一约定：缩进 2 空格；时间一律 `time.RFC3339`（UTC，形如 `2026-12-10T16:56:01Z`）；Go 侧 `nil` 切片序列化为 `null`，空 map 序列化为 `{}`。
+构建期 JSON 统一遵守三条序列化约定：
 
-#### A. `.cache/manifest.json`（`download.go:186-196`）
+- 缩进 2 空格。
+- 时间一律 `time.RFC3339`（UTC，形如 `2026-12-10T16:56:01Z`）。
+- Go 侧 `nil` 切片序列化为 `null`，空 map 序列化为 `{}`。
+
+#### A. cache manifest.json（download.go:186-196）
 
 | 字段 | 类型 | 出现规则 |
 |---|---|---|
 | `updated_at` | string(RFC3339) | 恒有，仅在**本次确实下载了文件**时写盘 |
 | `files` | object，键=文件名 | 恒有；只含本次下载成功的文件 |
 
-`files.<name>`：`url` string；`sha256` string（小写 hex）；`size` number；`kind` string（仅扩展源为 `"extended"`，基础源无此键）。
+`files.<name>` 子字段如下：
+
+| 子字段 | 类型 | 说明 |
+|---|---|---|
+| `url` | string | 下载地址 |
+| `sha256` | string | 小写 hex |
+| `size` | number | 文件字节数 |
+| `kind` | string | 仅扩展源为 `"extended"`，基础源无此键 |
 
 - **热跳过**：目标已存在且 `Size() > 0` 且未加 `--force` 时直接 `continue`，既不重算摘要也**不写入 `files`**；全部跳过时 `manifest.json` 保持原样（可能为旧值或根本不存在）。
 - **无尾换行**：该文件由 `json.MarshalIndent` 直接落盘，末尾无 `\n`（与下面三份不同）。
 
-#### B. `msp_full.meta.json`（`merge.go:639-697`）
+#### B. msp_full.meta.json（merge.go:639-697）
 
 | 字段 | 类型 | 出现规则 |
 |---|---|---|
@@ -149,7 +205,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 `sources[i]`：`file`、`size_bytes`、`sha256`、`modified_at`(RFC3339)，`kind` 仅扩展源为 `"extended"`（基础源省略该键）。文件末尾追加一个 `\n`。
 
-#### C. `build_summary.json` / `build_summary_canary.json`（`releases.go:86-106`）
+#### C. build_summary.json 与 build_summary_canary.json（releases.go:86-106）
 
 顶层（键按字母序输出）：`generated_at`(string RFC3339)、`profiles`(array \| **null**)、`source`(string)、`timestamp`(number, Unix 秒)。
 
@@ -169,11 +225,11 @@ download → merge → build-releases / build → validate / check-canary → ge
 - **`--canary-only` 的确定性差异**：该模式不构建正式档，`records` 保持 `nil`，因此 `build_summary_canary.json` 的 `profiles` 为 **`null`** 而非 `[]`；`timestamp` 为该次构建时间戳，`source` 为输入文本。
 - **`--summary` 是原样路径**（相对当前工作目录），不与 `--output-dir` 拼接；仅当未传时默认 `<output-dir>/build_summary.json`。CI 因 `--output-dir .` 与 CWD 相同而无差异，本地用 `.tmp/dist` 时必须显式写全路径。
 
-### 4.2 `README.md` 锚点与 Release Notes 契约（含失败边界）
+### 4.2 README 锚点与 Release Notes 契约（含失败边界）
 
 两组锚点 / 占位符契约分别约束 README 刷新与发版正文生成。
 
-#### A. README 三组锚点（`readme.go:16-26`）
+#### A. README 三组锚点（readme.go:16-26）
 
 | # | 标记 / 正则 | 失败行为 |
 |---|---|---|
@@ -181,11 +237,18 @@ download → merge → build-releases / build → validate / check-canary → ge
 | 2 | 字面量 `<!-- TAGLINE:START -->` … `<!-- TAGLINE:END -->` + 徽章正则 `词条-\d+万\+-blue` | **静默跳过**：仅当 `msp_full.dat` 存在且条数 > 0 时才替换；标记缺失不报错 |
 | 3 | 正则 `<!--\s*BUILD_DATE:\s*[^>]*-->`，替换为 `<!-- BUILD_DATE: YYYY-MM-DD -->` | **静默无操作**：无匹配也不报错 |
 
-- **DAT 优先**：按 `msp_lite.dat`/`msp_standard.dat`/`msp_full.dat` 逐个在 `rootDir` 与 `rootDir/.tmp/dist` 查找，取 **mtime 最新**者；解析用非 strict，但出现 `InvalidEntries > 0` 或任一 `Warnings` 即 **硬错误**（不降级、不换文件）。
-- **回退条件**：仅当**三个 DAT 一个都没找到** `len(datStats)==0` 时才读 `build_summary.json`（先 root、再 `.tmp/dist`，取第一个 `profiles` 非空的）；两者皆空才报 `未找到任何 msp_*.dat 或 build_summary.json`。
-- 表格只渲染 stats 中实际存在的档位（缺档即少一行），`msp_lite.dat` 加粗；`< 1 KB` 用 `B`、`< 1 MB` 用 `KB`、其余 `~N MB`。
+README 回写的填充规则按下表执行：
 
-#### B. Release Notes 占位符与降级（`releasenotes.go`）
+| 项 | 规则 |
+|---|---|
+| DAT 优先 | 按 `msp_lite.dat`、`msp_standard.dat`、`msp_full.dat` 逐个在 `rootDir` 与 `rootDir/.tmp/dist` 查找，取 **mtime 最新**者。解析用非 strict，但出现 `InvalidEntries > 0` 或任一 `Warnings` 即硬错误（不降级、不换文件） |
+| 回退条件 | 仅当三个 DAT 一个都没找到（`len(datStats)==0`）时才读 `build_summary.json`，先 root、再 `.tmp/dist`，取第一个 `profiles` 非空的。两者皆空才报 `未找到任何 msp_*.dat 或 build_summary.json` |
+| 表格渲染 | 只渲染 stats 中实际存在的档位，缺档即少一行。`msp_lite.dat` 加粗；`< 1 KB` 用 `B`、`< 1 MB` 用 `KB`、其余 `~N MB` |
+
+> [!WARNING]
+> 最新 DAT 解析不可信时直接硬错误，不写 README，也不退回旧副本。宁可不更新，也不把 0 条或摘要自述的数字发布出去。
+
+#### B. Release Notes 占位符与降级（releasenotes.go）
 
 | 规则 | 精确条件 | 结果 |
 |---|---|---|
@@ -199,11 +262,11 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ---
 
-## 5. 本地 `1→5` 全链路 Runbook 与 CI 映射
+## 5. 本地 1→5 全链路 Runbook 与 CI 映射
 
 先给出本地隔离执行顺序，再与 CI 步骤逐项对照。
 
-### 5.1 本地隔离 Runbook（全部产物落 `.tmp/`）
+### 5.1 本地隔离 Runbook（全部产物落 .tmp 目录）
 
 ```bash
 go build -o .tmp/msp-dict ./cmd/msp-dict
@@ -229,11 +292,12 @@ done
 .tmp/msp-dict gen-release-notes --tag v2026.12.01 --dat-dir .tmp/dist --changelog .tmp/merge_changelog.md --no-compare --output .tmp/dist/release_notes.md
 ```
 
-### 5.2 本地与 `.github/workflows/monthly-build.yml` 对照表
+### 5.2 本地与 monthly-build.yml 对照表
 
+> [!IMPORTANT]
 > **路径差异**：CI 将中间文件与 `.dat` 直接输出到仓库根目录（`.`），本地开发统一输出到 `.tmp/` 与 `.tmp/dist/`。
 
-| 阶段 | 本地命令 | CI 工作流位置（`monthly-build.yml`） |
+| 阶段 | 本地命令 | CI 工作流位置（monthly-build.yml） |
 |---|---|---|
 | 下载 | `download --retries 5` | `:40`（`./msp-dict download --retries 5`） |
 | 合并 | `merge --output .tmp --changelog .tmp/merge_changelog.md` | `:46`（`--output . --changelog .tmp/merge_changelog.md`） |
@@ -242,6 +306,13 @@ done
 | 产物归档 | `.tmp/dist/` 人工核验 | `:70-83`（上传三档 DAT + Canary + `build_summary*.json` + `msp_full.meta.json`） |
 | 写副作用守卫 | 手动决定是否运行 `update-readme` | `:86,93,109,145`（`workflow_dispatch` 默认 `dry_run: true` 跳过提交与发版） |
 | Release 与清理 | `gen-release-notes` + `sha256sum` | `:131-158`（生成 `SHA256SUMS`、更新 Release、仅淘汰周期 Tag） |
+
+合并与构建的本地命令独立列出，便于直接复制：
+
+```bash
+.tmp/msp-dict merge --output .tmp --changelog .tmp/merge_changelog.md
+.tmp/msp-dict build-releases --output-dir .tmp/dist --summary .tmp/dist/build_summary.json
+```
 
 ---
 
@@ -276,7 +347,18 @@ done
 
 ### 6.2 回归门禁与联动清单
 
-- **本地门禁（`scripts/verify.sh`）**：实际执行 `go test -buildvcs=false -v ./...` 与 `go build -buildvcs=false -o .tmp/msp-dict ./cmd/msp-dict`；若需竞态检测与静态检查，手动补充 `go test -buildvcs=false -race -count=1 ./...` 与 `go vet -buildvcs=false ./...`。
+- **本地门禁（`scripts/verify.sh`）**：执行单测与编译，外加工作流 YAML 严格校验与文档离线断链检查，退出码必须为 0。
+
+```bash
+bash scripts/verify.sh
+```
+
+若需竞态检测与静态检查，手动补充：
+
+```bash
+go test -buildvcs=false -race -count=1 ./...
+go vet -buildvcs=false ./...
+```
 - **CI 双平台矩阵（`.github/workflows/test.yml`）**：在 `ubuntu-latest` 与 `windows-latest` 上运行 `go test ./...` 与二进制编译冒烟。
 - **Canary 实机口径**：CI 与本地 Go 侧通过仅代表 `STRUCT` / `CANARY` / `MANIFEST` 三维 PASS，`[WINDOWS]` 维度始终为 `PENDING`，发布前须在 Windows 10/11 实机验证导入。
 - **变更联动测试清单**：修改词源清单、B1 常量源、A-safe 规则、`profile.go` 裁剪或 `build-releases` / `readme` / `releasenotes` 逻辑时，必须同步更新并跑通：
