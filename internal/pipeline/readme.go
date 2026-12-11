@@ -169,9 +169,9 @@ func renderReadmeStats(stats map[string]datStat, rootDir string) string {
 	lines = append(lines, "|:---|---:|---:|:---|")
 
 	scenes := map[string]string{
-		"msp_lite.dat":     "核心主力档，旧版设置页可用（≤20 万条）",
-		"msp_standard.dat": "扩充档，含单字，适合新版 App",
-		"msp_full.dat":     "全量归档，仅供存档 / 转其他输入法",
+		"msp_lite.dat":     "系统自带微软拼音（旧版设置页，≤20 万条）",
+		"msp_standard.dat": "商店新版中文输入法 App（含单字）",
+		"msp_full.dat":     "商店新版 App / 全量存档、转其他输入法",
 	}
 	for _, name := range []string{"msp_lite.dat", "msp_standard.dat", "msp_full.dat"} {
 		st, ok := stats[name]
