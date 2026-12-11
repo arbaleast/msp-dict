@@ -17,7 +17,7 @@ description: 工作流总览、双轨词库自动构建、手动演练、自动�
 |---|---|---|---|---|---|
 | `.github/workflows/test.yml` | `push`、`pull_request`、`workflow_dispatch`（不限制分支与路径） | 无 | `ubuntu-latest` 跑 `bash scripts/verify.sh`（Go 单测 + CI 严格模式工作流 YAML 校验 + 纯 Go 文档离线断链/契约检查）；`windows-latest` 跑 `go test -v ./...`；双平台均编译 CLI、冒烟测试、守卫 `.env` 未入库 | 未显式声明（用仓库默认令牌权限） | 无持久化产物，失败即阻断 PR/Push |
 | `.github/workflows/docs.yaml` | `push` 到 `main`、`pull_request` 到 `main`，两者均限定改动命中 `docs/**` 或工作流自身；`workflow_dispatch` | 无 | PR 只做 Hugo `v0.172.0` 构建与索引校验（不部署）；`push main` 才构建并部署 Pages | 顶层 `contents: read`；`pages: write`、`id-token: write` 收口在 `deploy` Job | 非 PR 时上传 `docs/public` 为 Pages artifact 并部署；PR 只留构建产物，无部署副作用 |
-| `.github/workflows/monthly-build.yml` | `schedule` + `workflow_dispatch` | `17 4 1 * *` → 每月 1 日 04:17 UTC / 12:17 北京时间 | 双轨词库构建、校验、同轨 diff、发版、README 回写与旧版清理 | `contents: write` | Actions artifact（保留 30 天）、GitHub Release 与 Tag、README 统计提交 |
+| `.github/workflows/monthly-build.yml` | `schedule` + `workflow_dispatch` | `17 4 1 * *` → 每月 1 日 04:17 UTC / 12:17 北京时间 | 双轨词库构建、校验、同轨 diff、发版、README 回写与旧版清理；发布 Job 设 `timeout-minutes: 60` 上限 | `contents: write` | Actions artifact（保留 30 天）、GitHub Release 与 Tag、README 统计提交 |
 
 ### 1.2 职责解耦的设计意图
 
@@ -25,7 +25,7 @@ description: 工作流总览、双轨词库自动构建、手动演练、自动�
 
 ## 2. 代码与文档预检流水线
 
-代码侧门禁覆盖 Push 与 PR，文档侧构建校验只在 `main` 和手动触发时执行。两条链路使用不同的 Go 缓存策略，理解这一点有助于解释本地与 CI 行为的差异。
+代码侧门禁覆盖 Push 与 PR，文档侧构建校验覆盖 `push` 到 `main`、`pull_request` 到 `main`（均限定改动命中 `docs/**` 或工作流自身）以及手动触发。两条链路使用不同的 Go 缓存策略，理解这一点有助于解释本地与 CI 行为的差异。
 
 ### 2.1 代码测试门禁
 
@@ -95,7 +95,7 @@ Tag 由专门的步骤解析并写入 `GITHUB_ENV`。发布步骤以 Tag 同时�
 | `msp_full-valias.dat` | v-alias 变体 | 别名轨的 full 档 | `SHA256SUMS-valias` |
 | `SHA256SUMS-valias` | v-alias 变体 | 变体三档的 SHA-256 校验和，仅在开启变体时随 Release 上传 | 自身即校验清单 |
 
-`msp_lite_canary.dat`、`msp_lite_canary.json`、`build_summary.json`、`build_summary_canary.json`、`msp_full.meta.json`、`build_summary_valias.json` 以及变体校验和只上传为 Actions artifact（保留 30 天），用于排障与取证，不是 Release 附件；`release_notes.md` 作为发版正文注入，也不作为附件上传。
+`msp_lite_canary.dat`、`msp_lite_canary.json`、`build_summary.json`、`build_summary_canary.json`、`msp_full.meta.json`、`build_summary_valias.json` 只上传为 Actions artifact（保留 30 天），用于排障与取证，不是 Release 附件；`SHA256SUMS-valias` 则在上表所示的开启变体场景随 Release 上传；`release_notes.md` 作为发版正文注入，也不作为附件上传。
 
 ### 4.2 版本标签与防覆盖
 
@@ -115,7 +115,7 @@ Tag 由专门的步骤解析并写入 `GITHUB_ENV`。发布步骤以 Tag 同时�
 
 ### 5.2 dry_run 空跑演练
 
-在 Actions 页面选择 `monthly-build.yml` 的 Run workflow，`dry_run` 保持默认 `true`，按需勾选 `build_valias`。空跑仍会执行检出、Go 测试、编译 CLI、下载与合并词源、解析 Tag、构建三档与 Canary、逐档校验、Canary 四维检查，并上传名为 `msp-dict-dat-<run_number>` 的 Actions artifact；勾选变体时还会构建、校验、做结构断言与同轨 diff。被跳过的是四个带写副作用的步骤：更新 README 统计、提交并推送、更新 Release、清理旧版——它们的条件都是 `github.event_name != 'workflow_dispatch' || !inputs.dry_run`。验收方式是查看 Job 日志中「Build release DAT files」「Validate DAT files」「Check canary probes」「Upload DAT artifacts」等步骤是否全绿，并在 Summary/artifact 中确认 DAT、摘要 JSON 齐全；同时确认没有 `Monthly build:` 提交、没有新 Release。变体冷启动降级会打印「冷启动」提示，grep 日志即可区分「降级跳过」与真正校验失败。
+在 Actions 页面选择 `monthly-build.yml` 的 Run workflow，`dry_run` 保持默认 `true`，按需勾选 `build_valias`。空跑仍会执行检出、Go 测试、编译 CLI、下载与合并词源、解析 Tag、构建三档与 Canary、逐档校验、Canary 四维检查，并上传名为 `msp-dict-dat-<run_number>` 的 Actions artifact；勾选变体时还会构建、校验、做结构断言与同轨 diff。被跳过的是四个带写副作用的步骤：更新 README 统计、提交并推送、更新 Release、清理旧版——它们的条件都是 `github.event_name != 'workflow_dispatch' || !inputs.dry_run`。验收方式是查看 Job 日志中「Build release DAT files」「Validate DAT files」「Check canary probes」「Upload DAT artifacts」等步骤是否全绿，并在 Summary/artifact 中确认 DAT、摘要 JSON 齐全；同时确认没有 `Monthly build:` 提交、没有新 Release。「Upload DAT artifacts」带 `if: always()`，即使构建或校验失败也会上传 DAT 与摘要并保留 30 天，失败时同样可下载 artifact 取证。变体冷启动降级会打印「冷启动」提示，grep 日志即可区分「降级跳过」与真正校验失败。
 
 ### 5.3 误发布撤回清单
 
@@ -156,7 +156,7 @@ git status --short
 
 ## 7. 常见 CI 故障排查
 
-高频故障按现象、根因与处理方式归类如下；所有命令在本地仓库根目录执行，排障时优先对照对应工作流的 Job 日志。
+高频故障按现象、根因与处理方式归类如下；所有命令在本地仓库根目录执行，排障时优先对照对应工作流的 Job 日志。发布 Job 设有 `timeout-minutes: 60` 上限，超时会被 Actions 终止；「Upload DAT artifacts」带 `if: always()`，构建或校验失败仍会上传 DAT 与摘要并保留 30 天，可下载 artifact 事后定位。
 
 | 故障现象 | 常见根因 | 定位与处理方式 |
 |---|---|---|

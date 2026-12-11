@@ -85,4 +85,4 @@ Hugo 继续锁定 `v0.172.0` extended——历史版本（0.169）会把离线�
 
 ### 影响与不变约束
 
-`docs/content/docs/archive/` 下的历史文件名必须原样保留，不随改名篡改。空跑边界须如实记录：`dry_run=true` 除跳过 Release/Tag 创建与 README 回写外，也跳过 `valias` 变体轨（变体步骤条件为手动触发且 `build_valias=true`）；Badge 激活不等于发版链路已验证，正式发版仍需真实触发确认。
+`docs/content/docs/archive/` 下的历史文件名必须原样保留，不随改名篡改。空跑边界须如实记录：`dry_run=true` 仅跳过四个写副作用步骤（回写 README、提交推送、更新 Release、清理旧版），不跳过 `valias` 变体轨——变体四步只受 `workflow_dispatch && build_valias` 控制，勾选 `build_valias` 时空跑仍会完整执行双轨构建、校验、结构断言与同轨 diff；此前空跑未执行变体轨是因为未勾选默认关闭的 `build_valias`。Badge 激活不等于发版链路已验证，正式发版仍需真实触发确认。
