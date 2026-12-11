@@ -18,7 +18,7 @@ flowchart LR
 ```
 
 > [!IMPORTANT]
-> `download` 负责拉取 Rime 基础源与社区扩展源（33 个固定配置源），与按需补充热词的 `crawl` 爬虫子系统（`internal/crawler`）职责正交。
+> `download` 负责拉取 Rime 基础源与社区扩展源（31 个基础源 + 2 个扩展源 = 33 个配置源），与按需补充热词的 `crawl` 爬虫子系统（`internal/crawler`）职责正交。源清单、重试分类与缓存校验的字段级契约以 [阶段 1 下载规格](../specs/download.md) 为准，本节只保留摘要。
 
 ## 1. 定位与明确非目标（Scope & Non-Goals）
 
@@ -65,28 +65,27 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.1 词源清单与拉取策略（33 源 = 31 基础源 + 2 扩展源）
 
-定义在 `internal/pipeline/download.go` 与 `internal/pipeline/merge.go`：
+清单定义在 `internal/pipeline/download.go`（下载）与 `internal/pipeline/merge.go`（消费），完整字段级契约见 [阶段 1 下载规格](../specs/download.md)。
 
 - **rime-ice 基础源（5 个）**：`rime-ice_base.txt`、`rime-ice_ext.txt`（**B1 常量源**）、`rime-ice_tencent.txt`（**B1 常量源，纯词频表**）、`rime-ice_8105.txt`、`rime-ice_others.txt`。
-- **rime-frost 基础源（26 个）**：`rime-frost_base.txt`、`rime-frost_ext.txt`、`rime-frost_8105.txt`、`rime-frost_others.txt`、`rime-frost_food.txt`、`rime-frost_idiom.txt`、`rime-frost_history.txt`、`rime-frost_medication.txt`、`rime-frost_computer.txt`、`rime-frost_sport.txt`、`rime-frost_geography.txt`、`rime-frost_exthot.txt`、`rime-frost_game.txt`、`rime-frost_music.txt`、`rime-frost_media.txt`、`rime-frost_animal.txt`、`rime-frost_chess.txt`、`rime-frost_chess2.txt`、`rime-frost_composite.txt`（**可选基础源** `OptionalMergeFiles`，上游超 20MB 限制缺失时不报错）、`rime-frost_industry_product.txt`、`rime-frost_inputmethod.txt`、`rime-frost_literature.txt`、`rime-frost_name.txt`、`rime-frost_name2.txt`、`rime-frost_place.txt`、`rime-frost_shulihua.txt`、`rime-frost_luna_pinyin.txt`（**B1 常量源**）。*(注：共 5 ice + 26 frost + 1 luna_pinyin = 32 个基础文件条目，其中 `rime-frost_composite.txt` 为可选，连同 2 个扩展源合计 34 个配置条目；常规稳定拉取 31 必选基础 + 2 扩展 = 33 源。)*
+- **rime-frost 基础源（26 个，含 `rime-frost_luna_pinyin.txt`）**：`rime-frost_base.txt`、`rime-frost_ext.txt`、`rime-frost_8105.txt`、`rime-frost_others.txt`、`rime-frost_food.txt`、`rime-frost_idiom.txt`、`rime-frost_history.txt`、`rime-frost_medication.txt`、`rime-frost_computer.txt`、`rime-frost_sport.txt`、`rime-frost_geography.txt`、`rime-frost_exthot.txt`、`rime-frost_game.txt`、`rime-frost_music.txt`、`rime-frost_media.txt`、`rime-frost_animal.txt`、`rime-frost_chess.txt`、`rime-frost_chess2.txt`、`rime-frost_industry_product.txt`、`rime-frost_inputmethod.txt`、`rime-frost_literature.txt`、`rime-frost_name.txt`、`rime-frost_name2.txt`、`rime-frost_place.txt`、`rime-frost_shulihua.txt`、`rime-frost_luna_pinyin.txt`（**B1 常量源**）。
+- **`rime-frost_composite.txt` 不属于 download 阶段**：它只作为阶段 2 的可选输入（`OptionalMergeFiles`）存在，缺失即静默跳过，不计入 33 个配置源。
 - **扩展源（2 个，`ExtendedSources`）**：
-  - `ext-moegirl.dict.yaml`：Repo `outloudvi/mw2fcitx`，匹配 `moegirl.dict.yaml`，回退 `https://github.com/outloudvi/mw2fcitx/releases/download/20261024/moegirl.dict.yaml`；
-  - `ext-zhwiki.dict.yaml`：Repo `felixonmars/fcitx5-pinyin-zhwiki`，匹配 `zhwiki-*.dict.yaml`，回退 `https://github.com/felixonmars/fcitx5-pinyin-zhwiki/releases/download/0.3.1/zhwiki-20261018.dict.yaml`。
-拉取与回退策略定义在 `internal/pipeline/download.go` 与 `internal/pipeline/merge.go`，按下表逐项执行：
+  - `ext-moegirl.dict.yaml`：Repo `outloudvi/mw2fcitx`，匹配 `moegirl.dict.yaml`，回退固定 tag `20261024`；
+  - `ext-zhwiki.dict.yaml`：Repo `felixonmars/fcitx5-pinyin-zhwiki`，匹配 `zhwiki-*.dict.yaml`，回退固定 tag `0.3.1`。
+
+阶段 1 的摘要如下，细则与验收矩阵见 [阶段 1 下载规格](../specs/download.md)。
 
 | 项 | 规则 |
 |---|---|
-| 基础源镜像顺序 | `cdn.jsdelivr.net` → `fastly.jsdelivr.net` → `raw.githubusercontent.com`。若主 URL 为 `raw.githubusercontent.com`，顺序改为 `raw` → `cdn.jsdelivr` → `fastly.jsdelivr` |
-| 重试与退避 | 每文件默认重试 3 轮，第 n 轮前等待 n 秒（线性退避）。空响应视为失败 |
-| 原子写入 | `.part` 原子写入后 `os.Rename` |
-| 扩展源 | 先请求 GitHub Release API `releases/latest` 动态匹配资产 URL，失败或下载失败则回退 `FallbackURL` |
-| 缺失处理 | 基础源缺失一律报错退出 `1`。扩展源缺失默认仅打印告警并降级跳过，`--strict-ext` 时报错 |
-| 代理 | 标准库 `http.Client` 自动继承环境变量 `HTTPS_PROXY` / `HTTP_PROXY` |
+| 版本跟踪 | 基础源采用 `floating` 策略，跟踪上游 `main`/`master`，不硬锁 commit；完整性由 `manifest.json` 的 `sha256` 闭环 |
+| 镜像顺序 | jsdelivr 主链 `cdn → fastly → raw`，raw 主链 `raw → cdn → fastly` |
+| 原子写入 | `.part` 临时文件 + `os.Rename`，失败与空响应清理临时文件 |
+| 扩展源 | 先请求 `releases/latest` 匹配资产，失败回退固定 tag 并告警 |
+| 缺失处理 | 基础源缺失一律退出 `1`；扩展源默认告警降级，`--strict-ext` 时退出 `1` |
 
-> [!NOTE]- 阶段 1 确定性小结
-> 1. 镜像按 `jsDelivr → Fastly → raw.githubusercontent`（主链是 raw 则 `raw → jsDelivr → Fastly`）逐轮尝试，第 n 轮前 sleep n 秒，全链失败才计入 `failures`。
-> 2. `http.Client{Timeout: 60s}` 的 `Transport` 为 `nil`，沿用 `http.DefaultTransport` 的代理环境变量（`HTTPS_PROXY`/`HTTP_PROXY`，大小写均可）。
-> 3. 非空缓存热跳过（`--force` 关闭且 `Size() > 0`）时不下载、不重算 SHA-256、不写 `files` 条目。
+> [!IMPORTANT]
+> 缓存命中、分项超时、响应体上限、重试分类与清单原子写属于**待加固目标契约**，现行实现与目标的差距在 [阶段 1 下载规格](../specs/download.md) §9 的 AC-D 矩阵逐条标注。修改本阶段前先读该矩阵。
 
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
@@ -171,7 +170,9 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 - 时间一律 `time.RFC3339`（UTC，形如 `2026-12-10T16:56:01Z`）。
 - Go 侧 `nil` 切片序列化为 `null`，空 map 序列化为 `{}`。
 
-#### A. cache manifest.json（download.go:186-196）
+#### A. cache manifest.json（DownloadSources 与 downloadAtomic）
+
+`manifest.json` 是 `.cache/` 的唯一权威清单，完整 Schema、缓存命中红线与待加固项见 [阶段 1 下载规格](../specs/download.md) §6。现行落盘字段如下。
 
 | 字段 | 类型 | 出现规则 |
 |---|---|---|
@@ -189,6 +190,7 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 
 - **热跳过**：目标已存在且 `Size() > 0` 且未加 `--force` 时直接 `continue`，既不重算摘要也**不写入 `files`**；全部跳过时 `manifest.json` 保持原样（可能为旧值或根本不存在）。
 - **无尾换行**：该文件由 `json.MarshalIndent` 直接落盘，末尾无 `\n`（与下面三份不同）。
+- **待加固**：目标契约追加 `format` 与 `partial` 字段，落盘改为临时文件 + 原子 `rename`，并禁止吞掉序列化或写盘错误；现行实现为 `os.WriteFile` 直写。
 
 #### B. msp_full.meta.json（merge.go:639-697）
 
@@ -344,6 +346,8 @@ done
 | `AC-B16` (S5) | `UpdateReadme` 回读 DAT 刷新 `STATS`/`TAGLINE`/`BUILD_DATE`/徽章与无文件报错 | ✅ `release_test.go:11`、`:96` |
 | `AC-B17` (S5) | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | ✅ `release_test.go:96` |
 | `AC-B18` (S5) | `GenReleaseNotes` 的 `--previous-body` 对比、`--no-compare`、缺 `entries: dat-parse` 降级、占位符校验 | ✅ `release_test.go:11`、`:96` |
+
+> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约、待加固项与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。
 
 ### 6.2 回归门禁与联动清单
 
