@@ -1,6 +1,7 @@
 ---
 title: "Canary 探针测试指南"
-weight: 60
+linkTitle: "Canary 探针测试"
+weight: 30
 description: "用探针词库验证 Windows 是否真的加载（四维检查）"
 ---
 

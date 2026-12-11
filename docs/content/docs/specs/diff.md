@@ -1,5 +1,6 @@
 ---
-title: "`msp-dict diff` 语义对比规格与手册"
+title: "msp-dict diff 语义对比规格与手册"
+linkTitle: "diff 语义对比"
 weight: 40
 description: "两版 DAT 的语义对比与回归门禁（退出码 0/1/2）"
 ---

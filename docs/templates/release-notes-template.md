@@ -20,4 +20,4 @@
 历史版本见 Releases 列表；导入失败看
 [`docs/content/docs/archive/issue3-diagnosis.md`](https://github.com/arbaleast/msp-dict/blob/main/docs/content/docs/archive/issue3-diagnosis.md)，
 设置页卡死看
-[`docs/content/docs/recovery.md`](https://github.com/arbaleast/msp-dict/blob/main/docs/content/docs/recovery.md)。
+[`docs/content/docs/guide/recovery.md`](https://github.com/arbaleast/msp-dict/blob/main/docs/content/docs/guide/recovery.md)。

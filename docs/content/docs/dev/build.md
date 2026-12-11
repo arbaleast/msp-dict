@@ -1,5 +1,6 @@
 ---
 title: "词库构建五阶段流水线规格与手册"
+linkTitle: "构建五阶段"
 weight: 20
 description: "词源拉取、合并、三档构建、校验与发版的五阶段总纲"
 ---
@@ -20,7 +21,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 ### 1.2 明确非目标（Non-Goals）
 - **不涉及 Windows 图形界面导入步骤**：终端用户导入指引见 [README.md](https://github.com/arbaleast/msp-dict/blob/main/README.md)。
 - **不定义 `.scel` 二进制细节**：搜狗细胞词库解析属于 `crawl` 子系统（`merge` 仅按可选扩展源读取 `.cache/scel/*.scel`）。
-- **不涵盖两版对比与个人叠加**：见 [docs/content/docs/diff.md](diff.md) 与 [docs/content/docs/patch.md](patch.md)。
+- **不涵盖两版对比与个人叠加**：见 [docs/content/docs/specs/diff.md](../specs/diff.md) 与 [docs/content/docs/specs/patch.md](../specs/patch.md)。
 
 ---
 
@@ -31,7 +32,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 | 子命令 | 完整 Flag 与默认值 | 退出码约定 |
 |---|---|---|
 | `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误 |
-| `merge` | `--cache .cache`、`--output .tmp`、`--changelog CHANGELOG.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [specs/B2_RANKING.md](specs/b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
+| `merge` | `--cache .cache`、`--output .tmp`、`--changelog CHANGELOG.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [specs/B2_RANKING.md](../specs/b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
 | `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误 |
 | `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`） | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
@@ -65,7 +66,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
-> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[specs/MERGE.md](specs/merge.md)**；本节只保留流水线摘要。
+> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[specs/MERGE.md](../specs/merge.md)**；本节只保留流水线摘要。
 
 - **词级 max**：同一词条的多个读音全部保留，频次统一取该词在全部基础源中的最大值。
 - **B1**：`rime-ice_tencent.txt` / `rime-ice_ext.txt` / `rime-frost_luna_pinyin.txt` 读入后整表降为 `Freq=1`，`BuildCharWeight` 与 Bigram 同口径。
@@ -75,7 +76,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.3 三档裁剪与 Rank 映射
 
-> 字节级布局（Header / 偏移表 / Entry 记录）、字段上限、清洗顺序与 Profile 字段语义以 **[specs/FORMAT.md](format.md)** 为准；本节只保留流水线视角的摘要，不重复维护字节表。
+> 字节级布局（Header / 偏移表 / Entry 记录）、字段上限、清洗顺序与 Profile 字段语义以 **[specs/FORMAT.md](../specs/format.md)** 为准；本节只保留流水线视角的摘要，不重复维护字节表。
 
 `internal/profile/profile.go` 定义三档策略：
 
@@ -92,7 +93,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 ### 3.4 产物校验与 Canary 验活
 
 - `msp-dict validate` 检查 64 字节头、偏移表、记录魔数、`+0x07=0x06`、保留字节全 0、UTF-16LE（含孤立代理项拦截）与拼音合法性，返回 `0/2/3/4`。
-- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认），详见 [docs/content/docs/canary-testing.md](canary-testing.md)。
+- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认），详见 [docs/content/docs/dev/canary-testing.md](canary-testing.md)。
 
 ### 3.5 发版与清理策略
 

@@ -1,11 +1,12 @@
 ---
 title: "词库合并（阶段 2）规格与手册"
-weight: 10
+linkTitle: "合并与排序规则"
+weight: 20
 description: "词级合并、B1 降级、A-safe 读音权威与合并元数据（AC-M01~M19）"
 ---
 
 > 状态：已实现 — 对应包 `internal/pipeline`（`merge.go`、`merge_test.go`）与 CLI `msp-dict merge`。
-> 本文覆盖「基础源读入 → 词级合并 → B1 降级 → A-safe 过滤 → 扩展打分 → 写出 `msp_full.txt` / `msp_full.meta.json`」全链路；阶段 3 的三档截断与二进制编码见 [FORMAT.md](../format.md)。
+> 本文覆盖「基础源读入 → 词级合并 → B1 降级 → A-safe 过滤 → 扩展打分 → 写出 `msp_full.txt` / `msp_full.meta.json`」全链路；阶段 3 的三档截断与二进制编码见 [FORMAT.md](format.md)。
 
 ---
 
@@ -18,7 +19,7 @@ description: "词级合并、B1 降级、A-safe 读音权威与合并元数据�
 ### 1.2 明确非目标（Non-Goals）
 
 - **不做 G2P / 自动注音**：拼音完全来自上游词库；没有拼音的行不参与写盘（见 §3.7）。
-- **不做档位裁剪**：`lite`/`standard`/`full` 的 `Limit`、`ExcludeSingle`、`ExtendedRatio` 在阶段 3 生效（[FORMAT.md](../format.md) §3）。
+- **不做档位裁剪**：`lite`/`standard`/`full` 的 `Limit`、`ExcludeSingle`、`ExtendedRatio` 在阶段 3 生效（[FORMAT.md](format.md) §3）。
 - **不含 B2 跨源词频对齐**：B2 已作为可选开关实现（`merge --freq-mode=b2`，默认 `b1`），契约见 [B2_RANKING.md](b2-ranking.md)；本文只描述默认路径。
 - **不做二进制编码**：`msp_full.txt` 之后的一切由 builder 负责。
 - **不注入 Canary 探针**：探针在阶段 3 的 `buildCanaryRelease` 注入，合并产物永远不含探针（见 §3.9）。
@@ -229,8 +230,8 @@ secondary = Σ charWeight[r] / len(runes)
 
 | 文档 | 负责内容 | 本文不重复 |
 |---|---|---|
-| [BUILD.md](../build.md) | 五阶段总览、阶段 1 拉取、阶段 3–5 与 Runbook | 阶段 1/3–5 细节 |
-| [FORMAT.md](../format.md) | 二进制布局、Profile 参数、候选位分配 | 字节级格式与 Rank 截断 |
-| [CANARY_TESTING.md](../canary-testing.md) | 探针定义、manifest 四维、实机验活 | 探针注入时机（本文只声明「合并阶段不注入」） |
+| [BUILD.md](../dev/build.md) | 五阶段总览、阶段 1 拉取、阶段 3–5 与 Runbook | 阶段 1/3–5 细节 |
+| [FORMAT.md](format.md) | 二进制布局、Profile 参数、候选位分配 | 字节级格式与 Rank 截断 |
+| [CANARY_TESTING.md](../dev/canary-testing.md) | 探针定义、manifest 四维、实机验活 | 探针注入时机（本文只声明「合并阶段不注入」） |
 | [B2_RANKING.md](b2-ranking.md) | B2 跨源词频对齐（**实验通道，默认关闭**，实测未达上线标准） | 本文 §3.3 只描述 B1；B2 在 B1 之后、`MergeBase` 之前插入 |
-| [DIFF.md](../diff.md) / [PATCH.md](../patch.md) | 两版对比、定制补丁 | 记录布局 |
+| [DIFF.md](diff.md) / [PATCH.md](patch.md) | 两版对比、定制补丁 | 记录布局 |

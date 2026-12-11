@@ -1,13 +1,17 @@
 ---
 title: 文档
-description: 用户手册、工程规格与实验记录的入口
+linkTitle: 文档
 weight: 10
+description: 使用指南、开发构建、技术规格与历史归档
 ---
 
-刚接触这个项目，从 [快速上手](quickstart.md) 开始：选档、导入、确认生效，三步走完。
+**只想起打字的**，直接进 [快速上手](/docs/guide/quickstart/)，三步走完：选档、导入、确认生效。
 
-上半部分是**面向使用者**的手册：怎么选档、怎么导入、卡死了怎么恢复，以及用
-[个人词库定制指南](custom-patch.md) 叠加自己的词表。
-下半部分是**面向维护者**的工程规格：二进制格式、构建流水线、对比与补丁的契约边界。
+**四组文档**：
 
-规格文档都带编号的验收矩阵（`AC-*`），每条映射到仓库里的具体单测，改动前先读对应页。
+| 分组 | 给谁看 | 起点 |
+|---|---|---|
+| [使用指南](/docs/guide/) | 普通 Windows 用户 | [快速上手](/docs/guide/quickstart/) |
+| [开发与构建](/docs/dev/) | 改代码、自己构建的人 | [开发指南](/docs/dev/development/) |
+| [技术规格](/docs/specs/) | 要动格式/合并/补丁的人 | [二进制格式](/docs/specs/format/) |
+| [历史归档](/docs/archive/) | 查旧问题取证的人 | [Issue #3 诊断](/docs/archive/issue3-diagnosis/) |

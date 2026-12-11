@@ -1,6 +1,7 @@
 ---
-title: 个人词库定制指南
-weight: 5
+title: "个人词库定制指南"
+linkTitle: "个人词库定制"
+weight: 20
 description: 用自己的词表给官方词库加置顶词、删噪音词，并跟着版本更新无损复用
 ---
 
@@ -15,7 +16,7 @@ description: 用自己的词表给官方词库加置顶词、删噪音词，并�
 | 需要什么 | 说明 |
 |---|---|
 | 一份官方 `.dat` | 从 Releases 下载，如 `msp_lite.dat` |
-| `msp-dict` 可执行文件 | Releases 附带的 Windows 版；或按 [开发与构建指南](development.md) 自行编译 |
+| `msp-dict` 可执行文件 | Releases 附带的 Windows 版；或按 [开发与构建指南](../dev/development.md) 自行编译 |
 | 个人词表 | 纯文本，UTF-8 编码，Tab 分隔，见下 |
 
 ## 第一步：写个人词表
@@ -135,8 +136,8 @@ afanggong	阿房宫
 超阈值时退出码为 `2`（报告仍会打印），适合放进脚本里当回归闸门。
 
 `patch` 的完整规则（冲突优先级、原子落盘、JSON 报告字段）见
-[`patch` 规格与使用手册](patch.md)；`diff` 的指标定义与三类根因见
-[语义对比规格](diff.md)。
+[`patch` 规格与使用手册](../specs/patch.md)；`diff` 的指标定义与三类根因见
+[语义对比规格](../specs/diff.md)。
 
 ## 常见问题
 

@@ -1,6 +1,7 @@
 ---
-title: 快速上手
-weight: 1
+title: "快速上手"
+linkTitle: "快速上手"
+weight: 10
 description: 三档词库怎么选、Windows 11/10 怎么导入、怎么确认生效
 ---
 
@@ -69,10 +70,10 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 
 - 正常情况：回到「用户定义的短语」，点「清除」即可清空导入的词；
 - 设置页打不开（一直转圈）：按 [词库恢复指南](recovery.md) 用命令行删除词库文件并回滚；
-- 只是想知道 Windows 到底有没有加载：见 [Canary 探针测试](canary-testing.md)。
+- 只是想知道 Windows 到底有没有加载：见 [Canary 探针测试](../dev/canary-testing.md)。
 
 ## 接着往下读
 
 - 想加自己的词、屏蔽噪音词 → [个人词库定制指南](custom-patch.md)
-- 想看三档是怎么构建出来的 → [构建五阶段规格](build.md)
-- 想自己编译、跑测试 → [开发与构建指南](development.md)
+- 想看三档是怎么构建出来的 → [构建五阶段规格](../dev/build.md)
+- 想自己编译、跑测试 → [开发与构建指南](../dev/development.md)

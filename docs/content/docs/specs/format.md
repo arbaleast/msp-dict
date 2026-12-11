@@ -1,11 +1,12 @@
 ---
-title: "`mschxudp` 二进制格式与档位契约规范"
-weight: 30
+title: "mschxudp 二进制格式与档位契约规范"
+linkTitle: "二进制格式 (mschxudp)"
+weight: 10
 description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~F21）"
 ---
 
 > 状态：已实现 — 对应包 `internal/format`、`internal/mschxudp`（builder / parser / validator）、`internal/profile`。
-> 本文只描述**字节级格式与档位参数**；五阶段流水线规则见 [BUILD.md](build.md)，Canary 四维见 [CANARY_TESTING.md](canary-testing.md)。
+> 本文只描述**字节级格式与档位参数**；五阶段流水线规则见 [BUILD.md](../dev/build.md)，Canary 四维见 [CANARY_TESTING.md](../dev/canary-testing.md)。
 
 ---
 
@@ -21,8 +22,8 @@ description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~
 
 - **不覆盖 `ChsPinyinUDL.dat` / `ChsPinyinEUDPv1.lex`**：前者是自学习词库、后者是输入法私有短语库，都不属于本格式。
 - **不做 G2P / 注音**：拼音由上游词库提供，格式层只做归一化与合法性校验。
-- **不定义合并与配额规则**：词源拉取、A-safe、B1、扩展源打分属于流水线，见 [BUILD.md](build.md) 第 3 节。
-- **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [CANARY_TESTING.md](canary-testing.md)。
+- **不定义合并与配额规则**：词源拉取、A-safe、B1、扩展源打分属于流水线，见 [BUILD.md](../dev/build.md) 第 3 节。
+- **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [CANARY_TESTING.md](../dev/canary-testing.md)。
 - **不引入任何第三方依赖**：实现只用 Go 标准库。
 
 ---
@@ -309,7 +310,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 | 文档 | 负责内容 | 本文不重复 |
 |---|---|---|
-| [BUILD.md](build.md) | 五阶段流水线、33 源清单、A-safe/B1、元数据 Schema、Runbook | 源清单与合并规则 |
-| [CANARY_TESTING.md](canary-testing.md) | 探针定义、manifest 四维、实机验活 | 探针词条如何编码 |
+| [BUILD.md](../dev/build.md) | 五阶段流水线、33 源清单、A-safe/B1、元数据 Schema、Runbook | 源清单与合并规则 |
+| [CANARY_TESTING.md](../dev/canary-testing.md) | 探针定义、manifest 四维、实机验活 | 探针词条如何编码 |
 | [DIFF.md](diff.md) / [PATCH.md](patch.md) | 两版对比、定制补丁 | 记录布局 |
-| [ISSUE3_DIAGNOSIS.md](archive/issue3-diagnosis.md) | 历史故障归因（只读归档） | 现行格式约定 |
+| [ISSUE3_DIAGNOSIS.md](../archive/issue3-diagnosis.md) | 历史故障归因（只读归档） | 现行格式约定 |

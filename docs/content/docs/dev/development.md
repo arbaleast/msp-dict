@@ -1,5 +1,6 @@
 ---
 title: "开发与构建指南"
+linkTitle: "开发指南"
 weight: 10
 description: "构建、测试、爬虫与目录结构：本地开发入口"
 ---
@@ -195,7 +196,7 @@ Fetcher 抓取纯词条
 | 300,000 | 外推 ≈ 700 s | **0.855 s** | 2.842 s |
 
 外推按 O(N²) 从 8,000 条的 0.497 s 计算；新实现 20 万条导入 0.55 s、含保存 1.86 s。
-复现方法与原始取证记录见 [Issue #3 诊断报告](archive/issue3-diagnosis.md)。
+复现方法与原始取证记录见 [Issue #3 诊断报告](../archive/issue3-diagnosis.md)。
 
 ## 格式规范
 
@@ -229,7 +230,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 词频合并与数据溯源（摘要）
 
-词频合并清洗、B1/A-safe 的权威定义在 **[docs/content/docs/specs/merge.md](specs/merge.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/content/docs/format.md](format.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](build.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
+词频合并清洗、B1/A-safe 的权威定义在 **[docs/content/docs/specs/merge.md](../specs/merge.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/content/docs/specs/format.md](../specs/format.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](build.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
 
 - **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
@@ -297,10 +298,10 @@ msp-dict/
 ## 相关文档
 
 - [词库构建五阶段流水线规格（状态：已实现）](build.md)
-- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](format.md)
-- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](specs/merge.md)
-- [msp-dict diff 语义对比规格（状态：已实现）](diff.md)
-- [msp-dict patch 定制补丁规格（状态：已实现）](patch.md)
-- [卡死恢复流程](recovery.md)
+- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](../specs/format.md)
+- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](../specs/merge.md)
+- [msp-dict diff 语义对比规格（状态：已实现）](../specs/diff.md)
+- [msp-dict patch 定制补丁规格（状态：已实现）](../specs/patch.md)
+- [卡死恢复流程](../guide/recovery.md)
 - [Canary 探针测试](canary-testing.md)
-- [Issue #3 诊断报告](archive/issue3-diagnosis.md)
+- [Issue #3 诊断报告](../archive/issue3-diagnosis.md)
