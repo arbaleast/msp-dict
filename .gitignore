@@ -8,9 +8,9 @@ build/
 
 # 构建产物 - MSPinyin DAT 词库文件
 *.dat
-# 例外：测试用的真实样本必须入库，否则单测依赖未跟踪文件
-!tests/fixtures/*.dat
-!tests/fixtures/*.scel
+# 例外：测试夹具必须入库，否则单测依赖未跟踪文件
+!testdata/*.dat
+!testdata/*.scel
 
 # 持久缓存：词源 / sogou / pytest / coverage（CI 与本地共用）
 .cache/
