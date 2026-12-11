@@ -149,13 +149,15 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 | `ExtendedRatio` | `*float64` | `nil` 或 `<= 0` 时扩展源配额为 0 |
 | `ExtendedMaxWordUnits` | `int` | 传 `0` 时回退为 `6` |
 | `ExtendedMinWordUnits` | `int` | 传 `0` 时回退为 `2` |
+| `MaxTotalEntries` | `int` | 打包预算上界；仅当 `AliasV==true` 且 `>0` 时生效，`0` 表示禁用（走原配额路径） |
 
 ### 3.4 CLI 映射
 
 | 命令 | 关键 flag | 对应字段 |
 |---|---|---|
-| `msp-dict build` | `--profile` / `--limit` / `--min-freq` / `--max-word-chars` / `--exclude-single` / `--rank-mode` / `--v-alias` | 单档构建，`--rank-mode` 取 `frequency`（默认）或 `position`；`--v-alias` 见 §3.5 |
-| `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` / `--v-alias` | 逐档套用 `profile.Profiles`；`--v-alias` 见 §3.5 |
+| `msp-dict build` | `--profile` / `--limit` / `--min-freq` / `--max-word-chars` / `--exclude-single` / `--rank-mode` / `--v-alias` / `--max-total-entries` | 单档构建，`--rank-mode` 取 `frequency`（默认）或 `position`；`--v-alias` 见 §3.5，`--max-total-entries` 见 §3.6 |
+| `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` / `--v-alias` / `--file-suffix` | 逐档套用 `profile.Profiles`；`--v-alias` 见 §3.5，`--file-suffix` 用于变体产物命名，`MaxTotalEntries` 由 profile 提供（见 §3.6） |
+| `msp-dict gen-release-notes` | `--valias-summary`（可选） | 传入且文件存在时在正文追加「可选变体（Experimental）」小节；不传时正文逐字不变 |
 | `msp-dict validate` | `--strict` / `--json` / `-n` | 见 §4.7 分类矩阵 |
 
 ### 3.5 可选 v 别名展开（`--v-alias`，默认关闭）
@@ -185,7 +187,28 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 
 `AliasV == false`（默认，三档内置 profile 亦为 `false`）时完全不进入展开路径，`.dat` 产物与未实现该功能前**逐字节一致**
 （`build_summary.json` 会新增 `"aliases": 0` 键，JSON 侧不属于逐字节一致）。
-`lite` 档开启时总量可能突破 20 万（实测约 +15%），取舍见 [BUILD.md](../dev/build.md) §3.3。
+`lite` 档开启时总量可能突破 20 万（实测约 +15%），取舍见 [BUILD.md](../dev/build.md) §3.6。
+
+### 3.6 打包预算 `MaxTotalEntries`（仅 alias 模式）
+
+为使 `lite` 档在开启 `--v-alias` 后仍满足 ≤20 万条红线，`TextFilterOptions.MaxTotalEntries`
+在 **`b.AliasV==true && MaxTotalEntries>0`** 时对选词阶段施加“预算”约束（其余情况完全走 §4.2 原路径）：
+
+- **单行成本**：对第 2 列拼音做 `format.NormalizePinyin` 得 `norm`，仅当
+  `format.IsValidPinyin(norm) && format.CanDeriveVAlias(word) && format.ContainsVAliasPattern(norm)` 同时为真时成本为 `2`
+  （该行会派生一条别名），否则成本为 `1`。
+- **按预算拆分 ExtendedRatio**（禁止先合并再截断，与 §4.2 同构）：
+  1. `extBudget = int(float64(MaxTotalEntries) * ExtendedRatio)`；
+  2. 从 `extRows` 按成本累加选择至 `extBudget`，得 `extSelected` / `extUsed`；
+  3. `baseBudget = MaxTotalEntries - extUsed`，从 `baseRows` 按成本累加选择至 `baseBudget`，得 `baseSelected` / `baseUsed`；
+  4. 若 `rem := MaxTotalEntries - extUsed - baseUsed > 0`，从剩余 `extRows` 按 `rem` 补足；
+  5. 同时遵守 `Limit`（若 `Limit>0`，选中总行数亦不得超过 `Limit`）。
+- **余量不足立即停止**：遇到剩余预算 `<` 当前行成本时**立即停止该序列的选词**，不跳过该行去捞后面的低成本行（保留行序截取语义）。
+- **严格上界**：该模式下最终写入 `.dat` 的总记录数（原始 + 别名）数学上严格 `<= MaxTotalEntries`；
+  因为每条成本 2 的行恰好对应一条别名，成本总和 = 原始行数 + 派生别名数 ≤ 预算。
+- **Canary 配合**：`buildCanaryRelease` 手动追加 `len(probes)` 条探针，若档位配置了 `MaxTotalEntries` 需先从预算中扣除该值，避免探针突破上界。
+
+`profile.Profiles` 中 `lite.MaxTotalEntries=200000`，`standard`/`full` 为 `0`（禁用）。
 
 ---
 
@@ -333,6 +356,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 | AC-F20 | 同拼音候选位截断 | 第 10 条起丢弃并计 `candidate_overflow`（不钳位） | ✅ `format_layout_test.go:13` |
 | AC-F21 | 文本过滤与配额边界 | `Limit=0` 选 0 条；配额不足由基础补足；长度 0 值回退 2..6 | ✅ `format_layout_test.go:44` |
 | AC-F22 | v 别名展开（opt-in） | 全替换无组合展开、幂等、CJK/拉丁门禁、位次复制/冲突重排、多来源合流守卫、`Aliases` 计数；关闭时 `.dat` 字节不变 | ✅ `alias_test.go:5`、`alias_test.go:52`、`builder_parser_test.go:483`、`:720`、`:769`、`:847` |
+| AC-F23 | 打包预算 `MaxTotalEntries` | 仅 `AliasV && >0` 生效；成本按规范化拼音判定；按预算拆分 ExtendedRatio；余 1 遇 2 立即停止；最终写入严格 ≤ 预算 | ✅ `budget_test.go:10`、`:39`、`:82`、`:139`、`:180`、`valias_release_test.go:34`、`:60` |
 
 ---
 

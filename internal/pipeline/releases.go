@@ -22,6 +22,7 @@ type ReleaseOptions struct {
 	CanaryOnly  bool
 	NoValidate  bool
 	VAlias      bool
+	FileSuffix  string // appended to DAT filenames, e.g. "-valias"; empty for mainline
 }
 
 // ReleaseRecord captures per-profile build & validation output for build_summary.json.
@@ -70,7 +71,7 @@ func BuildReleases(opts ReleaseOptions) error {
 	var records []ReleaseRecord
 	if !opts.CanaryOnly {
 		for _, name := range opts.Profiles {
-			rec, err := buildOneRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, !opts.NoValidate, opts.VAlias)
+			rec, err := buildOneRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, !opts.NoValidate, opts.VAlias, opts.FileSuffix)
 			if err != nil {
 				return err
 			}
@@ -86,7 +87,7 @@ func BuildReleases(opts ReleaseOptions) error {
 
 	if opts.WithCanary {
 		for _, name := range opts.Profiles {
-			if err := buildCanaryRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, opts.VAlias); err != nil {
+			if err := buildCanaryRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, opts.VAlias, opts.FileSuffix); err != nil {
 				return err
 			}
 		}
@@ -106,7 +107,7 @@ func BuildReleases(opts ReleaseOptions) error {
 	return os.WriteFile(opts.SummaryPath, b, 0o644)
 }
 
-func buildOneRelease(profileName, source, outputDir string, timestamp int64, validate, vAlias bool) (ReleaseRecord, error) {
+func buildOneRelease(profileName, source, outputDir string, timestamp int64, validate, vAlias bool, fileSuffix string) (ReleaseRecord, error) {
 	prof, err := profile.Get(profileName)
 	if err != nil {
 		return ReleaseRecord{}, err
@@ -136,12 +137,13 @@ func buildOneRelease(profileName, source, outputDir string, timestamp int64, val
 		ExtendedRatio:        extRatioPtr,
 		ExtendedMaxWordUnits: prof.ExtendedMaxWordUnits,
 		ExtendedMinWordUnits: prof.ExtendedMinWordUnits,
+		MaxTotalEntries:      prof.MaxTotalEntries,
 	})
 	if err != nil {
 		return ReleaseRecord{}, err
 	}
 
-	outPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s.dat", prof.Name))
+	outPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s%s.dat", prof.Name, fileSuffix))
 	data := b.Build()
 	if err := os.WriteFile(outPath, data, 0o644); err != nil {
 		return ReleaseRecord{}, err
@@ -179,7 +181,7 @@ func buildOneRelease(profileName, source, outputDir string, timestamp int64, val
 	return rec, nil
 }
 
-func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, vAlias bool) error {
+func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, vAlias bool, fileSuffix string) error {
 	prof, err := profile.Get(profileName)
 	if err != nil {
 		return err
@@ -209,6 +211,15 @@ func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, 
 	}
 	maxWord := prof.MaxWordUnits
 	minFreq := prof.MinFreq
+	// Canary appends len(probes) entries via AddWord outside the budget; deduct
+	// them from MaxTotalEntries so probes never push the total past the cap.
+	maxTotal := prof.MaxTotalEntries
+	if maxTotal > 0 {
+		maxTotal -= len(probes)
+		if maxTotal < 0 {
+			maxTotal = 0
+		}
+	}
 	selected, err := b.AddFromTextFile(source, mschxudp.TextFilterOptions{
 		MinFreq:              &minFreq,
 		ExcludeSingle:        prof.ExcludeSingle,
@@ -217,6 +228,7 @@ func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, 
 		ExtendedRatio:        extRatioPtr,
 		ExtendedMaxWordUnits: prof.ExtendedMaxWordUnits,
 		ExtendedMinWordUnits: prof.ExtendedMinWordUnits,
+		MaxTotalEntries:      maxTotal,
 	})
 	if err != nil {
 		return err
@@ -226,8 +238,8 @@ func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, 
 		b.AddWord(pr.Word, pr.Pinyin, mschxudp.CanarySourceRank, "base")
 	}
 
-	datPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s_canary.dat", prof.Name))
-	manifestPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s_canary.json", prof.Name))
+	datPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s%s_canary.dat", prof.Name, fileSuffix))
+	manifestPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s%s_canary.json", prof.Name, fileSuffix))
 	data := b.Build()
 	if err := os.WriteFile(datPath, data, 0o644); err != nil {
 		return err

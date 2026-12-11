@@ -70,6 +70,23 @@ msp-dict diff msp_lite.dat patched.dat --top 10
 msp-dict diff old_lite.dat new_lite.dat --max-short-flips 0 --json | jq '{short_flips: .rank1_flips.short_word_flips, violations: .gate_violations}'
 ```
 
+### CI 变体轨同轨 diff 与首次发版冷启动降级
+
+CI（`biweekly-build.yml`，仅 `build_valias=true` 时）对 `*-valias.dat` 走**同轨对比**，与主线 diff 互不干扰：
+
+1. **基础结构断言先跑**（阻断级）：三档 `validate` 退出码 0；`build_summary_valias.json` 的 `build.aliases > 0`、
+   `aliases / variant_selected ∈ [0.12, 0.22]`（分母为变体自身选中行数，即原始词条数；lite≈14.8% / standard≈16.4% / full≈17.6%，稳落区间中段）、lite 写入 `entries <= 200000`、`entries == entries_parsed`。任一不满足即阻断。
+2. **资产判定**：先 `gh release view "$PREV_TAG" --json assets --jq '.assets[].name'` 列出上一版资产名。
+   - 查询失败（网络/token 异常）→ **阻断**，不得降级；
+   - 列表中无 `msp_lite-valias.dat` → 冷启动降级（仅第 1 步结构断言为准），跳过 diff；
+   - 列表中有该资产 → 必须下载（`gh release download` 失败即阻断，不降级）。
+3. **同轨 diff**：资产存在时执行
+   `msp-dict diff OLD msp_lite-valias.dat --max-churn-pct 2.0 --max-short-flips 0`。
+   - exit `0` → 通过；
+   - exit `2`（门禁违例，如换血率 > 2.0% 或短词首位漂移 > 0）→ **阻断工作流**；
+   - exit `1`（文件缺失/解析失败）→ 视为异常，阻断。
+   严格区分：只有“资产列表中明确不存在变体”才降级；网络/下载/diff 任何失败都不降级。
+
 ---
 
 ## 3. 核心指标公式与边界规则
@@ -283,3 +300,4 @@ Phase B 实施完成时，以下全部用例必须在 `internal/mschxudp/diff_te
 | AC-10 | CLI 混排参数与 `--top 0` | `old.dat --json new.dat --top 5` 正常解析；`--top 0` 输出空样例切片 |
 | AC-11 | 非法入参与损坏文件 | 缺参/多参/`--top -1`/`--short-max-runes 0`/未知 flag/缺失或损坏 `.dat` 均返回退出码 `1` |
 | AC-12 | 三类 `--max-*` 回归门禁 | 达标返回 `0`（文本含 `[GATE] PASS`）；超限返回 `2`（文本含 `[GATE] FAIL`，JSON 合法且 `gate_violations` 非空） |
+| AC-13 | CI 变体轨同轨 diff 与冷启动降级 | 三档 `validate` + aliases 占比 ∈[0.12,0.22] + lite ≤20 万断言先跑；有上一版变体时同轨 diff（exit 2 阻断）；仅“资产不存在”才降级跳过 |

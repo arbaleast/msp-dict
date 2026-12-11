@@ -133,6 +133,10 @@ type TextFilterOptions struct {
 	ExtendedRatio        *float64
 	ExtendedMaxWordUnits int
 	ExtendedMinWordUnits int
+	// MaxTotalEntries is the alias-mode packing budget. It only takes effect
+	// when Builder.AliasV is true and the value is > 0; otherwise selection
+	// follows the unchanged Limit/ExtendedRatio path.
+	MaxTotalEntries int
 }
 
 // Builder builds Windows 10/11 Microsoft Pinyin mschxudp binary dictionaries.
@@ -174,6 +178,55 @@ func (b *Builder) AddWord(word, pinyin string, rank int, source string) {
 		Rank:   rank,
 		Source: src,
 	})
+}
+
+// rowCost returns the packing budget cost of one row: 2 when the row would
+// derive a v-alias (valid normalized pinyin, CJK word free of Latin letters,
+// and a ju/qu/xu/yu substring), otherwise 1. Because each cost-2 row produces
+// exactly one alias, the sum of row costs equals original entries + aliases.
+func rowCost(word, pinyin string) int {
+	norm := format.NormalizePinyin(pinyin)
+	if format.IsValidPinyin(norm) && format.CanDeriveVAlias(word) && format.ContainsVAliasPattern(norm) {
+		return 2
+	}
+	return 1
+}
+
+// rowLimit returns how many more rows may be selected under limit after
+// alreadySelected rows; -1 means unlimited, 0 means no room.
+func rowLimit(limit, alreadySelected int) int {
+	if limit <= 0 {
+		return -1
+	}
+	if alreadySelected >= limit {
+		return 0
+	}
+	return limit - alreadySelected
+}
+
+// selectRowsByBudget selects rows from src in file order until the budget is
+// exhausted. It stops immediately when the remaining budget is less than the
+// next row's cost (never skipping ahead). maxRows < 0 means unlimited;
+// maxRows >= 0 caps the number of selected rows. It returns the selected rows
+// and the total cost used.
+func selectRowsByBudget(src []WordInput, budget, maxRows int) ([]WordInput, int) {
+	if budget <= 0 {
+		return nil, 0
+	}
+	selected := make([]WordInput, 0, budget)
+	used := 0
+	for _, row := range src {
+		if maxRows >= 0 && len(selected) >= maxRows {
+			break
+		}
+		cost := rowCost(row.Word, row.Pinyin)
+		if budget-used < cost {
+			break
+		}
+		selected = append(selected, row)
+		used += cost
+	}
+	return selected, used
 }
 
 // AddFromTextFile reads a TSV file (word\tpinyin\tfreq[\tsource]) and queues selected entries.
@@ -249,8 +302,35 @@ func (b *Builder) AddFromTextFile(filepath string, opts TextFilterOptions) (int,
 		return 0, err
 	}
 
+	limit := 0
+	if opts.Limit != nil {
+		limit = *opts.Limit
+	}
+
 	var selected []WordInput
-	if opts.Limit == nil || *opts.Limit <= 0 {
+	if b.AliasV && opts.MaxTotalEntries > 0 {
+		// Alias-mode packing budget: split ExtendedRatio by budget (not by
+		// row count), select ext then base by cost, then let ext backfill any
+		// remaining budget. Total selected rows also obey Limit when > 0.
+		budget := opts.MaxTotalEntries
+		extBudget := 0
+		if opts.ExtendedRatio != nil && *opts.ExtendedRatio > 0 {
+			extBudget = int(float64(budget) * (*opts.ExtendedRatio))
+		}
+		extSelected, extUsed := selectRowsByBudget(extRows, extBudget, rowLimit(limit, 0))
+		baseSelected, baseUsed := selectRowsByBudget(baseRows, budget-extUsed, rowLimit(limit, len(extSelected)))
+
+		// Backfill with the remaining ext rows not consumed in step (b).
+		if rem := budget - extUsed - baseUsed; rem > 0 && len(extSelected) < len(extRows) {
+			rest := extRows[len(extSelected):]
+			extra, extraUsed := selectRowsByBudget(rest, rem, rowLimit(limit, len(extSelected)+len(baseSelected)))
+			extSelected = append(extSelected, extra...)
+			_ = extraUsed
+		}
+		selected = make([]WordInput, 0, len(baseSelected)+len(extSelected))
+		selected = append(selected, baseSelected...)
+		selected = append(selected, extSelected...)
+	} else if opts.Limit == nil || *opts.Limit <= 0 {
 		if opts.Limit != nil && *opts.Limit == 0 {
 			selected = nil
 		} else {

@@ -9,6 +9,10 @@ on:
         description: "Build, validate, and upload artifacts only (skip commit/push, release publish, and release cleanup)"
         type: boolean
         default: true
+      build_valias:
+        description: "Also build opt-in *-valias.dat variants (default false; schedule never builds variants)"
+        type: boolean
+        default: false
 
 concurrency:
   group: biweekly-build
@@ -65,6 +69,81 @@ jobs:
           echo "=== Canary 四维检查（结构/探针/计数/实机四维） ==="
           ./msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 
+      - name: Build valias variants (opt-in, gray)
+        if: github.event_name == 'workflow_dispatch' && inputs.build_valias
+        run: |
+          echo "=== 构建 opt-in 双编码变体（隔离于 .tmp/valias/，不生成 canary） ==="
+          mkdir -p .tmp/valias
+          ./msp-dict build-releases --input msp_full.txt --output-dir .tmp/valias \
+            --profiles lite,standard,full --v-alias --file-suffix -valias \
+            --summary .tmp/valias/build_summary_valias.json
+          # 校验和在变体目录内生成，内容仅为纯文件名（无 .tmp/valias/ 前缀）。
+          (cd .tmp/valias && sha256sum msp_lite-valias.dat msp_standard-valias.dat \
+             msp_full-valias.dat > SHA256SUMS-valias)
+          cp .tmp/valias/msp_lite-valias.dat .tmp/valias/msp_standard-valias.dat \
+             .tmp/valias/msp_full-valias.dat .tmp/valias/build_summary_valias.json \
+             .tmp/valias/SHA256SUMS-valias .
+
+      - name: Validate valias variants
+        if: github.event_name == 'workflow_dispatch' && inputs.build_valias
+        run: |
+          echo "=== 变体三档 validate（非 0 阻断） ==="
+          for f in msp_lite-valias.dat msp_standard-valias.dat msp_full-valias.dat; do
+            echo "--- $f"
+            ./msp-dict validate "$f"
+          done
+
+      - name: Valias structural assertions
+        if: github.event_name == 'workflow_dispatch' && inputs.build_valias
+        run: |
+          echo "=== 变体基础结构断言（aliases 占比 / lite ≤20万 / 计数一致） ==="
+          for prof in lite standard full; do
+            e=$(jq -r --arg p "$prof" '.profiles[] | select(.profile==$p) | .entries' build_summary_valias.json)
+            parsed=$(jq -r --arg p "$prof" '.profiles[] | select(.profile==$p) | .entries_parsed' build_summary_valias.json)
+            al=$(jq -r --arg p "$prof" '.profiles[] | select(.profile==$p) | .build.aliases' build_summary_valias.json)
+            sel=$(jq -r --arg p "$prof" '.profiles[] | select(.profile==$p) | .selected' build_summary_valias.json)
+            echo "$prof: entries=$e parsed=$parsed aliases=$al selected=$sel"
+            [ "$e" = "$parsed" ] || { echo "::error::$prof 计数漂移"; exit 1; }
+            [ "$al" -gt 0 ] || { echo "::error::$prof aliases 必须 >0"; exit 1; }
+            # 分母用变体自身选中行数（原始词条），使 lite/standard/full 均落在区间中段。
+            ratio=$(awk -v a="$al" -v s="$sel" 'BEGIN{printf "%.4f", a/s}')
+            awk -v r="$ratio" 'BEGIN{exit !(r>=0.12 && r<=0.22)}' || { echo "::error::$prof aliases 占比 $ratio 越界 [0.12,0.22]"; exit 1; }
+            if [ "$prof" = "lite" ]; then
+              [ "$e" -le 200000 ] || { echo "::error::lite 写入 $e > 200000"; exit 1; }
+            fi
+          done
+
+      - name: Valias same-track diff vs previous release
+        if: github.event_name == 'workflow_dispatch' && inputs.build_valias
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "=== 变体同轨 diff（上一版无变体时降级跳过；diff 非 0 阻断） ==="
+          TAG="v$(date -u +%Y.%m).01"
+          PREV_TAG=$(gh release list --repo ${{ github.repository }} --limit 10 \
+            --json tagName --jq "[.[] | select(.tagName != \"$TAG\")][0].tagName" || true)
+          if [ -z "$PREV_TAG" ] || [ "$PREV_TAG" = "null" ]; then
+            echo "没有上一版 release，跳过同轨 diff（冷启动降级）"
+            exit 0
+          fi
+          # 先查上一版资产列表：只有明确“不存在 msp_lite-valias.dat”才降级。
+          # 查询失败（网络/token）不降级，必须阻断以免静默漏检。
+          if ! ASSETS_JSON=$(gh release view "$PREV_TAG" --repo ${{ github.repository }} --json assets --jq '.assets[].name'); then
+            echo "::error::查询上一版资产列表失败（$PREV_TAG），不降级，阻断"
+            exit 1
+          fi
+          if ! echo "$ASSETS_JSON" | grep -qx 'msp_lite-valias.dat'; then
+            echo "上一版无 msp_lite-valias.dat（冷启动），降级跳过 diff"
+            exit 0
+          fi
+          # 资产存在：下载失败必须阻断（不降级）；diff 非 0（含 exit 2 门禁违例）自然阻断。
+          mkdir -p .tmp/prev-valias
+          gh release download "$PREV_TAG" --repo ${{ github.repository }} \
+            --pattern 'msp_lite-valias.dat' --dir .tmp/prev-valias || {
+            echo "::error::变体资产下载失败，不降级，阻断"; exit 1; }
+          ./msp-dict diff .tmp/prev-valias/msp_lite-valias.dat msp_lite-valias.dat \
+            --max-churn-pct 2.0 --max-short-flips 0
+
       - name: Upload DAT artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -79,6 +158,11 @@ jobs:
             build_summary.json
             build_summary_canary.json
             msp_full.meta.json
+            msp_lite-valias.dat
+            msp_standard-valias.dat
+            msp_full-valias.dat
+            build_summary_valias.json
+            SHA256SUMS-valias
           retention-days: 30
           if-no-files-found: warn
 
@@ -109,6 +193,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_VALIAS: ${{ inputs.build_valias }}
         run: |
           TAG="v$(date -u +%Y.%m).01"
           TITLE="$TAG"
@@ -128,11 +213,21 @@ jobs:
             echo "::warning::无法列出历史 release，本次正文不做对比"
           fi
 
+          NOTES_ARGS=("${PREV_ARGS[@]}")
+          # 主线校验和逐字不变；仅灰度开启变体时追加独立的 Experimental 小节与校验和文件。
+          if [ "${BUILD_VALIAS}" = "true" ] && [ -f build_summary_valias.json ]; then
+            NOTES_ARGS+=(--valias-summary build_summary_valias.json)
+          fi
           ./msp-dict gen-release-notes --tag "$TAG" --dat-dir . \
             --template docs/templates/release-notes-template.md --changelog .tmp/merge_changelog.md \
-            "${PREV_ARGS[@]}" --output release_notes.md
+            "${NOTES_ARGS[@]}" --output release_notes.md
           sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
           ASSETS="msp_lite.dat msp_standard.dat msp_full.dat SHA256SUMS"
+          if [ "${BUILD_VALIAS}" = "true" ] && [ -f msp_lite-valias.dat ]; then
+            # SHA256SUMS-valias 已由变体构建步骤在 .tmp/valias 内生成并拷到根目录，
+            # 此处仅追加资产，避免重复生成改变路径格式。
+            ASSETS="$ASSETS msp_lite-valias.dat msp_standard-valias.dat msp_full-valias.dat SHA256SUMS-valias"
+          fi
 
           if gh release view "$TAG" --repo ${{ github.repository }} > /dev/null 2>&1; then
             gh release edit "$TAG" --repo ${{ github.repository }} --title "$TITLE" --notes-file release_notes.md

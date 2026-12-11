@@ -15,6 +15,7 @@ type Profile struct {
 	ExtendedMaxWordUnits int     // Max UTF-16 units for extended words
 	ExtendedMinWordUnits int     // Min UTF-16 units for extended words
 	AliasV               bool    // Whether to derive jv/qv/xv/yv aliases (opt-in)
+	MaxTotalEntries      int     // Alias-mode packing budget; 0 disables (only applies when AliasV && > 0)
 }
 
 // Describe returns a human-readable summary of the profile.
@@ -68,6 +69,7 @@ var Profiles = map[string]Profile{
 		ExtendedMaxWordUnits: 5,
 		ExtendedMinWordUnits: 2,
 		AliasV:               false,
+		MaxTotalEntries:      200000,
 	},
 	"standard": {
 		Name:                 "standard",
@@ -80,6 +82,7 @@ var Profiles = map[string]Profile{
 		ExtendedMaxWordUnits: 5,
 		ExtendedMinWordUnits: 2,
 		AliasV:               false,
+		MaxTotalEntries:      0,
 	},
 	"full": {
 		Name:                 "full",
@@ -92,6 +95,7 @@ var Profiles = map[string]Profile{
 		ExtendedMaxWordUnits: 6,
 		ExtendedMinWordUnits: 2,
 		AliasV:               false,
+		MaxTotalEntries:      0,
 	},
 }
 

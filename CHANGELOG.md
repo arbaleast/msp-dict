@@ -10,8 +10,13 @@ All notable changes to this project will be documented in this file.
 - `format.VAliasCode` / `format.CanDeriveVAlias`：全替换（不做组合展开）、幂等、仅对不含 ASCII/全角拉丁字母的 CJK 词条派生。
 - `profile.Profile.AliasV` 字段，三档内置值均为 `false`。
 
+### Added
+- 双轨发布：CI 新增 `build_valias` 灰度开关（dispatch 默认 false，schedule 不构建变体），变体产物 `msp_<tier>-valias.dat` + `build_summary_valias.json` + `SHA256SUMS-valias` 隔离于 `.tmp/valias/`；主线三 DAT / `build_summary.json` / `SHA256SUMS` / README / Release Notes 逐字不变。
+- `build-releases --file-suffix` 变体命名；`gen-release-notes --valias-summary` 可选 Experimental 变体小节（仅 jv 实机验证、qv/xv/yv 待验证、精确匹配边界提示）。
+- `MaxTotalEntries` 打包预算（lite=200000）：`AliasV && >0` 时按成本（可别名词条记 2）拆分 ExtendedRatio 选词，余量不足立即停止，最终写入严格 ≤ 预算；canary 路径先扣 `len(probes)`。
+
 ### Docs
-- `specs/format.md` 新增 §3.5 与 AC-F22；`dev/build.md`、`dev/canary-testing.md`（含 `jv` 探针实机步骤）、`guide/custom-patch.md` 同步更新。
+- `specs/format.md` 新增 §3.5/§3.6 与 AC-F22/AC-F23；`dev/build.md`、`dev/canary-testing.md`、`guide/custom-patch.md`、`specs/diff.md`（AC-13 变体轨同轨 diff/冷启动）同步更新。
 
 ## [v2026.12.10] - 2026-12-10
 

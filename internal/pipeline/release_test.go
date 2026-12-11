@@ -337,11 +337,19 @@ func TestBuildReleasesVAliasCanaryExceedsLimit(t *testing.T) {
 	}
 	rec := sum["profiles"].([]any)[0].(map[string]any)
 	entries, _ := rec["entries"].(float64)
-	if entries != 400000 {
-		t.Fatalf("entries = %v, want 400000 (200000 originals + 200000 aliases)", entries)
+	// With lite.MaxTotalEntries=200000 the packing budget now caps the total,
+	// even with aliases + canary probes. This replaces the old "exceeds limit"
+	// expectation (which was the pre-budget behavior).
+	if entries > 200000 {
+		t.Fatalf("entries = %v, want <= 200000 (MaxTotalEntries budget)", entries)
 	}
-	if selected, _ := rec["selected"].(float64); selected != 200000 {
-		t.Fatalf("selected = %v, want 200000", selected)
+	if entries <= 0 {
+		t.Fatalf("entries = %v, want > 0", entries)
+	}
+	if build, ok := rec["build"].(map[string]any); !ok {
+		t.Fatalf("missing build stats: %T", rec["build"])
+	} else if aliases, _ := build["aliases"].(float64); aliases <= 0 {
+		t.Fatalf("aliases = %v, want > 0 under --v-alias", aliases)
 	}
 
 	manifestRaw, err := os.ReadFile(filepath.Join(distDir, "msp_lite_canary.json"))
@@ -355,19 +363,15 @@ func TestBuildReleasesVAliasCanaryExceedsLimit(t *testing.T) {
 	total, _ := manifest["total_entry_count"].(float64)
 	normal, _ := manifest["normal_entry_count"].(float64)
 	canarySelected, _ := manifest["selected_entry_count"].(float64)
-	if canarySelected != 199998 {
-		t.Fatalf("selected_entry_count = %v, want 199998 (limit minus probes)", canarySelected)
+	if canarySelected <= 0 || canarySelected > 200000 {
+		t.Fatalf("selected_entry_count = %v, want in (0, 200000]", canarySelected)
 	}
-	if normal != 399996 {
-		t.Fatalf("normal_entry_count = %v, want 399996", normal)
+	// Canary deducts len(probes) from the budget so the final total (incl.
+	// probes) must also stay within the cap.
+	if total > 200000 {
+		t.Fatalf("canary total_entry_count = %v, want <= 200000 (budget minus probes)", total)
 	}
-	if total != 399998 {
-		t.Fatalf("total_entry_count = %v, want 399998", total)
-	}
-	if total <= 200000 {
-		t.Fatalf("canary total_entry_count = %v, want > limit 200000 when aliases are added", total)
-	}
-	if normal == canarySelected {
-		t.Fatalf("normal_entry_count must differ from selected_entry_count under --v-alias (both %v)", normal)
+	if normal > total || total-normal != 2 {
+		t.Fatalf("normal=%v total=%v, want exactly 2 canary probes", normal, total)
 	}
 }

@@ -33,12 +33,12 @@ download → merge → build-releases / build → validate / check-canary → ge
 |---|---|---|
 | `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误 |
 | `merge` | `--cache .cache`、`--output .tmp`、`--changelog CHANGELOG.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [specs/B2_RANKING.md](../specs/b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
-| `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false`、`--v-alias=false` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误 |
+| `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false`、`--v-alias=false`、`--file-suffix ""` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误；`--file-suffix` 用于变体产物命名（如 `-valias`） |
 | `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`）、`--v-alias=false` | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
 | `validate` | `<file.dat>`、`--json=false`、`--n 5`、`--strict=false` | `0` 通过；`2` 格式错误；`3` 文件损坏；`4` 内容违规（`--strict` 下含告警也返回 `4`） |
 | `check-canary` | `<file.dat>`、`--manifest <file.json>`（必填）、`--json=false` | `0` 通过；`1` 任一维度失败（`STRUCT`/`CANARY`/`MANIFEST`）；`2` 参数错误 |
-| `gen-release-notes` | `--tag ""`、`--dat-dir .`、`--previous-body ""`、`--changelog CHANGELOG.md`、`--template docs/templates/release-notes-template.md`、`--output release_notes.md`、`--no-compare=false` | `0` 成功；`1` DAT 缺失/解析或模板校验失败；`2` 参数错误 |
+| `gen-release-notes` | `--tag ""`、`--dat-dir .`、`--previous-body ""`、`--changelog CHANGELOG.md`、`--template docs/templates/release-notes-template.md`、`--output release_notes.md`、`--no-compare=false`、`--valias-summary ""` | `0` 成功；`1` DAT 缺失/解析或模板校验失败；`2` 参数错误；`--valias-summary` 可选，传入且文件存在时追加 Experimental 变体小节，不传时正文逐字不变 |
 | `update-readme` | `--root .`、`--readme ""`（默认 `<root>/README.md`） | `0` 成功；`1` 无可用 DAT/摘要或锚点缺失；`2` 参数错误 |
 
 > **注意**：`validate --strict` 仅用于本地或按需严格卡口；`.github/workflows/biweekly-build.yml` 实际执行 `./msp-dict validate "$f"`（不带 `--strict`）。`download`/`merge` 的 `--strict-ext` 用于控制扩展源缺失时是否阻断流程。
@@ -93,7 +93,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 **`--v-alias`（默认 `false`）**：开启后在候选位分配**之后**为含 `ju/qu/xu/yu` 子串的词条派生 `jv/qv/xv/yv` 别名（`jue→jve`、`juan→jvan` 一并派生；规则与位次守卫见 [specs/FORMAT.md](../specs/format.md) §3.5）。需要记住的语义：
 
 - **配额顺序**：`Limit` 只在 `AddFromTextFile` 选词阶段生效，别名在选词之后展开，因此**不挤占原始配额**；`BuildStats.Accepted` 含别名，`BuildStats.Aliases` 单独计数（最终写入的别名条数，被截断的不计），二者差值为原始写入数。
-- **lite 总量提醒**：实测 `lite` 选中 199,570 条中约 29,842 条（15.0%）可派生别名，全开约 229k，会突破 20 万红线；开启前应下调 `--limit`（约 173,000）或只对 `standard`/`full` 开启。
+- **lite 20 万预算**：`lite` profile 配置 `MaxTotalEntries=200000`，开启 `--v-alias` 时选词阶段按“成本预算”约束（普通词条成本 1、可派生别名词条成本 2，按预算拆分 `ExtendedRatio`，余量不足立即停止），确保最终写入严格 ≤ 20 万条；详见 [specs/FORMAT.md](../specs/format.md) §3.6。未配置预算或 `AliasV=false` 时走原配额路径、零行为变化。旧口径“实测约 229k 会破线”仅针对**不启用预算**的裸 `--v-alias`。
 - **Canary 组合提醒**：`--with-canary --v-alias` 同时开启时，探针预留仍是 `limit - len(probes)`，而别名在选词后追加，`msp_lite_canary.dat` 的 `total_entry_count` 会超过档位上限，`selected_entry_count` 不再等于 `normal_entry_count`（AC-B13 的不变式只在未开 `--v-alias` 时成立）。
 - **默认零回归**：三档内置 profile 的 `AliasV` 全为 `false`，未显式传 `--v-alias` 时 `.dat` 产物逐字节不变；`build_summary.json` 的 `build` 对象会多一个 `"aliases": 0` 键（JSON 侧非逐字节一致）。
 
@@ -105,6 +105,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 ### 3.5 发版与清理策略
 
 - **`SHA256SUMS`**：CI 在 `biweekly-build.yml:134` 直接通过 shell `sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS` 生成（标准双空格格式，固定三行顺序；不含 `msp_win10.dat` 或 Canary）。
+- **变体双轨产物**（`build_valias=true` 时）：主线三 DAT + `build_summary.json` + `SHA256SUMS` **固定不变**；变体在 `.tmp/valias/` 隔离构建，产物为 `msp_{lite,standard,full}-valias.dat` + `build_summary_valias.json`，校验和单独生成 `SHA256SUMS-valias` 并加入上传资产。变体命名由 `--file-suffix -valias` 决定；未传时主线文件名零变化。
 - **周期 Release 清理**：`biweekly-build.yml:149-150` 仅筛选匹配正则 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$` 的 Release，按 `createdAt` 保留最近 3 个并删除更早版本，彻底豁免 `v2.0.0` 等 SemVer 标签。
 
 ---

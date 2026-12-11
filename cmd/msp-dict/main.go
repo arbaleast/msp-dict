@@ -482,6 +482,7 @@ func cmdBuild(args []string) int {
 	manifestPath := fs.String("manifest", "", "Canary manifest 输出路径")
 	rankMode := fs.String("rank-mode", "frequency", "排序模式: frequency|position")
 	vAlias := fs.Bool("v-alias", false, "为 ju/qu/xu/yu 额外生成 jv/qv/xv/yv 别名（默认关闭）")
+	maxTotalEntries := fs.Int("max-total-entries", -1, "别名模式打包预算上界（仅 --v-alias 时生效；<0=用 profile 值，0=禁用）")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}
@@ -530,6 +531,14 @@ func cmdBuild(args []string) int {
 		exclSingle = prof.ExcludeSingle
 	}
 
+	maxTotal := *maxTotalEntries
+	if maxTotal < 0 {
+		maxTotal = 0
+		if prof != nil {
+			maxTotal = prof.MaxTotalEntries
+		}
+	}
+
 	var probes []mschxudp.CanaryProbe
 	if *withCanary {
 		var err error
@@ -544,6 +553,14 @@ func cmdBuild(args []string) int {
 				adj = 0
 			}
 			limitPtr = &adj
+		}
+		// Canary probes are appended via AddWord outside selection; deduct them
+		// from the packing budget so total entries stay <= MaxTotalEntries.
+		if maxTotal > 0 {
+			maxTotal -= len(probes)
+			if maxTotal < 0 {
+				maxTotal = 0
+			}
 		}
 	}
 
@@ -573,6 +590,7 @@ func cmdBuild(args []string) int {
 		ExtendedRatio:        extRatioPtr,
 		ExtendedMaxWordUnits: extMax,
 		ExtendedMinWordUnits: extMin,
+		MaxTotalEntries:      maxTotal,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "读取失败: %v\n", err)
@@ -890,6 +908,7 @@ func cmdBuildReleases(args []string) int {
 	canaryOnly := fs.Bool("canary-only", false, "只构建 canary 词库")
 	noValidate := fs.Bool("no-validate", false, "跳过校验")
 	vAlias := fs.Bool("v-alias", false, "为 ju/qu/xu/yu 额外生成 jv/qv/xv/yv 别名（默认关闭）")
+	fileSuffix := fs.String("file-suffix", "", "产物文件名后缀（如 -valias；默认空，主线文件名不变）")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}
@@ -910,6 +929,7 @@ func cmdBuildReleases(args []string) int {
 		CanaryOnly:  *canaryOnly,
 		NoValidate:  *noValidate,
 		VAlias:      *vAlias,
+		FileSuffix:  *fileSuffix,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "构建发布产物失败: %v\n", err)
 		return 1
@@ -942,17 +962,19 @@ func cmdGenReleaseNotes(args []string) int {
 	tmpl := fs.String("template", filepath.Join("docs", "templates", "release-notes-template.md"), "模板路径")
 	output := fs.String("output", "release_notes.md", "输出文件路径")
 	noCompare := fs.Bool("no-compare", false, "不对比上一版")
+	valiasSummary := fs.String("valias-summary", "", "变体摘要 JSON 路径（可选；存在时追加 Experimental 变体小节）")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}
 	if err := pipeline.GenReleaseNotes(pipeline.ReleaseNotesOptions{
-		Tag:          *tag,
-		DatDir:       *datDir,
-		PreviousBody: *prevBody,
-		Changelog:    *changelog,
-		Template:     *tmpl,
-		Output:       *output,
-		NoCompare:    *noCompare,
+		Tag:           *tag,
+		DatDir:        *datDir,
+		PreviousBody:  *prevBody,
+		Changelog:     *changelog,
+		Template:      *tmpl,
+		Output:        *output,
+		NoCompare:     *noCompare,
+		VAliasSummary: *valiasSummary,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "生成 Release Notes 失败: %v\n", err)
 		return 1
