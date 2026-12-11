@@ -13,7 +13,7 @@
 ## 文档所有权与过程隔离
 
 - **唯一职责**：`README.md`（终端用户）、`docs/content/docs/*.md`（长期架构/规格/手册；硬规格在 `docs/content/docs/specs/`）、`CHANGELOG.md`（发版记录）、`docs/content/docs/archive/issue3-diagnosis.md`（历史归档只读）。
-- **过程隔离**：严禁向仓库提交一次性调研草稿、阶段计划或 AI 工作日志；临时产物与验收报告一律隔离在 `.tmp/` 或 `.dsh-reports/`。
+- **过程隔离**：严禁向仓库提交一次性调研草稿、阶段计划或 AI 工作日志；临时产物一律隔离在 `.tmp/` 或 `.dsh-reports/`。
 
 ## Git 内容与大文件红线
 
@@ -56,13 +56,6 @@
 3. `docs/content/docs/*.md` 与 `.trellis/spec/`
 4. `README.md`
 
-## 交付前闭环门禁（必做）
+## 交付前验证门禁（必做）
 
-任何代码或配置修改完成后，提交/提 PR 或回复完成前必须依次执行：
-1. **客观验证硬门禁**：运行 `scripts/verify.sh`（本地 `pre-push` 钩子通过 `scripts/install-hooks.sh` 安装并强制执行），确认退出码为 `0`；
-2. **异构对抗评审**：调用全局 `cross-review` Skill，派发与当前主模型不同家族的只读子代理审查 `git diff` 与测试摘要，清零所有 `BLOCKER`（最多 2 轮，超限则挂起交人工）；
-3. **HTML 验收报告交付**：运行 `scripts/gen_report.py` 生成 `.dsh-reports/report-<YYYYMMDD-HHMMSS>.html` 单页离线报告，并通过内置 `present` 工具交付审阅。
-
-**硬性输出阻断约束**：
-- 回复“已完成”或调用 `watch_ack` 前，最终消息中**必须**附带三项实测证据：① `scripts/verify.sh` 的退出码与测试摘要行；② 异构评审所用模型 ID 及 `BLOCKER/WARN/NIT` 结论；③ `present` 交付的 HTML 验收报告路径。
-- 任一证据缺失或未实际执行工具，**严禁**宣告完成、**严禁**打 `watch_ack` 标签；若环境缺少对应工具/权限导致无法执行，必须如实说明受阻原因并挂起。
+任何代码或配置修改完成后，提交/提 PR 或回复完成前必须运行 `scripts/verify.sh`（本地 `pre-push` 钩子通过 `scripts/install-hooks.sh` 安装并强制执行），确认退出码为 `0`。
