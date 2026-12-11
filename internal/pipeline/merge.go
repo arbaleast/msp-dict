@@ -53,6 +53,8 @@ const (
 	FreqModeB1 = "b1"
 	// FreqModeB2 开启中位数锚点对齐。
 	FreqModeB2 = "b2"
+	// DefaultMergeChangelogPath 是 merge 的默认统计输出路径，避免覆盖仓库根 CHANGELOG.md。
+	DefaultMergeChangelogPath = ".tmp/merge_changelog.md"
 )
 
 // NormalizeFreqMode 校验并归一化 --freq-mode 取值；空串等同 b1。
@@ -122,6 +124,7 @@ type RawEntry struct {
 
 // ParseRimeContent parses Rime dict text into (word, pinyin, freq) entries.
 func ParseRimeContent(content string) ([]RawEntry, error) {
+	content = strings.TrimPrefix(content, "\ufeff")
 	var entries []RawEntry
 	scanner := bufio.NewScanner(strings.NewReader(content))
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
@@ -135,7 +138,7 @@ func ParseRimeContent(content string) ([]RawEntry, error) {
 			word := strings.TrimSpace(parts[0])
 			py := strings.TrimSpace(parts[1])
 			freq, err := strconv.Atoi(strings.TrimSpace(parts[len(parts)-1]))
-			if err != nil || freq < 0 || word == "" {
+			if err != nil || freq < 0 || word == "" || !utf8.ValidString(word) {
 				continue
 			}
 			entries = append(entries, RawEntry{Word: word, Pinyin: py, Freq: freq})
@@ -143,7 +146,7 @@ func ParseRimeContent(content string) ([]RawEntry, error) {
 			word := strings.TrimSpace(parts[0])
 			second := strings.TrimSpace(parts[1])
 			if second != "" && !hasDigit(second) {
-				if word != "" {
+				if word != "" && utf8.ValidString(word) {
 					r, _ := utf8.DecodeRuneInString(word)
 					if r >= 0x4E00 {
 						entries = append(entries, RawEntry{Word: word, Pinyin: second, Freq: 1})
@@ -151,7 +154,7 @@ func ParseRimeContent(content string) ([]RawEntry, error) {
 				}
 			} else {
 				freq, err := strconv.Atoi(second)
-				if err != nil || freq < 0 || word == "" {
+				if err != nil || freq < 0 || word == "" || !utf8.ValidString(word) {
 					continue
 				}
 				entries = append(entries, RawEntry{Word: word, Pinyin: "", Freq: freq})
@@ -188,6 +191,7 @@ func FlattenConstantFreq(filename string, entries []RawEntry) []RawEntry {
 
 // ParseExtendedDict parses fcitx5/rime exported extended YAML dictionaries.
 func ParseExtendedDict(content string) ([]RawEntry, error) {
+	content = strings.TrimPrefix(content, "\ufeff")
 	var entries []RawEntry
 	inBody := false
 	scanner := bufio.NewScanner(strings.NewReader(content))
@@ -222,7 +226,7 @@ func ParseExtendedDict(content string) ([]RawEntry, error) {
 // CleanExtended filters extended entries to pure CJK, 2..6 UTF-16 units, valid normalized pinyin.
 func CleanExtended(word, pinyin string) (string, bool) {
 	word = strings.TrimSpace(word)
-	if word == "" || !cjkOnlyRe.MatchString(word) {
+	if word == "" || !utf8.ValidString(word) || !cjkOnlyRe.MatchString(word) {
 		return "", false
 	}
 	units := format.UTF16Units(word)
@@ -444,9 +448,13 @@ func MergeExtended(baseMerged, extEntries []RawEntry, charWeight map[rune]float6
 	pinyinCount := make(map[string]int)
 	for _, item := range baseMerged {
 		code := format.NormalizePinyin(item.Pinyin)
-		existing[pairKey{word: item.Word, code: code}] = struct{}{}
-		if code != "" {
-			pinyinCount[code]++
+		if code == "" {
+			continue
+		}
+		pinyinCount[code]++
+		// A-safe 只承认可落盘基础行（与 BuildBaseReadings 同口径）。
+		if item.Freq >= WritableMinFreq {
+			existing[pairKey{word: item.Word, code: code}] = struct{}{}
 		}
 	}
 
@@ -781,6 +789,7 @@ func RunMerge(opts MergeOptions) (int, error) {
 				if opts.StrictExt {
 					return 0, fmt.Errorf("缺少扩展源 %s", spec.Filename)
 				}
+				warnf("Warning: 扩展源 %s 缺失或为空（已跳过）\n", spec.Filename)
 				continue
 			}
 			parsedExt, parseErr := ParseExtendedDict(string(data))
@@ -801,14 +810,17 @@ func RunMerge(opts MergeOptions) (int, error) {
 			}
 		}
 
-		scelMatches, _ := filepath.Glob(filepath.Join(opts.CacheDir, "scel", "*.scel"))
+		scelMatches, globErr := filepath.Glob(filepath.Join(opts.CacheDir, "scel", "*.scel"))
+		if globErr != nil {
+			return 0, fmt.Errorf("扫描 SCEL 目录失败: %w", globErr)
+		}
 		for _, scelPath := range scelMatches {
 			sp := crawler.NewScelParser()
 			if _, err := sp.Load(scelPath); err != nil {
 				if opts.StrictExt {
-					return 0, err
+					return 0, fmt.Errorf("解析 SCEL %s 失败: %w", filepath.Base(scelPath), err)
 				}
-				fmt.Fprintf(os.Stderr, "Warning: 跳过损坏 SCEL %s: %v\n", filepath.Base(scelPath), err)
+				warnf("Warning: 跳过损坏 SCEL %s: %v\n", filepath.Base(scelPath), err)
 				continue
 			}
 			rel, _ := filepath.Rel(opts.CacheDir, scelPath)
@@ -832,43 +844,73 @@ func RunMerge(opts MergeOptions) (int, error) {
 	}
 
 	outPath := filepath.Join(opts.OutputDir, "msp_full.txt")
-	f, err := os.Create(outPath)
+	usableCount, err := writeFullTextAtomic(outPath, merged)
 	if err != nil {
 		return 0, err
 	}
-	w := bufio.NewWriter(f)
-	usableCount := 0
-	for _, e := range merged {
-		if e.Pinyin == "" || e.Freq < WritableMinFreq {
-			continue
-		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", e.Word, e.Pinyin, e.Freq, e.Source)
-		usableCount++
-	}
-	if err := w.Flush(); err != nil {
-		_ = f.Close()
-		return 0, err
-	}
-	_ = f.Close()
 
 	if err := writeMergeMetadata(opts.OutputDir, opts.CacheDir, usedBase, len(merged), usableCount, usedExt, mergeStats, freqMode, alignment); err != nil {
 		return 0, err
 	}
 	if opts.ChangelogPath != "" {
-		_ = writeMergeChangelog(opts.ChangelogPath, len(merged), usableCount)
+		if err := writeMergeChangelog(opts.ChangelogPath, len(merged), usableCount); err != nil {
+			return 0, err
+		}
+	}
+	return usableCount, nil
+}
+
+// writeFullTextAtomic writes msp_full.txt through a same-directory .part file.
+func writeFullTextAtomic(outPath string, merged []RawEntry) (int, error) {
+	part := outPath + ".part"
+	f, err := os.Create(part)
+	if err != nil {
+		return 0, err
+	}
+	cleanup := func() {
+		_ = f.Close()
+		_ = os.Remove(part)
+	}
+	w := bufio.NewWriter(f)
+	usableCount := 0
+	for _, e := range merged {
+		py := format.NormalizePinyin(e.Pinyin)
+		if py == "" || e.Freq < WritableMinFreq {
+			continue
+		}
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%d\t%s\n", e.Word, py, e.Freq, e.Source); err != nil {
+			cleanup()
+			return 0, err
+		}
+		usableCount++
+	}
+	if err := w.Flush(); err != nil {
+		cleanup()
+		return 0, err
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(part)
+		return 0, err
+	}
+	if err := os.Rename(part, outPath); err != nil {
+		_ = os.Remove(part)
+		return 0, err
 	}
 	return usableCount, nil
 }
 
 func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCount, usableCount int, extFiles []string, mergeStats map[string]int, freqMode string, alignment *FreqAlignment) error {
 	sources := make([]map[string]any, 0)
-	addSource := func(name, kind string) {
+	addSource := func(name, kind string) error {
 		p := filepath.Join(cacheDir, name)
 		info, err := os.Stat(p)
 		if err != nil || info.Size() == 0 {
-			return
+			return nil
 		}
-		sha := sha256File(p)
+		sha, err := sha256File(p)
+		if err != nil {
+			return fmt.Errorf("计算 %s 摘要失败: %w", name, err)
+		}
 		item := map[string]any{
 			"file":        name,
 			"size_bytes":  info.Size(),
@@ -879,18 +921,27 @@ func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCo
 			item["kind"] = kind
 		}
 		sources = append(sources, item)
+		return nil
 	}
 	for _, n := range baseFiles {
-		addSource(n, "")
+		if err := addSource(n, ""); err != nil {
+			return err
+		}
 	}
 	for _, n := range extFiles {
-		addSource(n, "extended")
+		if err := addSource(n, "extended"); err != nil {
+			return err
+		}
 	}
 
 	outPath := filepath.Join(outputDir, "msp_full.txt")
-	var outSize int64
-	if info, err := os.Stat(outPath); err == nil {
-		outSize = info.Size()
+	info, err := os.Stat(outPath)
+	if err != nil {
+		return fmt.Errorf("读取 %s 失败: %w", outPath, err)
+	}
+	outSHA, err := sha256File(outPath)
+	if err != nil {
+		return fmt.Errorf("计算输出摘要失败: %w", err)
 	}
 	payload := map[string]any{
 		"format":           "msp-dict-merge-metadata/1",
@@ -902,8 +953,8 @@ func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCo
 		"sources":          sources,
 		"output": map[string]any{
 			"file":       "msp_full.txt",
-			"size_bytes": outSize,
-			"sha256":     sha256File(outPath),
+			"size_bytes": info.Size(),
+			"sha256":     outSHA,
 		},
 	}
 	if alignment != nil {
@@ -922,23 +973,41 @@ func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCo
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(outputDir, "msp_full.meta.json"), b, 0o644)
+	return writeFileAtomic(filepath.Join(outputDir, "msp_full.meta.json"), b, 0o644)
 }
 
 func writeMergeChangelog(path string, mergedCount, usableCount int) error {
 	today := time.Now().Format("2006-01-02")
 	content := fmt.Sprintf("# 更新日志\n\n## %s\n\n| 指标 | 数值 |\n|---|---:|\n| 去重后总词条 | %d |\n| 可写入 DAT（有拼音） | %d |\n",
 		today, mergedCount, usableCount)
-	return os.WriteFile(path, []byte(content), 0o644)
+	return writeFileAtomic(path, []byte(content), 0o644)
 }
 
-func sha256File(path string) string {
+// writeFileAtomic writes data through a same-directory .part file and renames it.
+func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	part := path + ".part"
+	if err := os.WriteFile(part, data, perm); err != nil {
+		return err
+	}
+	if err := os.Rename(part, path); err != nil {
+		_ = os.Remove(part)
+		return err
+	}
+	return nil
+}
+
+func sha256File(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	defer f.Close()
 	h := sha256.New()
-	_, _ = io.Copy(h, f)
-	return hex.EncodeToString(h.Sum(nil))
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

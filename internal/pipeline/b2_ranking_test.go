@@ -227,7 +227,7 @@ func TestAC_B2_08_ZeroAnchorsUsesPrior(t *testing.T) {
 	if row["final_k"].(float64) != float64(PriorK) {
 		t.Fatalf("final_k = %v, want %d", row["final_k"], PriorK)
 	}
-	if !strings.Contains(string(full), "独有词\tdu you ci\t7\tbase") {
+	if !strings.Contains(string(full), "独有词\tduyouci\t7\tbase") {
 		t.Fatalf("unscaled source freq must stay 7:\n%s", full)
 	}
 }
@@ -245,7 +245,7 @@ func TestAC_B2_09_ConstantSourcesExempt(t *testing.T) {
 			t.Fatalf("%s role = %v, want exempt", name, row["role"])
 		}
 	}
-	if !strings.Contains(string(full), "腾讯词\tteng xun ci\t1\tbase") {
+	if !strings.Contains(string(full), "腾讯词\ttengxunci\t1\tbase") {
 		t.Fatalf("exempt source freq must stay 1:\n%s", full)
 	}
 }
@@ -279,7 +279,7 @@ func TestAC_B2_11_ZeroAndFloor(t *testing.T) {
 	if strings.Contains(string(full), "零频词") {
 		t.Fatal("zero-frequency rows must not be written to msp_full.txt")
 	}
-	if !strings.Contains(string(full), "低频词\tdi pin ci\t1\tbase") {
+	if !strings.Contains(string(full), "低频词\tdipinci\t1\tbase") {
 		t.Fatalf("freq=1 row must survive with >= 1:\n%s", full)
 	}
 }

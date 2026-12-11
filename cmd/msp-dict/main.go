@@ -871,7 +871,7 @@ func cmdMerge(args []string) int {
 	fs := flag.NewFlagSet("merge", flag.ContinueOnError)
 	cacheDir := fs.String("cache", ".cache", "缓存目录")
 	outputDir := fs.String("output", ".tmp", "输出目录")
-	changelog := fs.String("changelog", "CHANGELOG.md", "CHANGELOG 输出路径")
+	changelog := fs.String("changelog", pipeline.DefaultMergeChangelogPath, "CHANGELOG 输出路径")
 	noExt := fs.Bool("no-extended", false, "仅合并基础源")
 	strictExt := fs.Bool("strict-ext", false, "扩展源缺失视为失败")
 	freqMode := fs.String("freq-mode", pipeline.FreqModeB1, "词频口径: b1 (默认) | b2 (跨源对齐)")

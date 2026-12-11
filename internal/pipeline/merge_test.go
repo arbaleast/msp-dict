@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -234,12 +235,22 @@ func TestRunMergeNoExtendedAndStrictExt(t *testing.T) {
 		t.Error("NoExtended=true must not include extended entries")
 	}
 
-	// AC-B09: StrictExt=true must fail on corrupt .scel file
+	// AC-M14：先补齐两个扩展 YAML，确保错误确实来自损坏的 SCEL 而不是缺源。
+	_ = os.WriteFile(filepath.Join(cacheDir, "ext-moegirl.dict.yaml"),
+		[]byte("---\nname: moegirl\n...\n萌娘词\tmeng niang ci\n"), 0o644)
 	scelDir := filepath.Join(cacheDir, "scel")
 	_ = os.MkdirAll(scelDir, 0o755)
 	_ = os.WriteFile(filepath.Join(scelDir, "corrupt.scel"), []byte("bad-scel-header"), 0o644)
-	if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, StrictExt: true}); err == nil {
+
+	if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir}); err != nil {
+		t.Fatalf("non-strict corrupt SCEL should warn and continue: %v", err)
+	}
+	_, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, StrictExt: true})
+	if err == nil {
 		t.Fatal("StrictExt=true should fail on corrupt .scel")
+	}
+	if !strings.Contains(err.Error(), "SCEL") || !strings.Contains(err.Error(), "corrupt.scel") {
+		t.Fatalf("error must point at SCEL parsing, got %v", err)
 	}
 }
 
@@ -357,4 +368,199 @@ func TestAC_M_metaSourcesEmptyIsArray(t *testing.T) {
 	if strings.Contains(string(raw), "\"sources\": null") {
 		t.Fatal("sources must not serialize as null")
 	}
+}
+
+func TestAC_M04_ThreeColumnNegativeFreq(t *testing.T) {
+	entries, err := ParseRimeContent("好\tci\t-1\n中国\tzhong guo\t1\n")
+	if err != nil {
+		t.Fatalf("ParseRimeContent failed: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Word != "中国" {
+		t.Fatalf("3-column negative freq must be skipped, got %+v", entries)
+	}
+}
+
+func TestAC_M05_CrossSourceMaxFreq(t *testing.T) {
+	merged := MergeBase([][]RawEntry{
+		{{Word: "中国", Pinyin: "zhong guo", Freq: 100}},
+		{{Word: "中国", Pinyin: "zhong guo", Freq: 500}},
+	})
+	if len(merged) != 1 || merged[0].Freq != 500 {
+		t.Fatalf("word-level max across sources must win, got %+v", merged)
+	}
+}
+
+func writeBaseFixtures(t *testing.T, cacheDir, baseContent string) {
+	t.Helper()
+	for _, name := range MergeBaseFiles {
+		if OptionalMergeFiles[name] {
+			continue
+		}
+		content := "中国\tzhong guo\t100\n"
+		if name == "rime-ice_base.txt" {
+			content = baseContent
+		}
+		if err := os.WriteFile(filepath.Join(cacheDir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func captureWarnings(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	old := warnWriter
+	buf := &bytes.Buffer{}
+	warnWriter = buf
+	t.Cleanup(func() { warnWriter = old })
+	return buf
+}
+
+func TestAC_M20_ChangelogDefaultAndWriteFailure(t *testing.T) {
+	if DefaultMergeChangelogPath != ".tmp/merge_changelog.md" {
+		t.Fatalf("default changelog = %q", DefaultMergeChangelogPath)
+	}
+	cacheDir := t.TempDir()
+	writeBaseFixtures(t, cacheDir, "中国\tzhong guo\t100\n")
+
+	outDir := t.TempDir()
+	nested := filepath.Join(outDir, "logs", "merge_changelog.md")
+	if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, ChangelogPath: nested, NoExtended: true}); err != nil {
+		t.Fatalf("nested changelog should be created: %v", err)
+	}
+	if _, err := os.Stat(nested); err != nil {
+		t.Fatalf("changelog missing: %v", err)
+	}
+
+	blocker := filepath.Join(outDir, "blocker")
+	if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	badPath := filepath.Join(blocker, "changelog.md")
+	if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, ChangelogPath: badPath, NoExtended: true}); err == nil {
+		t.Fatal("changelog write failure must be returned")
+	}
+}
+
+func TestAC_M21_AtomicOutputsAndSHAErrors(t *testing.T) {
+	cacheDir := t.TempDir()
+	writeBaseFixtures(t, cacheDir, "中国\tzhong guo\t100\n")
+
+	t.Run("success_no_part", func(t *testing.T) {
+		outDir := t.TempDir()
+		if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, NoExtended: true}); err != nil {
+			t.Fatalf("RunMerge failed: %v", err)
+		}
+		parts, _ := filepath.Glob(filepath.Join(outDir, "*.part"))
+		if len(parts) != 0 {
+			t.Fatalf("leftover .part files: %v", parts)
+		}
+	})
+
+	t.Run("txt_rename_failure_cleans_part", func(t *testing.T) {
+		outDir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(outDir, "msp_full.txt"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, NoExtended: true}); err == nil {
+			t.Fatal("rename onto a directory must fail")
+		}
+		parts, _ := filepath.Glob(filepath.Join(outDir, "*.part"))
+		if len(parts) != 0 {
+			t.Fatalf("leftover .part files: %v", parts)
+		}
+	})
+
+	t.Run("meta_rename_failure_cleans_part", func(t *testing.T) {
+		outDir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(outDir, "msp_full.meta.json"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, NoExtended: true}); err == nil {
+			t.Fatal("meta rename onto a directory must fail")
+		}
+		parts, _ := filepath.Glob(filepath.Join(outDir, "*.part"))
+		if len(parts) != 0 {
+			t.Fatalf("leftover .part files: %v", parts)
+		}
+	})
+
+	if _, err := sha256File(filepath.Join(cacheDir, "missing.txt")); err == nil {
+		t.Fatal("sha256File must return an error for a missing file")
+	}
+}
+
+func TestAC_M22_NormalizeAndEncoding(t *testing.T) {
+	t.Run("normalized_output_and_bom", func(t *testing.T) {
+		cacheDir := t.TempDir()
+		writeBaseFixtures(t, cacheDir, "\ufeff中国\tzhong guo\t100\n")
+		if err := os.WriteFile(filepath.Join(cacheDir, "ext-zhwiki.dict.yaml"),
+			[]byte("---\nname: zhwiki\n...\n明日方舟\tming ri fang zhou\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		outDir := t.TempDir()
+		if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir}); err != nil {
+			t.Fatalf("RunMerge failed: %v", err)
+		}
+		full, _ := os.ReadFile(filepath.Join(outDir, "msp_full.txt"))
+		text := string(full)
+		if !strings.Contains(text, "中国\tzhongguo\t100\tbase") {
+			t.Fatalf("base pinyin must be normalized:\n%s", text)
+		}
+		if !strings.Contains(text, "明日方舟\tmingrifangzhou\t1\twiki") {
+			t.Fatalf("extended pinyin must be normalized:\n%s", text)
+		}
+		if strings.Contains(text, "\ufeff") || strings.Contains(text, "zhong guo") {
+			t.Fatalf("BOM/spaced pinyin leaked into output:\n%s", text)
+		}
+	})
+
+	t.Run("invalid_utf8_row_skipped", func(t *testing.T) {
+		cacheDir := t.TempDir()
+		writeBaseFixtures(t, cacheDir, "坏\xff\tbad\t1\n中国\tzhong guo\t1\n")
+		outDir := t.TempDir()
+		if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir, NoExtended: true}); err != nil {
+			t.Fatalf("RunMerge failed: %v", err)
+		}
+		full, _ := os.ReadFile(filepath.Join(outDir, "msp_full.txt"))
+		text := string(full)
+		if strings.Contains(text, "坏") {
+			t.Fatalf("invalid UTF-8 row must be skipped:\n%s", text)
+		}
+		if !strings.Contains(text, "中国\tzhongguo\t100\tbase") {
+			t.Fatalf("valid row missing:\n%s", text)
+		}
+	})
+}
+
+func TestAC_M23_ExistingWritableOnlyAndExtWarning(t *testing.T) {
+	t.Run("freq0_base_does_not_block_ext", func(t *testing.T) {
+		cacheDir := t.TempDir()
+		writeBaseFixtures(t, cacheDir, "同词\ttong ci\t0\n中国\tzhong guo\t100\n")
+		if err := os.WriteFile(filepath.Join(cacheDir, "ext-zhwiki.dict.yaml"),
+			[]byte("---\nname: zhwiki\n...\n同词\ttong ci\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		outDir := t.TempDir()
+		if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir}); err != nil {
+			t.Fatalf("RunMerge failed: %v", err)
+		}
+		full, _ := os.ReadFile(filepath.Join(outDir, "msp_full.txt"))
+		if !strings.Contains(string(full), "同词\ttongci\t1\twiki") {
+			t.Fatalf("freq=0 base row must not swallow extended reading:\n%s", full)
+		}
+	})
+
+	t.Run("missing_ext_warns", func(t *testing.T) {
+		buf := captureWarnings(t)
+		cacheDir := t.TempDir()
+		writeBaseFixtures(t, cacheDir, "中国\tzhong guo\t100\n")
+		outDir := t.TempDir()
+		if _, err := RunMerge(MergeOptions{CacheDir: cacheDir, OutputDir: outDir}); err != nil {
+			t.Fatalf("RunMerge failed: %v", err)
+		}
+		got := buf.String()
+		if !strings.Contains(got, "ext-moegirl.dict.yaml") || !strings.Contains(got, "缺失或为空") {
+			t.Fatalf("missing extended YAML must warn, got %q", got)
+		}
+	})
 }
