@@ -259,7 +259,9 @@ msp-dict/
 │   └── crawler/               # SCEL 解析、拼音映射、HTTP 抓取器与调度
 ├── testdata/                  # 真实 Windows 样本与测试二进制夹具
 ├── scripts/                   # 本地门禁与辅助脚本
-│   ├── verify.sh              # 本地/钩子统一校验（go test -buildvcs=false -v ./... + go build；可手动补 go vet 与 -race）
+│   ├── verify.sh              # 统一门禁：go test/build + 工作流 YAML 校验 + 文档离线断链检查
+│   ├── check_docs.go          # 纯 Go 标准库文档链接/锚点/README 标记离线检查（go run 调用，build ignore）
+│   ├── check_yaml.go          # 无解析器时的降级 YAML 最小结构检查（build ignore）
 │   └── install-hooks.sh       # 安装 pre-push 钩子，强制跑 verify.sh
 ├── docs/                      # Hugo 站点源（Hugo v0.172.0，构建产物在 docs/public/）
 │   ├── hugo.yml               # 站点配置（含 OINK 主题模块导入）

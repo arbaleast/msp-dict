@@ -50,6 +50,86 @@ if [[ "$EXIT_CODE" -eq 0 ]]; then
   EXIT_CODE=$?
 fi
 
+# 工作流 YAML 语法校验：按可移植优先级探测解析器；CI 严格模式禁止静默跳过。
+YAML_PARSER="none"
+YAML_STATUS="SKIP"
+YAML_DETAIL=""
+check_workflow_yaml() {
+  local files=("$@")
+  if [[ ${#files[@]} -eq 0 ]]; then
+    echo "[verify.sh] YAML: 未发现 workflow 文件，跳过（视为通过）"
+    return 0
+  fi
+  if command -v actionlint >/dev/null 2>&1; then
+    YAML_PARSER="actionlint"
+    actionlint "${files[@]}"
+    return $?
+  fi
+  if command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1; then
+    YAML_PARSER="python3/yaml.safe_load"
+    python3 -c 'import sys, yaml
+for f in sys.argv[1:]:
+    with open(f, encoding="utf-8") as fh:
+        yaml.safe_load(fh)' "${files[@]}"
+    return $?
+  fi
+  if command -v ruby >/dev/null 2>&1; then
+    YAML_PARSER="ruby/YAML.load_file"
+    ruby -ryaml -e 'ARGV.each { |f| YAML.load_file(f) }' "${files[@]}"
+    return $?
+  fi
+  if command -v node >/dev/null 2>&1 && node -e 'require("js-yaml")' >/dev/null 2>&1; then
+    YAML_PARSER="node/js-yaml"
+    node -e 'const y=require("js-yaml"),fs=require("fs");for(const f of process.argv.slice(1))y.load(fs.readFileSync(f,"utf8"));' "${files[@]}"
+    return $?
+  fi
+  if [[ "${CI:-}" == "true" || "${GITHUB_ACTIONS:-}" == "true" ]]; then
+    echo "[verify.sh] YAML ERROR: CI 严格模式下未找到 actionlint/python3+PyYAML/ruby/js-yaml，拒绝静默跳过。" >&2
+    return 1
+  fi
+  YAML_PARSER="go-minimal（降级/非完整解析）"
+  "$GO_EXEC" run "$REPO_ROOT/scripts/check_yaml.go" "${files[@]}"
+  return $?
+}
+
+YAML_START="$(date +%s%N 2>/dev/null || date +%s)"
+wf_files=()
+while IFS= read -r f; do wf_files+=("$f"); done < <(find .github/workflows -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | sort)
+if [[ "$EXIT_CODE" -eq 0 ]]; then
+  check_workflow_yaml "${wf_files[@]}"
+  YAML_CODE=$?
+  YAML_STATUS="PASS"
+  if [[ "$YAML_CODE" -ne 0 ]]; then
+    YAML_STATUS="FAIL"
+    EXIT_CODE="$YAML_CODE"
+  fi
+fi
+YAML_END="$(date +%s%N 2>/dev/null || date +%s)"
+YAML_MS=$(( (YAML_END - YAML_START) / 1000000 ))
+YAML_SEC="$(awk "BEGIN {printf \"%.2f\", $YAML_MS / 1000}")"
+echo "[verify.sh] YAML:  $YAML_STATUS (parser=$YAML_PARSER, files=${#wf_files[@]}, ${YAML_SEC}s)"
+
+# 纯 Go 文档离线断链与契约检查（全程零网络）。
+DOCS_STATUS="SKIP"
+DOCS_DETAIL=""
+if [[ "$EXIT_CODE" -eq 0 ]]; then
+  DOCS_START="$(date +%s%N 2>/dev/null || date +%s)"
+  DOCS_DETAIL="$("$GO_EXEC" run "$REPO_ROOT/scripts/check_docs.go" 2>&1)"
+  DOCS_CODE=$?
+  DOCS_END="$(date +%s%N 2>/dev/null || date +%s)"
+  DOCS_MS=$(( (DOCS_END - DOCS_START) / 1000000 ))
+  DOCS_SEC="$(awk "BEGIN {printf \"%.2f\", $DOCS_MS / 1000}")"
+  DOCS_STATUS="PASS"
+  if [[ "$DOCS_CODE" -ne 0 ]]; then
+    DOCS_STATUS="FAIL"
+    EXIT_CODE="$DOCS_CODE"
+    echo "$DOCS_DETAIL" >&2
+  else
+    echo "$DOCS_DETAIL"
+  fi
+  echo "[verify.sh] Docs: $DOCS_STATUS (${DOCS_SEC}s)"
+fi
+
 END_NS="$(date +%s%N 2>/dev/null || date +%s)"
 if [[ "$START_NS" =~ ^[0-9]{13,}$ && "$END_NS" =~ ^[0-9]{13,}$ ]]; then
   DURATION_MS=$(( (END_NS - START_NS) / 1000000 ))
@@ -66,6 +146,7 @@ if [[ "$EXIT_CODE" -ne 0 ]]; then
   STATUS="FAIL"
 fi
 SUMMARY_LINE="${PASSED} passed, ${FAILED} failed, ${SKIPPED} skipped in ${DURATION_SEC}s"
+DOCS_SUMMARY="$(printf '%s' "$DOCS_DETAIL" | tail -n 1)"
 
 cat >"$META_FILE" <<EOF
 {
@@ -76,6 +157,12 @@ cat >"$META_FILE" <<EOF
   "failed": $FAILED,
   "skipped": $SKIPPED,
   "summary_line": "$SUMMARY_LINE",
+  "yaml_status": "$YAML_STATUS",
+  "yaml_parser": "$YAML_PARSER",
+  "yaml_files": ${#wf_files[@]},
+  "yaml_duration_sec": $YAML_SEC,
+  "docs_status": "$DOCS_STATUS",
+  "docs_summary": "$DOCS_SUMMARY",
   "go_bin": "$GO_EXEC",
   "go_version": "$GO_VER",
   "command": "$GO_EXEC test -buildvcs=false -v ./...",

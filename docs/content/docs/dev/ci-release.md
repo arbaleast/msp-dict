@@ -29,7 +29,7 @@ description: 工作流总览、双轨词库自动构建、手动演练、自动�
 
 ### 2.1 代码测试门禁
 
-`test.yml` 在 `ubuntu-latest` 与 `windows-latest` 上以 `fail-fast: false` 并行执行，Go 版本固定为 `1.26` 且 `cache: false`，即不启用 `setup-go` 的模块/构建缓存。每个平台依次执行 `go test -v ./...`、`go build -o msp-dict-cli`（Windows 为 `.exe`）、CLI 冒烟（`--help` 与 `crawl --help`），最后用 `! git ls-files '*.env' | grep -q .` 守卫 `.env` 永不入库。本地对应的硬门禁是 `scripts/verify.sh`：它按 `GO_BIN` 环境变量、`/usr/local/go/bin/go`、`PATH` 的顺序探测 Go，找不到时退出 127；先跑 `go test -buildvcs=false -v ./...`，通过后再 `go build -buildvcs=false -o .tmp/msp-dict ./cmd/msp-dict`，并把通过/失败/跳过计数写入 `.dsh-reports/last-verify.json` 与 `.dsh-reports/last-verify.log`。`scripts/install-hooks.sh` 可把这套校验装成 pre-push 钩子，非 0 退出直接拦截推送。
+`test.yml` 在 `ubuntu-latest` 与 `windows-latest` 上以 `fail-fast: false` 并行执行，Go 版本固定为 `1.26` 且 `cache: false`，即不启用 `setup-go` 的模块/构建缓存。每个平台依次执行 `go test -v ./...`、`go build -o msp-dict-cli`（Windows 为 `.exe`）、CLI 冒烟（`--help` 与 `crawl --help`），最后用 `! git ls-files '*.env' | grep -q .` 守卫 `.env` 永不入库。本地对应的硬门禁是 `scripts/verify.sh`：它按 `GO_BIN` 环境变量、`/usr/local/go/bin/go`、`PATH` 的顺序探测 Go，找不到时退出 127；依次执行 `go test -buildvcs=false -v ./...`、`go build -buildvcs=false -o .tmp/msp-dict ./cmd/msp-dict`、工作流 YAML 语法校验与文档离线检查，任一失败即非零退出，并把各项状态、通过/失败/跳过计数写入 `.dsh-reports/last-verify.json` 与 `.dsh-reports/last-verify.log`。工作流 YAML 校验按 `actionlint`、`python3` 的 `yaml.safe_load`、`ruby` 的 `YAML.load_file`、`node` 的 `js-yaml` 顺序探测解析器：在 CI（`CI=true` 或 `GITHUB_ACTIONS=true`）下若四者全缺则直接失败，绝不静默跳过；本地若全缺则退到零依赖 Go 最小结构检查 `scripts/check_yaml.go`，输出明确标注「降级/非完整解析」，不冒充完整 YAML 解析。文档检查由 `scripts/check_docs.go` 实现，仅用 Go 标准库、全程零网络：对 `README.md` 与 `docs/content/**/*.md` 剥离围栏代码块与行内代码后，校验本地文件与图片路径、页内及跨页锚点（兼容 Goldmark 中文 slug、大小写折叠、重复标题后缀与 URL 解码），并守卫 README 的 `TAGLINE:START/END`、`STATS:START/END` 与 `BUILD_DATE` 三组标记；两个 Go 工具都带 `//go:build ignore`，不进入常规构建与测试。`scripts/install-hooks.sh` 可把整套校验装成 pre-push 钩子，非 0 退出直接拦截推送。
 
 ### 2.2 文档站部署链路
 
@@ -152,7 +152,7 @@ git status --short
 
 ### 6.2 修改前本地校验清单
 
-改动 `.github/workflows/*.yml` 或 `internal/pipeline/` 的发布逻辑前，依次完成：对 YAML 做语法校验（编辑器内置校验或 actionlint），确认 `on`、`permissions`、`concurrency` 与步骤 `if` 条件未误改；运行 `bash scripts/verify.sh` 确认退出码 0；用 `workflow_dispatch` 先跑一次 `dry_run: true`，核对 artifact 完整性与日志告警；只有空跑验收通过，才把 `dry_run` 改为 `false` 正式发版。若改动涉及 README 锚点，先在副本上执行 `msp-dict update-readme` 验证再合入；若涉及 Tag 清理正则，务必保留 SemVer 豁免，避免误删手工版本。
+改动 `.github/workflows/*.yml` 或 `internal/pipeline/` 的发布逻辑前，依次完成：对 YAML 做语法校验（`bash scripts/verify.sh` 已内置探测链，也可用编辑器或 actionlint 单独校验），确认 `on`、`permissions`、`concurrency` 与步骤 `if` 条件未误改；运行 `bash scripts/verify.sh` 确认退出码 0（同时覆盖单测、编译、YAML 与文档离线检查）；用 `workflow_dispatch` 先跑一次 `dry_run: true`，核对 artifact 完整性与日志告警；只有空跑验收通过，才把 `dry_run` 改为 `false` 正式发版。若改动涉及 README 锚点或文档链接，`scripts/check_docs.go` 会在本地直接报出文件与行号；仍建议先在副本上执行 `msp-dict update-readme` 验证再合入。若涉及 Tag 清理正则，务必保留 SemVer 豁免，避免误删手工版本。
 
 ## 7. 常见 CI 故障排查
 
