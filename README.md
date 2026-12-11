@@ -10,7 +10,7 @@
 <p><strong>223万+</strong> 条有效词条 · 三档可选 · 每月自动更新</p>
 <!-- TAGLINE:END -->
 
-📥 [下载最新词库](https://github.com/arbaleast/msp-dict/releases/latest) · [快速开始](#快速开始) · [卡死恢复](docs/content/docs/guide/recovery.md) · [开发文档](docs/content/docs/dev/development.md) · [反馈问题](https://github.com/arbaleast/msp-dict/issues/new/choose)
+📥 [下载最新词库](https://github.com/arbaleast/msp-dict/releases/latest) · [快速开始](#快速开始) · [卡死恢复](https://arbaleast.github.io/msp-dict/docs/guide/recovery/) · [开发文档](https://arbaleast.github.io/msp-dict/docs/dev/development/) · [反馈问题](https://github.com/arbaleast/msp-dict/issues/new/choose)
 
 </div>
 
@@ -50,7 +50,7 @@
 certutil -hashfile msp_lite.dat SHA256
 ```
 
-把输出的哈希与 Releases 附件 `SHA256SUMS` 中对应行比对，一致即文件未损坏。若设置页转圈或卡死，见[卡死恢复流程](docs/content/docs/guide/recovery.md)；导入报错的其他根因见[导入失败诊断](docs/content/docs/archive/issue3-diagnosis.md)。
+把输出的哈希与 Releases 附件 `SHA256SUMS` 中对应行比对，一致即文件未损坏。若设置页转圈或卡死，见[卡死恢复流程](https://arbaleast.github.io/msp-dict/docs/guide/recovery/)；导入报错的其他根因见[导入失败诊断](https://arbaleast.github.io/msp-dict/docs/archive/issue3-diagnosis/)。
 
 </details>
 
@@ -66,7 +66,7 @@ certutil -hashfile msp_lite.dat SHA256
 | [fcitx5-pinyin-zhwiki](https://github.com/felixonmars/fcitx5-pinyin-zhwiki) | 中文维基百科实体与专有名词 |
 | 搜狗输入法细胞词库 | 网络新词与计算机、医药、财经等垂直领域词库（`.scel`），需自行放入 `.cache/scel/` |
 
-技术栈为纯 Go 1.26 标准库（零外部依赖、单二进制分发）。合并与去重细节见[构建与清洗规格](docs/content/docs/specs/merge.md)。
+技术栈为纯 Go 1.26 标准库（零外部依赖、单二进制分发）。合并与去重细节见[构建与清洗规格](https://arbaleast.github.io/msp-dict/docs/specs/merge/)。
 
 ---
 
@@ -82,7 +82,7 @@ msp-dict build-releases                      # 生成三档 .dat -> .tmp/dist/
 msp-dict validate .tmp/dist/msp_lite.dat     # 校验产物
 ```
 
-全部子命令（导入导出、爬虫、Canary 探针、diff、patch 等）与参数说明见[开发与构建指南](docs/content/docs/dev/development.md)和[Canary 探针测试](docs/content/docs/dev/canary-testing.md)。提交 PR 前运行 `bash scripts/verify.sh` 确认门禁全绿。
+全部子命令（导入导出、爬虫、Canary 探针、diff、patch 等）与参数说明见[开发与构建指南](https://arbaleast.github.io/msp-dict/docs/dev/development/)和[Canary 探针测试](https://arbaleast.github.io/msp-dict/docs/dev/canary-testing/)。提交 PR 前运行 `bash scripts/verify.sh` 确认门禁全绿。
 
 ---
 
