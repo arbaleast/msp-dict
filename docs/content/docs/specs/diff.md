@@ -308,7 +308,7 @@ New: new_lite.dat (entries=3, unique=3, dup=0, pinyins=3)
 
 ## 6. 验收矩阵（Acceptance Criteria）
 
-Phase B 实施完成时，以下全部用例必须在 `internal/mschxudp/diff_test.go` 与 `cmd/msp-dict/` 测试中覆盖并通过：
+AC-01~AC-12 由 `internal/mschxudp/diff_test.go` 与 `cmd/msp-dict/` 测试覆盖；AC-13 是 workflow 侧验证，不宣称已有 Go 单测。
 
 | 编号 | 验收场景 | 预期结果 |
 |---|---|---|
@@ -324,4 +324,4 @@ Phase B 实施完成时，以下全部用例必须在 `internal/mschxudp/diff_te
 | AC-10 | CLI 混排参数与 `--top 0` | `old.dat --json new.dat --top 5` 正常解析；`--top 0` 输出空样例切片 |
 | AC-11 | 非法入参与损坏文件 | 缺参/多参/`--top -1`/`--short-max-runes 0`/未知 flag/缺失或损坏 `.dat` 均返回退出码 `1` |
 | AC-12 | 三类 `--max-*` 回归门禁 | 达标返回 `0`（文本含 `[GATE] PASS`）；超限返回 `2`（文本含 `[GATE] FAIL`，JSON 合法且 `gate_violations` 非空） |
-| AC-13 | CI 变体轨同轨 diff 与冷启动降级 | 三档 `validate` + aliases 占比 ∈[0.12,0.22] + lite ≤20 万断言先跑；有上一版变体时同轨 diff（exit 2 阻断）；仅“资产不存在”才降级跳过 |
+| AC-13 | CI 变体轨同轨 diff 与冷启动降级 | 三档 `validate` + aliases 占比 ∈[0.12,0.22] + lite ≤20 万断言先跑；有上一版变体时同轨 diff（exit 2 阻断）；仅“资产不存在”才降级跳过。**workflow-only，无 Go 单测** |

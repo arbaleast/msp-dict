@@ -45,10 +45,10 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 | 子命令 | 完整 Flag 与默认值 | 退出码约定 |
 |---|---|---|
-| `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误 |
-| `merge` | `--cache .cache`、`--output .tmp`、`--changelog CHANGELOG.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [specs/B2_RANKING.md](../specs/b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
+| `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false`、`--timeout 60s` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误 |
+| `merge` | `--cache .cache`、`--output .tmp`、`--changelog .tmp/merge_changelog.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [specs/B2_RANKING.md](../specs/b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
 | `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false`、`--v-alias=false`、`--file-suffix ""` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误；`--file-suffix` 用于变体产物命名（如 `-valias`） |
-| `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`）、`--v-alias=false` | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
+| `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`）、`--v-alias=false`、`--max-total-entries -1` | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
 | `validate` | `<file.dat>`、`--json=false`、`--n 5`、`--strict=false` | `0` 通过；`2` 格式错误；`3` 文件损坏；`4` 内容违规（`--strict` 下含告警也返回 `4`） |
 | `check-canary` | `<file.dat>`、`--manifest <file.json>`（必填）、`--json=false` | `0` 通过；`1` 任一维度失败（`STRUCT`/`CANARY`/`MANIFEST`）；`2` 参数错误 |
@@ -136,18 +136,18 @@ download → merge → build-releases / build → validate / check-canary → ge
 ### 3.4 产物校验与 Canary 验活
 
 - `msp-dict validate` 检查 64 字节头、偏移表、记录魔数、`+0x07=0x06`、保留字节全 0、UTF-16LE（含孤立代理项拦截）与拼音合法性，返回 `0/2/3/4`。
-- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认），详见 [docs/content/docs/dev/canary-testing.md](canary-testing.md)。
+- `msp-dict check-canary` 核验 `STRUCT`/`CANARY`/`MANIFEST`/`WINDOWS` 四维（`[WINDOWS]` 恒为 `PENDING`，需实机导入确认）。字段级契约见 [阶段 4 校验规格](../specs/validate.md)，实机操作见 [canary-testing.md](canary-testing.md)。
 
 ### 3.5 发版与清理策略
 
-发版与清理按下表分工，`monthly-build.yml` 的完整编排见 [CI 与自动化发布流水线](ci-release.md)：
+发版与清理按下表分工，资产与回写契约见 [阶段 5 发布规格](../specs/release.md)，`monthly-build.yml` 的完整编排见 [CI 与自动化发布流水线](ci-release.md)：
 
 | 项 | 规则 |
 |---|---|
-| `SHA256SUMS` | CI 在 `monthly-build.yml:134` 直接通过 shell 生成，标准双空格格式、固定三行顺序，不含 `msp_win10.dat` 或 Canary |
+| `SHA256SUMS` | CI 在 `monthly-build.yml` 的 `Update release` 步骤通过 shell 生成，标准双空格格式、固定三行顺序，不含 `msp_win10.dat` 或 Canary |
 | 变体双轨产物 | `build_valias=true` 时主线三 DAT + `build_summary.json` + `SHA256SUMS` 固定不变；变体在 `.tmp/valias/` 隔离构建，产物为 `msp_{lite,standard,full}-valias.dat` + `build_summary_valias.json`，校验和单独生成 `SHA256SUMS-valias` 并加入上传资产 |
 | 变体命名 | 由 `--file-suffix -valias` 决定，未传时主线文件名零变化 |
-| 周期 Release 清理 | `monthly-build.yml:149-150` 仅筛选匹配正则 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$` 的 Release，按 `createdAt` 保留最近 3 个并删除更早版本，彻底豁免 `v2.0.0` 等 SemVer 标签 |
+| 周期 Release 清理 | `monthly-build.yml` 的 `Prune old releases (keep 3)` 步骤仅筛选匹配正则 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$` 的 Release，按 `createdAt` 保留最近 3 个并删除更早版本，彻底豁免 `v2.0.0` 等 SemVer 标签 |
 
 ```bash
 sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
@@ -298,15 +298,15 @@ done
 > [!IMPORTANT]
 > **路径差异**：CI 将中间文件与 `.dat` 直接输出到仓库根目录（`.`），本地开发统一输出到 `.tmp/` 与 `.tmp/dist/`。
 
-| 阶段 | 本地命令 | CI 工作流位置（monthly-build.yml） |
+| 阶段 | 本地命令 | CI 工作流步骤（monthly-build.yml） |
 |---|---|---|
-| 下载 | `download --retries 5` | `:40`（`./msp-dict download --retries 5`） |
-| 合并 | `merge --output .tmp --changelog .tmp/merge_changelog.md` | `:46`（`--output . --changelog .tmp/merge_changelog.md`） |
-| 构建 + Canary | `build-releases --output-dir .tmp/dist`（两次） | `:51-53`（`--output-dir .`） |
-| 校验 + 探针 | `validate` + `check-canary` | `:60`、`66`（无 `--strict`） |
-| 产物归档 | `.tmp/dist/` 人工核验 | `:70-83`（上传三档 DAT + Canary + `build_summary*.json` + `msp_full.meta.json`） |
-| 写副作用守卫 | 手动决定是否运行 `update-readme` | `:86,93,109,145`（`workflow_dispatch` 默认 `dry_run: true` 跳过提交与发版） |
-| Release 与清理 | `gen-release-notes` + `sha256sum` | `:131-158`（生成 `SHA256SUMS`、更新 Release、仅淘汰周期 Tag） |
+| 下载 | `download --retries 5` | `Download sources (rime-ice / rime-frost + extended)` |
+| 合并 | `merge --output .tmp --changelog .tmp/merge_changelog.md` | `Merge RIME sources`（`--output . --changelog .tmp/merge_changelog.md`） |
+| 构建 + Canary | `build-releases --output-dir .tmp/dist`（两次） | `Build release DAT files (lite / standard / full + canary)`（`--output-dir .`） |
+| 校验 + 探针 | `validate` + `check-canary` | `Validate DAT files` + `Check canary probes`（无 `--strict`） |
+| 产物归档 | `.tmp/dist/` 人工核验 | `Upload DAT artifacts`（三档 DAT + Canary + `build_summary*.json` + `msp_full.meta.json`） |
+| 写副作用守卫 | 手动决定是否运行 `update-readme` | `Update README stats` / `Commit and push` / `Update release` / `Prune old releases (keep 3)`（`workflow_dispatch` 默认 `dry_run: true` 跳过提交与发版） |
+| Release 与清理 | `gen-release-notes` + `sha256sum` | `Update release` + `Prune old releases (keep 3)`（生成 `SHA256SUMS`、更新 Release、仅淘汰周期 Tag） |
 
 合并与构建的本地命令独立列出，便于直接复制：
 
@@ -345,8 +345,14 @@ done
 | `AC-B16` (S5) | `UpdateReadme` 回读 DAT 刷新 `STATS`/`TAGLINE`/`BUILD_DATE`/徽章与无文件报错 | ✅ `release_test.go:11`、`:96` |
 | `AC-B17` (S5) | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | ✅ `release_test.go:96` |
 | `AC-B18` (S5) | `GenReleaseNotes` 的 `--previous-body` 对比、`--no-compare`、缺 `entries: dat-parse` 降级、占位符校验 | ✅ `release_test.go:11`、`:96` |
+| `AC-B19` (S3) | `BuildReleases` 使用 `BuildChecked`，越界返回错误而非 panic | ⏳ 待加固（`releases.go` 仍用 `Build()`） |
+| `AC-B20` (S3) | DAT / summary / canary DAT+manifest 全部 `.part + rename` | ⏳ 待加固（当前均直接 `os.WriteFile`） |
+| `AC-B21` (S3) | `--summary` 父目录创建，`os.Stat`/`sha256` 错误上抛 | ⏳ 待加固（`releases.go` 忽略 stat 错误） |
+| `AC-B22` (S3) | 跨源重复键更新 rank 时同步修正 `source`/`extFlag` | ⏳ 待加固（`builder.go` 保留首次 source） |
+| `AC-B23` (S3) | CLI 文档参数与 `main.go` 对齐（`--timeout`、`--max-total-entries`、changelog 默认值） | ⏳ 本次已修文本，代码侧无缺口 |
+| `AC-B24` (S3) | `full` 档 Canary 显式拒绝或文档明确允许 | ⏳ 待明确（代码未阻止） |
 
-> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。
+> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。Stage 3 的 `AC-B19`~`AC-B24` 为待加固项，落地前不要宣称已完成。
 
 ### 6.2 回归门禁与联动清单
 

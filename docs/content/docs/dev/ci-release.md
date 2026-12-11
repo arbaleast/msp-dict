@@ -94,7 +94,7 @@ flowchart LR
 
 ### 3.1 上游源拉取
 
-第一步执行 `./msp-dict download --retries 5`。下载器对 33 个源（31 个必选基础源 + 2 个扩展源）按 jsDelivr → Fastly → GitHub Raw 的顺序轮换镜像（主链是 raw 时顺序相反），每轮前按轮次线性等待，`.part` 原子写入后再重命名，空响应视为失败。基础源缺失一律报错退出 `1`；扩展源缺失默认只告警，只有显式加 `--strict-ext` 才升级为失败。非空缓存会热跳过，不重算摘要也不写 `manifest.json`；代理走标准环境变量 `HTTPS_PROXY` 与 `HTTP_PROXY`。
+第一步执行 `./msp-dict download --retries 5`。下载器对 33 个源（31 个必选基础源 + 2 个扩展源）按 jsDelivr → Fastly → GitHub Raw 的顺序轮换镜像（主链是 raw 时顺序相反），失败按指数退避叠加 jitter，`.part` 原子写入后再重命名，空响应视为失败。基础源缺失一律报错退出 `1`；扩展源缺失默认只告警，只有显式加 `--strict-ext` 才升级为失败。缓存命中要求文件 SHA256 与 `manifest.json` 记录一致，失配会告警并重下；成功下载后原子写入 `manifest.json`，部分失败时标记 `partial`。代理走标准环境变量 `HTTPS_PROXY` 与 `HTTP_PROXY`。
 
 ```bash
 ./msp-dict download --retries 5
@@ -274,6 +274,8 @@ gh release delete "$tag" --cleanup-tag --yes --repo arbaleast/msp-dict
 每次正式 Release 的资产分主线与变体两轨，各自有独立的校验文件；Canary 与摘要 JSON 只进 Actions artifact，不进入 Release。
 
 ### 4.1 发布资产清单
+
+资产与回写的字段级契约见 [阶段 5 发布规格](../specs/release.md)。
 
 | 资产文件名 | 所属轨道 | 用途 | 校验对应 |
 |---|---|---|---|

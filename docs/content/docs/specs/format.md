@@ -2,7 +2,7 @@
 title: "mschxudp 二进制格式与档位契约规范"
 linkTitle: "二进制格式 (mschxudp)"
 weight: 10
-description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~F21）"
+description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~F23）"
 ---
 
 > 状态：已实现 — 对应包 `internal/format`、`internal/mschxudp`（builder / parser / validator）、`internal/profile`。
@@ -352,10 +352,10 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 ## 6. 验收矩阵（AC-F）
 
-覆盖统计：**22 条全部由现有单测覆盖（AC-F01 ~ AC-F22），无待补缺口**。
+覆盖统计：**23 条全部由现有单测覆盖（AC-F01 ~ AC-F23），无待补缺口**。
 
 
-> [!NOTE]- 22 条验收矩阵（点击展开）
+> [!NOTE]- 23 条验收矩阵（点击展开）
 > | 编号 | 验收场景 | 预期 | 测试定位 |
 > |---|---|---|---|
 > | AC-F01 | 常量表与格式上限 | magic/flag/version/offset/上限逐项匹配 | ✅ `spec_test.go:9` |

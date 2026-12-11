@@ -160,14 +160,14 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 > [!NOTE]- 边界与限制的完整清单
 > 1. 探针依赖「同拼音按词频排序」的 `frequency` 模式。`--rank-mode position` 不做 Canary。
 > 2. `full` 档没有词条上限，不生成 Canary。Canary 只针对 `lite` / `standard`。
-> 3. 探针词条会计入 profile 上限，先给普通词条预留 `limit - 探针数` 个名额，因此 Canary 总量不会突破档位上限。
+> 3. 探针词条会计入 profile 上限，先给普通词条预留 `limit - 探针数` 个名额。未开 `--v-alias` 时可保证不突破；开启后别名在选词后追加，只预留探针数、不预留别名，总量可能超过档位上限（见 `build.md` 的 AC-B13 提醒）。
 > 4. Canary 构建同样走完整清洗与序列化路径，探针不会被去重逻辑误删，有单元测试守护。
 
 ## CI 中的位置
 
 `.github/workflows/monthly-build.yml` 在正式三档构建后：
 
-CI 在正式三档构建后按四步执行：生成 canary、`check-canary` 检查、上传 artifact、发布 Release。生成命令独立如下：
+CI 在正式三档构建后按四步执行：生成 canary、`check-canary` 检查、上传 artifact、发布 Release。四维自动检查契约见 [阶段 4 校验规格](../specs/validate.md)，生成命令独立如下：
 
 ```bash
 msp-dict build-releases --with-canary --canary-only
@@ -175,6 +175,6 @@ msp-dict build-releases --with-canary --canary-only
 
 1. 生成 canary 后由 `check-canary` 检查，非 0 退出即阻断发布。
 2. 三个正式 DAT + canary DAT/JSON + 构建摘要作为 Actions artifact 上传（保留 30 天）。
-3. **Release 附件只有三个正式 DAT 加 `SHA256SUMS`，canary 不发布到 Release**。
+3. canary 不发布到 Release；主线附件为三个正式 DAT 加 `SHA256SUMS`，`build_valias=true` 时再追加三档 `*-valias.dat` 与 `SHA256SUMS-valias`。
 
 `[WINDOWS]` 维度在 CI 中**不会**变绿——这是设计使然，Windows 加载状态只能由人工在真机确认。
