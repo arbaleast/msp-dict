@@ -21,6 +21,7 @@ type ReleaseOptions struct {
 	WithCanary  bool
 	CanaryOnly  bool
 	NoValidate  bool
+	VAlias      bool
 }
 
 // ReleaseRecord captures per-profile build & validation output for build_summary.json.
@@ -69,7 +70,7 @@ func BuildReleases(opts ReleaseOptions) error {
 	var records []ReleaseRecord
 	if !opts.CanaryOnly {
 		for _, name := range opts.Profiles {
-			rec, err := buildOneRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, !opts.NoValidate)
+			rec, err := buildOneRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, !opts.NoValidate, opts.VAlias)
 			if err != nil {
 				return err
 			}
@@ -85,7 +86,7 @@ func BuildReleases(opts ReleaseOptions) error {
 
 	if opts.WithCanary {
 		for _, name := range opts.Profiles {
-			if err := buildCanaryRelease(name, opts.Input, opts.OutputDir, opts.Timestamp); err != nil {
+			if err := buildCanaryRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, opts.VAlias); err != nil {
 				return err
 			}
 		}
@@ -105,7 +106,7 @@ func BuildReleases(opts ReleaseOptions) error {
 	return os.WriteFile(opts.SummaryPath, b, 0o644)
 }
 
-func buildOneRelease(profileName, source, outputDir string, timestamp int64, validate bool) (ReleaseRecord, error) {
+func buildOneRelease(profileName, source, outputDir string, timestamp int64, validate, vAlias bool) (ReleaseRecord, error) {
 	prof, err := profile.Get(profileName)
 	if err != nil {
 		return ReleaseRecord{}, err
@@ -114,6 +115,7 @@ func buildOneRelease(profileName, source, outputDir string, timestamp int64, val
 	if err != nil {
 		return ReleaseRecord{}, err
 	}
+	b.AliasV = vAlias || prof.AliasV
 	var limitPtr *int
 	if prof.Limit > 0 {
 		l := prof.Limit
@@ -177,7 +179,7 @@ func buildOneRelease(profileName, source, outputDir string, timestamp int64, val
 	return rec, nil
 }
 
-func buildCanaryRelease(profileName, source, outputDir string, timestamp int64) error {
+func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, vAlias bool) error {
 	prof, err := profile.Get(profileName)
 	if err != nil {
 		return err
@@ -190,6 +192,7 @@ func buildCanaryRelease(profileName, source, outputDir string, timestamp int64) 
 	if err != nil {
 		return err
 	}
+	b.AliasV = vAlias || prof.AliasV
 
 	var limitPtr *int
 	if prof.Limit > 0 {

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,6 +47,7 @@ type BuildStats struct {
 	Accepted  int            `json:"accepted"`
 	Skipped   int            `json:"skipped"`
 	Truncated int            `json:"truncated"`
+	Aliases   int            `json:"aliases"`
 	Reasons   map[string]int `json:"reasons"`
 }
 
@@ -72,6 +74,7 @@ func (s *BuildStats) Merge(other BuildStats) {
 	s.Accepted += other.Accepted
 	s.Skipped += other.Skipped
 	s.Truncated += other.Truncated
+	s.Aliases += other.Aliases
 	if s.Reasons == nil {
 		s.Reasons = make(map[string]int)
 	}
@@ -137,6 +140,7 @@ type Builder struct {
 	Words     []WordInput
 	Timestamp int64
 	RankMode  RankMode
+	AliasV    bool
 	Stats     BuildStats
 }
 
@@ -294,6 +298,8 @@ type preparedEntry struct {
 	wordUTF16 []byte
 	codeUTF16 []byte
 	position  int
+	extFlag   int
+	alias     bool
 }
 
 type dedupKey struct {
@@ -356,11 +362,27 @@ func (b *Builder) prepareEntries() []preparedEntry {
 		order = append(order, key)
 	}
 
+	// Pre-compute an upper bound on the number of aliases that expandVAliases
+	// can add, so the assign stage can reserve spare capacity. Each derivable
+	// key produces at most one alias (dedup/truncation only reduce it), so this
+	// bound guarantees the fast path's slices.Grow never reallocates.
+	aliasSlots := 0
+	if b.AliasV {
+		for k := range best {
+			if format.CanDeriveVAlias(k.word) && format.ContainsVAliasPattern(k.code) {
+				aliasSlots++
+			}
+		}
+	}
+
 	var result []preparedEntry
 	if b.RankMode == RankModePosition {
-		result = assignExplicitPositions(best, order, &stats)
+		result = assignExplicitPositions(best, order, &stats, aliasSlots)
 	} else {
-		result = assignFrequencyPositions(best, &stats)
+		result = assignFrequencyPositions(best, &stats, aliasSlots)
+	}
+	if b.AliasV {
+		result = expandVAliases(result, b.RankMode, &stats)
 	}
 
 	stats.Accepted = len(result)
@@ -368,7 +390,7 @@ func (b *Builder) prepareEntries() []preparedEntry {
 	return result
 }
 
-func assignFrequencyPositions(best map[dedupKey]dedupVal, stats *BuildStats) []preparedEntry {
+func assignFrequencyPositions(best map[dedupKey]dedupVal, stats *BuildStats, spare int) []preparedEntry {
 	type item struct {
 		code    string
 		word    string
@@ -408,7 +430,7 @@ func assignFrequencyPositions(best map[dedupKey]dedupVal, stats *BuildStats) []p
 		return a.word < b.word
 	})
 
-	result := make([]preparedEntry, 0, len(items))
+	result := make([]preparedEntry, 0, len(items)+spare)
 	var currentCode string
 	position := 0
 	for _, it := range items {
@@ -428,12 +450,13 @@ func assignFrequencyPositions(best map[dedupKey]dedupVal, stats *BuildStats) []p
 			wordUTF16: format.EncodeUTF16LE(it.word),
 			codeUTF16: format.EncodeUTF16LE(it.code),
 			position:  position,
+			extFlag:   it.extFlag,
 		})
 	}
 	return result
 }
 
-func assignExplicitPositions(best map[dedupKey]dedupVal, order []dedupKey, stats *BuildStats) []preparedEntry {
+func assignExplicitPositions(best map[dedupKey]dedupVal, order []dedupKey, stats *BuildStats, spare int) []preparedEntry {
 	type posKey struct {
 		code string
 		pos  int
@@ -485,7 +508,7 @@ func assignExplicitPositions(best map[dedupKey]dedupVal, order []dedupKey, stats
 		return a.word < b.word
 	})
 
-	result := make([]preparedEntry, 0, len(accepted))
+	result := make([]preparedEntry, 0, len(accepted)+spare)
 	for _, it := range accepted {
 		result = append(result, preparedEntry{
 			word:      it.word,
@@ -497,6 +520,243 @@ func assignExplicitPositions(best map[dedupKey]dedupVal, order []dedupKey, stats
 		})
 	}
 	return result
+}
+
+// expandVAliases appends a v-form (jv/qv/xv/yv) alias for every accepted entry
+// whose word and code qualify. It runs after candidate positions are assigned,
+// so aliases never consume the text selection quota. Only the target code groups
+// are materialized, never the whole dictionary, and a target group that already
+// exists is re-ranked with the active mode's rule so duplicates and positions
+// above 9 can never escape. In position mode original entries win a position
+// conflict: an alias is dropped (candidate_overflow) before an author-written
+// entry can be displaced.
+func expandVAliases(entries []preparedEntry, mode RankMode, stats *BuildStats) []preparedEntry {
+	type candidate struct {
+		src   int
+		alias string
+	}
+	var cands []candidate
+	targets := make(map[string]struct{})
+	for i := range entries {
+		e := &entries[i]
+		if !format.CanDeriveVAlias(e.word) {
+			continue
+		}
+		alias, ok := format.VAliasCode(e.code)
+		if !ok {
+			continue
+		}
+		cands = append(cands, candidate{src: i, alias: alias})
+		targets[alias] = struct{}{}
+	}
+	if len(cands) == 0 {
+		return entries
+	}
+
+	groups := make(map[string][]preparedEntry, len(targets))
+	for code := range targets {
+		groups[code] = nil
+	}
+	// A single flat (code,word) set replaces the old per-code map-of-maps: the
+	// latter allocated one small map for every target code (~13k on full corpus).
+	seen := make(map[dedupKey]struct{})
+	preExisting := make(map[string]bool, len(targets))
+	for _, e := range entries {
+		if _, ok := groups[e.code]; ok {
+			groups[e.code] = append(groups[e.code], e)
+			seen[dedupKey{code: e.code, word: e.word}] = struct{}{}
+			preExisting[e.code] = true
+		}
+	}
+
+	added := make(map[string]int, len(targets))
+	for _, c := range cands {
+		src := entries[c.src]
+		key := dedupKey{code: c.alias, word: src.word}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		groups[c.alias] = append(groups[c.alias], preparedEntry{
+			word:      src.word,
+			code:      c.alias,
+			rank:      src.rank,
+			wordUTF16: src.wordUTF16,
+			codeUTF16: format.EncodeUTF16LE(c.alias),
+			position:  src.position,
+			extFlag:   src.extFlag,
+			alias:     true,
+		})
+		added[c.alias]++
+	}
+	totalAdded := 0
+	for _, n := range added {
+		totalAdded += n
+	}
+	if totalAdded == 0 {
+		return entries
+	}
+
+	ranked := make(map[string][]preparedEntry, len(targets))
+	aliasKept := 0
+	for code, n := range added {
+		if n == 0 {
+			continue
+		}
+		// Every touched group goes through the guard: two different source codes
+		// can map to the same alias code (juqu and jvqu both yield jvqv), so even
+		// a "new" target group may hold colliding positions from two sources.
+		group, kept := rankGroup(groups[code], mode, stats)
+		ranked[code] = group
+		aliasKept += kept
+	}
+	if aliasKept == 0 {
+		return entries
+	}
+
+	// Decide whether any rewritten group already existed in entries. If not
+	// (the common full-corpus case), no authored entry needs removal, so we can
+	// append the alias groups straight onto entries instead of building a full
+	// second slice. The assign stage reserved spare capacity, so this append
+	// does not reallocate.
+	needsCompact := false
+	for code := range ranked {
+		if preExisting[code] {
+			needsCompact = true
+			break
+		}
+	}
+
+	var out []preparedEntry
+	if !needsCompact {
+		out = entries
+	} else {
+		// In-place compaction: drop authored entries belonging to rewritten
+		// groups, then zero the tail so discarded pointers do not linger for GC.
+		w := 0
+		for _, e := range entries {
+			if _, replaced := ranked[e.code]; replaced {
+				continue
+			}
+			entries[w] = e
+			w++
+		}
+		for i := w; i < len(entries); i++ {
+			entries[i] = preparedEntry{}
+		}
+		out = entries[:w]
+	}
+	for _, group := range ranked {
+		out = append(out, group...)
+	}
+	// (code, position, word) is a strict total order, so a stable sort here
+	// yields byte-identical output to the previous sort.SliceStable call.
+	slices.SortStableFunc(out, func(a, b preparedEntry) int {
+		if a.code != b.code {
+			if a.code < b.code {
+				return -1
+			}
+			return 1
+		}
+		if a.position != b.position {
+			if a.position < b.position {
+				return -1
+			}
+			return 1
+		}
+		if a.word < b.word {
+			return -1
+		}
+		if a.word > b.word {
+			return 1
+		}
+		return 0
+	})
+	stats.Aliases = aliasKept
+	return out
+}
+
+// rankGroup re-applies the active rank mode to one code group, preserving the
+// mode's ordering rule and dropping positions that the format cannot express.
+// It returns the surviving entries and how many of them are derived aliases.
+func rankGroup(group []preparedEntry, mode RankMode, stats *BuildStats) ([]preparedEntry, int) {
+	out := make([]preparedEntry, 0, len(group))
+	aliasKept := 0
+	if mode == RankModePosition {
+		// Originals sort before aliases at the same position so a position
+		// conflict always sacrifices the derived alias, never the user entry.
+		sort.Slice(group, func(i, j int) bool {
+			a, b := group[i], group[j]
+			if a.position != b.position {
+				return a.position < b.position
+			}
+			if a.alias != b.alias {
+				return !a.alias
+			}
+			if la, lb := utf8.RuneCountInString(a.word), utf8.RuneCountInString(b.word); la != lb {
+				return la < lb
+			}
+			return a.word < b.word
+		})
+		used := make(map[int]struct{}, len(group))
+		for _, e := range group {
+			if e.position < 1 {
+				stats.Note("invalid_position", 1)
+				continue
+			}
+			if e.position > format.MaxCandidatePosition {
+				stats.Note("candidate_overflow", 1)
+				continue
+			}
+			if _, dup := used[e.position]; dup {
+				if e.alias {
+					// A derived alias that cannot share an explicit position is
+					// truncated; the authored entry keeps its slot.
+					stats.Note("candidate_overflow", 1)
+				} else {
+					stats.Note("duplicate_position", 1)
+				}
+				continue
+			}
+			used[e.position] = struct{}{}
+			e.rank = e.position
+			if e.alias {
+				aliasKept++
+			}
+			out = append(out, e)
+		}
+		return out, aliasKept
+	}
+
+	// Frequency mode: aliases compete in the same pool as authored entries;
+	// anything past the 9th candidate is truncated (documented in FORMAT §3.5).
+	sort.Slice(group, func(i, j int) bool {
+		a, b := group[i], group[j]
+		if a.extFlag != b.extFlag {
+			return a.extFlag < b.extFlag
+		}
+		if a.rank != b.rank {
+			return a.rank > b.rank
+		}
+		if la, lb := utf8.RuneCountInString(a.word), utf8.RuneCountInString(b.word); la != lb {
+			return la < lb
+		}
+		return a.word < b.word
+	})
+	position := 0
+	for _, e := range group {
+		position++
+		if position > format.MaxCandidatePosition {
+			stats.Note("candidate_overflow", 1)
+			continue
+		}
+		e.position = position
+		if e.alias {
+			aliasKept++
+		}
+		out = append(out, e)
+	}
+	return out, aliasKept
 }
 
 // validateBinaryBounds checks that phrase_count, phrase_start, and total file size fit in uint32.

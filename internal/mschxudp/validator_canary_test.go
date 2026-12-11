@@ -262,3 +262,65 @@ func TestCanaryResolveManifestAndDimensions(t *testing.T) {
 		}
 	})
 }
+
+func TestValidatorAcceptsVAliasEntries(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	b.AddWord("举", "ju", 100, "base")
+	b.AddWord("居", "ju", 90, "base")
+	path := filepath.Join(t.TempDir(), "valias.dat")
+	if err := b.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	rep := NewDatValidator(0).Validate(path)
+	if rep.ExitCode() != 0 {
+		t.Fatalf("validator exit code = %d, issues=%+v", rep.ExitCode(), rep.Issues)
+	}
+	for _, issue := range rep.Issues {
+		if issue.Code == "duplicate_entry" || issue.Code == "position_sequence" {
+			t.Fatalf("unexpected issue %s: %s", issue.Code, issue.Message)
+		}
+	}
+}
+
+func TestCanaryJVProbeRoundTrip(t *testing.T) {
+	probes, err := ResolveProbes([]string{"jv"}, []string{"微软探针甲"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if probes[0].Pinyin != "jv" || probes[0].Word != "微软探针甲" {
+		t.Fatalf("probe resolved to %+v", probes[0])
+	}
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	b.AddWord("举", "ju", 9000, "base")
+	for _, pr := range probes {
+		b.AddWord(pr.Word, pr.Pinyin, CanarySourceRank, "base")
+	}
+	data := b.Build()
+
+	dir := t.TempDir()
+	datPath := filepath.Join(dir, "valias_canary.dat")
+	manifestPath := filepath.Join(dir, "valias_canary.json")
+	if err := os.WriteFile(datPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	located := LocateProbes(data, probes)
+	if len(located) != 1 || !located[0].Found {
+		t.Fatalf("jv probe not located: %+v", located)
+	}
+	manifest := BuildManifest("custom", datPath, data, 2, located, "2026-12-11T00:00:00Z")
+	if err := WriteManifest(manifestPath, manifest); err != nil {
+		t.Fatal(err)
+	}
+	rep := NewCanaryChecker(0).Check(datPath, manifestPath)
+	if rep.ExitCode() != 0 || !rep.OK() {
+		t.Fatalf("canary check failed: %s", rep.Verdict())
+	}
+}

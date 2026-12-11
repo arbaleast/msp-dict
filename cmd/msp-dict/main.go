@@ -481,6 +481,7 @@ func cmdBuild(args []string) int {
 	fs.Var(&canaryWords, "canary-word", "自定义探针词条")
 	manifestPath := fs.String("manifest", "", "Canary manifest 输出路径")
 	rankMode := fs.String("rank-mode", "frequency", "排序模式: frequency|position")
+	vAlias := fs.Bool("v-alias", false, "为 ju/qu/xu/yu 额外生成 jv/qv/xv/yv 别名（默认关闭）")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}
@@ -551,6 +552,7 @@ func cmdBuild(args []string) int {
 		fmt.Fprintf(os.Stderr, "错误: %v\n", err)
 		return 2
 	}
+	b.AliasV = *vAlias || (prof != nil && prof.AliasV)
 
 	var extRatioPtr *float64
 	extMax, extMin := 6, 2
@@ -887,6 +889,7 @@ func cmdBuildReleases(args []string) int {
 	withCanary := fs.Bool("with-canary", false, "同时构建 canary 诊断词库")
 	canaryOnly := fs.Bool("canary-only", false, "只构建 canary 词库")
 	noValidate := fs.Bool("no-validate", false, "跳过校验")
+	vAlias := fs.Bool("v-alias", false, "为 ju/qu/xu/yu 额外生成 jv/qv/xv/yv 别名（默认关闭）")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}
@@ -906,6 +909,7 @@ func cmdBuildReleases(args []string) int {
 		WithCanary:  *withCanary,
 		CanaryOnly:  *canaryOnly,
 		NoValidate:  *noValidate,
+		VAlias:      *vAlias,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "构建发布产物失败: %v\n", err)
 		return 1

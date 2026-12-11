@@ -63,6 +63,29 @@ msp-dict build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --with-canary 
   --canary-pinyin zuiweitan  --canary-word 词库尾部已生效
 ```
 
+### v 别名（`jv`）探针
+
+`--v-alias` 生成的别名是**非标准音节**（`jv/qv/xv/yv`），恰好落在“探针必须是合法拼音音节”这条经验的反面，
+因此必须单独实机验证，不能拿默认探针的结论代替：
+
+```bash
+msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-alias \
+  --canary-pinyin jv --canary-word 微软探针甲 \
+  --canary-pinyin ju --canary-word 微软探针乙
+```
+
+判读顺序：
+
+1. 打 `ju` 出「微软探针乙」→ 文件确实被加载（排除整库未生效）；
+2. 打 `jv` 出「微软探针甲」→ 引擎会匹配 `jv` 记录；不出则说明该类 code 只被存储不被匹配；
+3. 同一词同时写 `ju` 与 `jv` 时打 `jv`，确认是否出现**重复候选**（客户端自带 `jv→ju` 映射时会重复）；
+4. 设置页「导出」回环后跑 `check-canary`，确认 `jv` 记录未被 Windows 改写或丢弃。
+
+2026-12-11 实机结论：**`jv`** 记录可被微软拼音匹配（`--v-alias` 因此按 opt-in 实现）。
+`qv/xv/yv` 与派生的 `jve/jvan/jvn` 等码位**未做实机验证**，只能视为“同规则推导、待验证”。
+该结论只覆盖当次客户端版本，
+`[WINDOWS]` 维度仍恒为 `PENDING`，换版本需重跑本节。
+
 ## Manifest
 
 构建完成后会回读最终二进制，按真实物理位置写 manifest（下面是**示意值**，

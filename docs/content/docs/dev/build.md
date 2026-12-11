@@ -33,8 +33,8 @@ download → merge → build-releases / build → validate / check-canary → ge
 |---|---|---|
 | `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误 |
 | `merge` | `--cache .cache`、`--output .tmp`、`--changelog CHANGELOG.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [specs/B2_RANKING.md](../specs/b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
-| `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误 |
-| `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`） | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
+| `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false`、`--v-alias=false` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误 |
+| `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`）、`--v-alias=false` | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
 | `validate` | `<file.dat>`、`--json=false`、`--n 5`、`--strict=false` | `0` 通过；`2` 格式错误；`3` 文件损坏；`4` 内容违规（`--strict` 下含告警也返回 `4`） |
 | `check-canary` | `<file.dat>`、`--manifest <file.json>`（必填）、`--json=false` | `0` 通过；`1` 任一维度失败（`STRUCT`/`CANARY`/`MANIFEST`）；`2` 参数错误 |
@@ -89,6 +89,13 @@ download → merge → build-releases / build → validate / check-canary → ge
 `internal/mschxudp/builder.go` 的 Rank 分配：
 - `RankModeFrequency`（默认）：基础源按 `freq` 降序、字长升序、词典序；扩展源按 Bigram 得分顺序在 `ExtendedRatio` 配额内交错入围；同一拼音下按顺位分配候选位 `1..9`（`MaxCandidatePosition = 9`），第 10 个及以后候选丢弃并计入 `BuildStats.Reasons["candidate_overflow"]`。
 - `RankModePosition`：显式使用输入第 3 列 `1..9` 作为候选位，非法值计入 `invalid_position` / `candidate_overflow` / `duplicate_position`。
+
+**`--v-alias`（默认 `false`）**：开启后在候选位分配**之后**为含 `ju/qu/xu/yu` 子串的词条派生 `jv/qv/xv/yv` 别名（`jue→jve`、`juan→jvan` 一并派生；规则与位次守卫见 [specs/FORMAT.md](../specs/format.md) §3.5）。需要记住的语义：
+
+- **配额顺序**：`Limit` 只在 `AddFromTextFile` 选词阶段生效，别名在选词之后展开，因此**不挤占原始配额**；`BuildStats.Accepted` 含别名，`BuildStats.Aliases` 单独计数（最终写入的别名条数，被截断的不计），二者差值为原始写入数。
+- **lite 总量提醒**：实测 `lite` 选中 199,570 条中约 29,842 条（15.0%）可派生别名，全开约 229k，会突破 20 万红线；开启前应下调 `--limit`（约 173,000）或只对 `standard`/`full` 开启。
+- **Canary 组合提醒**：`--with-canary --v-alias` 同时开启时，探针预留仍是 `limit - len(probes)`，而别名在选词后追加，`msp_lite_canary.dat` 的 `total_entry_count` 会超过档位上限，`selected_entry_count` 不再等于 `normal_entry_count`（AC-B13 的不变式只在未开 `--v-alias` 时成立）。
+- **默认零回归**：三档内置 profile 的 `AliasV` 全为 `false`，未显式传 `--v-alias` 时 `.dat` 产物逐字节不变；`build_summary.json` 的 `build` 对象会多一个 `"aliases": 0` 键（JSON 侧非逐字节一致）。
 
 ### 3.4 产物校验与 Canary 验活
 
@@ -147,7 +154,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 | `entries_parsed` | number | 回读产物得到的条数；与 `entries` 不等即整体失败 |
 | `size_bytes` | number | 产物字节数 |
 | `size_mb` | number | 两位小数（四舍五入） |
-| `build` | object | `accepted`/`skipped`/`truncated`(number) + `reasons`(object，空为 `{}`) |
+| `build` | object | `accepted`/`skipped`/`truncated`/`aliases`(number) + `reasons`(object，空为 `{}`)；`aliases` 默认 0，仅 `--v-alias` 时非 0；`skipped` 含被截断的别名（与原词条拦截同口径） |
 | `validation` | object | **`--no-validate` 时整键省略**；否则 `exit_code`(number)、`verdict`(string)、`issues`(array \| null) |
 
 `issues[]` 元素：`category`、`severity`、`code`、`message`(string)、`count`(number)、`samples`(array)。

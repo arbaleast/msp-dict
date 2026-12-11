@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- 新增 `--v-alias`（`build` / `build-releases`，默认关闭）：为含 `ju/qu/xu/yu` 子串的词条额外派生 `jv/qv/xv/yv` 双编码别名（`jue→jve`、`juan→jvan` 等一并派生），兼容习惯用 `v` 代表 `ü` 的输入习惯。别名在选词配额之后展开，不挤占原始配额；`BuildStats.Aliases` 与 `build_summary.json` 记录最终写入的别名条数。默认关闭时 `.dat` 产物逐字节不变（`build_summary.json` 仅新增 `"aliases": 0` 键）。
+- 位次守卫：目标组已存在或出现多来源同时映射到同一 alias code（如 `juqu` 与 `jvqu` 都映射到 `jvqv`）时按既有模式重排并截断到 9；`frequency` 模式同池按词频竞争（低词频的既有条目同样可能被截断），`position` 模式原始条目在同位冲突中必胜。
+- `format.VAliasCode` / `format.CanDeriveVAlias`：全替换（不做组合展开）、幂等、仅对不含 ASCII/全角拉丁字母的 CJK 词条派生。
+- `profile.Profile.AliasV` 字段，三档内置值均为 `false`。
+
+### Docs
+- `specs/format.md` 新增 §3.5 与 AC-F22；`dev/build.md`、`dev/canary-testing.md`（含 `jv` 探针实机步骤）、`guide/custom-patch.md` 同步更新。
+
 ## [v2026.12.10] - 2026-12-10
 
 ### Added

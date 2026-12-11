@@ -154,9 +154,38 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 
 | 命令 | 关键 flag | 对应字段 |
 |---|---|---|
-| `msp-dict build` | `--profile` / `--limit` / `--min-freq` / `--max-word-chars` / `--exclude-single` / `--rank-mode` | 单档构建，`--rank-mode` 取 `frequency`（默认）或 `position` |
-| `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` | 逐档套用 `profile.Profiles` |
+| `msp-dict build` | `--profile` / `--limit` / `--min-freq` / `--max-word-chars` / `--exclude-single` / `--rank-mode` / `--v-alias` | 单档构建，`--rank-mode` 取 `frequency`（默认）或 `position`；`--v-alias` 见 §3.5 |
+| `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` / `--v-alias` | 逐档套用 `profile.Profiles`；`--v-alias` 见 §3.5 |
 | `msp-dict validate` | `--strict` / `--json` / `-n` | 见 §4.7 分类矩阵 |
+
+### 3.5 可选 v 别名展开（`--v-alias`，默认关闭）
+
+2026-12-11 实机验证：微软拼音可把 **`jv`** 当独立编码匹配。`qv/xv/yv` 以及由全替换派生的
+`jve/jvan/jvn`、`qve/...`、`xve/...`、`yve/...` 等码位**尚无实机证据**，按同一规则生成、待验证，
+不得据此宣称“微软拼音支持全部 v 码位”（见 [CANARY_TESTING.md](../dev/canary-testing.md)）。
+
+开启后，`Builder` 在**候选位分配之后**为含 `ju`/`qu`/`xu`/`yu` **子串**的词条额外派生一条全替换别名
+（因此 `jue→jve`、`juan→jvan`、`jun→jvn` 等派生码一并生成）：
+
+- **规则**：`ju→jv`、`qu→qv`、`xu→xv`、`yu→yv`，单趟全替换（`quju→qvjv`、`ju'an→jv'an`）；
+  每个词条**只生成 1 条**别名，不做 $2^k-1$ 组合展开。
+- **幂等**：替换后与原 code 相同（`jv`/`lv`/`nv`/`gu`/`ku`/`hu`/`lu`/`nu` 等）不生成。
+- **门禁**：`CanDeriveVAlias` 要求词条含 CJK 且**不含 ASCII 或全角拉丁字母**
+  （`Jupyter笔记`、`Ｊｕｐｙｔｅｒ笔记` 都不派生），避免误改中英混排词。
+- **配额**：展开发生在 `AddFromTextFile` 选词之后，`Limit` 仍只约束原始词条，别名不挤占原始配额。
+- **去重**：`(aliasCode, word)` 已存在于已接受条目时跳过。
+- **位次守卫（对所有目标组生效）**：只要一个目标组收到了别名，就按 §4.5 的对应模式规则重排并截断到 9。
+  目标组原本不存在时，单来源派生等价于“复制 `position`（1:1 同 rank 镜像）”；
+  但替换不是单射——`juqu` 与 `jvqu` 会同时映射到 `jvqv`——因此多来源汇入同一 alias code 时同样走守卫，不会产生重复位次。
+  - `frequency` 模式：别名与既有条目**同池按词频竞争**，第 10 条起截断（可能是低词频的既有条目），计 `candidate_overflow`；
+  - `position` 模式：显式位次优先，**原始条目在同位冲突中必胜**，被丢弃的是别名并计 `candidate_overflow`；
+    源组本身有位次空档时别名组会继承空档，`validate` 的 `position_sequence` 会给出 warning。
+- **统计**：`BuildStats.Aliases` 记录**最终写入**的别名条数（被截断的不计），`Accepted` 为含别名的最终写入条数；
+  被截断的别名计入 `candidate_overflow`，同时也会反映在 `BuildStats.Skipped`（与原词条拦截同口径）。
+
+`AliasV == false`（默认，三档内置 profile 亦为 `false`）时完全不进入展开路径，`.dat` 产物与未实现该功能前**逐字节一致**
+（`build_summary.json` 会新增 `"aliases": 0` 键，JSON 侧不属于逐字节一致）。
+`lite` 档开启时总量可能突破 20 万（实测约 +15%），取舍见 [BUILD.md](../dev/build.md) §3.3。
 
 ---
 
@@ -278,7 +307,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 ## 6. 验收矩阵（AC-F）
 
-覆盖统计：**21 条全部由现有单测覆盖（AC-F01 ~ AC-F21），无待补缺口**。
+覆盖统计：**22 条全部由现有单测覆盖（AC-F01 ~ AC-F22），无待补缺口**。
 
 | 编号 | 验收场景 | 预期 | 测试定位 |
 |---|---|---|---|
@@ -303,6 +332,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 | AC-F19 | 时间戳边界校验 | `<0` 或 `>MaxUint32` 被拒；上限值通过 `validator` | ✅ `builder_parser_test.go:433` |
 | AC-F20 | 同拼音候选位截断 | 第 10 条起丢弃并计 `candidate_overflow`（不钳位） | ✅ `format_layout_test.go:13` |
 | AC-F21 | 文本过滤与配额边界 | `Limit=0` 选 0 条；配额不足由基础补足；长度 0 值回退 2..6 | ✅ `format_layout_test.go:44` |
+| AC-F22 | v 别名展开（opt-in） | 全替换无组合展开、幂等、CJK/拉丁门禁、位次复制/冲突重排、多来源合流守卫、`Aliases` 计数；关闭时 `.dat` 字节不变 | ✅ `alias_test.go:5`、`alias_test.go:52`、`builder_parser_test.go:483`、`:720`、`:769`、`:847` |
 
 ---
 

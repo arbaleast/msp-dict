@@ -14,6 +14,7 @@ type Profile struct {
 	ExtendedRatio        float64 // Max ratio of extended sources (<= 0 means unlimited / disabled)
 	ExtendedMaxWordUnits int     // Max UTF-16 units for extended words
 	ExtendedMinWordUnits int     // Min UTF-16 units for extended words
+	AliasV               bool    // Whether to derive jv/qv/xv/yv aliases (opt-in)
 }
 
 // Describe returns a human-readable summary of the profile.
@@ -66,6 +67,7 @@ var Profiles = map[string]Profile{
 		ExtendedRatio:        0.15,
 		ExtendedMaxWordUnits: 5,
 		ExtendedMinWordUnits: 2,
+		AliasV:               false,
 	},
 	"standard": {
 		Name:                 "standard",
@@ -77,6 +79,7 @@ var Profiles = map[string]Profile{
 		ExtendedRatio:        0.35,
 		ExtendedMaxWordUnits: 5,
 		ExtendedMinWordUnits: 2,
+		AliasV:               false,
 	},
 	"full": {
 		Name:                 "full",
@@ -88,6 +91,7 @@ var Profiles = map[string]Profile{
 		ExtendedRatio:        0,
 		ExtendedMaxWordUnits: 6,
 		ExtendedMinWordUnits: 2,
+		AliasV:               false,
 	},
 }
 

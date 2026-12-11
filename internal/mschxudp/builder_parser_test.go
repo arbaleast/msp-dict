@@ -2,10 +2,13 @@ package mschxudp
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -455,4 +458,509 @@ func TestAC_F19_TimestampBounds(t *testing.T) {
 	if rep.ExitCode() != 0 {
 		t.Fatalf("validator exit code = %d, issues=%+v", rep.ExitCode(), rep.Issues)
 	}
+}
+
+func aliasPositions(t *testing.T, data []byte, codes ...string) map[string][]int {
+	t.Helper()
+	p := NewParser()
+	if _, err := p.ParseBytes(data, false); err != nil {
+		t.Fatalf("parse aliased build: %v", err)
+	}
+	wanted := make(map[string]bool, len(codes))
+	out := make(map[string][]int, len(codes))
+	for _, c := range codes {
+		wanted[c] = true
+		out[c] = []int{}
+	}
+	for _, e := range p.Entries {
+		if wanted[e.Pinyin] {
+			out[e.Pinyin] = append(out[e.Pinyin], e.Rank)
+		}
+	}
+	return out
+}
+
+func TestBuilderAliasVDefaultOffByteStable(t *testing.T) {
+	rows := []string{
+		"微软探针乙\tju\t9000",
+		"微软探针丙\tlv\t9000",
+		"微软探针甲\tjv\t9000",
+		"微软探针决\tjve\t9000",
+		"微软探针卷\tjvan\t9000",
+		"微软探针语\tyv\t9000",
+		"微软探针有趣\tyouqv\t9000",
+		"微软探针屈居\tqvjv\t9000",
+		"微软探针丁\tju\t8000",
+		"微软探针丁\tjv\t8000",
+		"微软探针顺一\tjv\t7000",
+		"微软探针顺二\tjv\t6000",
+		"微软探针顺三\tjv\t5000",
+	}
+	path := filepath.Join(t.TempDir(), "probe.txt")
+	if err := os.WriteFile(path, []byte(strings.Join(rows, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewBuilder(1765324800, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.AliasV {
+		t.Fatal("AliasV must default to false")
+	}
+	if _, err := b.AddFromTextFile(path, TextFilterOptions{ExtendedMaxWordUnits: 6, ExtendedMinWordUnits: 2}); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(b.Build())
+	const want = "9461691a699886c529e9abeed51956f0384e1febf6a2220b1abd074694054377"
+	if got := hex.EncodeToString(sum[:]); got != want {
+		t.Fatalf("default-off output drifted: sha256=%s want=%s", got, want)
+	}
+	if b.Stats.Aliases != 0 || b.Stats.Accepted != 13 {
+		t.Fatalf("default-off stats = %+v, want aliases=0 accepted=13", b.Stats)
+	}
+}
+
+func TestBuilderVAliasExpansion(t *testing.T) {
+	build := func() ([]byte, BuildStats) {
+		b, err := NewBuilder(1700000000, RankModeFrequency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		b.AddWord("举", "ju", 100, "base")
+		b.AddWord("居", "ju", 90, "base")
+		return b.Build(), b.Stats
+	}
+	d1, st := build()
+	d2, _ := build()
+	if !bytes.Equal(d1, d2) {
+		t.Fatal("aliased build must be deterministic")
+	}
+	if st.Aliases != 2 || st.Accepted != 4 {
+		t.Fatalf("stats = %+v, want aliases=2 accepted=4", st)
+	}
+	got := aliasPositions(t, d1, "ju", "jv")
+	if len(got["ju"]) != 2 || got["ju"][0] != 1 || got["ju"][1] != 2 {
+		t.Fatalf("ju positions = %v, want [1 2]", got["ju"])
+	}
+	if len(got["jv"]) != 2 || got["jv"][0] != 1 || got["jv"][1] != 2 {
+		t.Fatalf("jv positions = %v, want [1 2]", got["jv"])
+	}
+}
+
+func TestBuilderVAliasDoesNotConsumeQuota(t *testing.T) {
+	rows := "举\tju\t100\n词\tci\t90\n语\tyu\t80\n"
+	path := filepath.Join(t.TempDir(), "quota.txt")
+	if err := os.WriteFile(path, []byte(rows), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	limit := 3
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	selected, err := b.AddFromTextFile(path, TextFilterOptions{
+		Limit:                &limit,
+		ExtendedMaxWordUnits: 6,
+		ExtendedMinWordUnits: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selected != 3 {
+		t.Fatalf("selected = %d, want 3", selected)
+	}
+	data := b.Build()
+	if b.Stats.Aliases != 2 || b.Stats.Accepted != 5 {
+		t.Fatalf("stats = %+v, want aliases=2 accepted=5", b.Stats)
+	}
+	p := NewParser()
+	if _, err := p.ParseBytes(data, false); err != nil {
+		t.Fatal(err)
+	}
+	seen := make(map[string]bool)
+	for _, e := range p.Entries {
+		seen[e.Pinyin+"/"+e.Text] = true
+	}
+	for _, key := range []string{"ju/举", "ci/词", "yu/语", "jv/举", "yv/语"} {
+		if !seen[key] {
+			t.Fatalf("missing entry %q in aliased build: %v", key, seen)
+		}
+	}
+}
+
+func TestBuilderVAliasCandidateLimits(t *testing.T) {
+	t.Run("per_code_overflow_unchanged", func(t *testing.T) {
+		b, err := NewBuilder(1700000000, RankModeFrequency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		words := []string{"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸", "子", "丑"}
+		for i, w := range words {
+			b.AddWord(w+"词", "ju", 100-i, "base")
+		}
+		data := b.Build()
+		got := aliasPositions(t, data, "ju", "jv")
+		if len(got["ju"]) != 9 || len(got["jv"]) != 9 {
+			t.Fatalf("ju=%d jv=%d, want 9/9", len(got["ju"]), len(got["jv"]))
+		}
+		if b.Stats.Aliases != 9 {
+			t.Fatalf("aliases = %d, want 9", b.Stats.Aliases)
+		}
+		if b.Stats.Reasons["candidate_overflow"] != 3 {
+			t.Fatalf("candidate_overflow = %d, want 3", b.Stats.Reasons["candidate_overflow"])
+		}
+	})
+
+	t.Run("existing_target_pair_is_idempotent", func(t *testing.T) {
+		b, err := NewBuilder(1700000000, RankModeFrequency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		b.AddWord("举", "ju", 100, "base")
+		b.AddWord("举", "jv", 100, "base")
+		data := b.Build()
+		if b.Stats.Aliases != 0 || b.Stats.Accepted != 2 {
+			t.Fatalf("stats = %+v, want aliases=0 accepted=2", b.Stats)
+		}
+		got := aliasPositions(t, data, "jv")
+		if len(got["jv"]) != 1 || got["jv"][0] != 1 {
+			t.Fatalf("jv positions = %v, want [1]", got["jv"])
+		}
+	})
+
+	t.Run("existing_target_group_reranks", func(t *testing.T) {
+		b, err := NewBuilder(1700000000, RankModeFrequency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		b.AddWord("旧词", "jv", 50, "base")
+		b.AddWord("举", "ju", 100, "base")
+		data := b.Build()
+		if b.Stats.Aliases != 1 || b.Stats.Accepted != 3 {
+			t.Fatalf("stats = %+v, want aliases=1 accepted=3", b.Stats)
+		}
+		got := aliasPositions(t, data, "jv")
+		if len(got["jv"]) != 2 || got["jv"][0] != 1 || got["jv"][1] != 2 {
+			t.Fatalf("jv positions = %v, want [1 2]", got["jv"])
+		}
+	})
+
+	t.Run("merged_group_truncates_at_nine", func(t *testing.T) {
+		b, err := NewBuilder(1700000000, RankModeFrequency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		for i, w := range []string{"旧甲", "旧乙", "旧丙", "旧丁", "旧戊", "旧己", "旧庚", "旧辛", "旧壬"} {
+			b.AddWord(w, "jv", 10+i, "base")
+		}
+		for _, w := range []string{"新甲", "新乙", "新丙", "新丁", "新戊"} {
+			b.AddWord(w, "ju", 100, "base")
+		}
+		data := b.Build()
+		got := aliasPositions(t, data, "jv")
+		if len(got["jv"]) != 9 {
+			t.Fatalf("jv group size = %d, want 9", len(got["jv"]))
+		}
+		for i, pos := range got["jv"] {
+			if pos != i+1 {
+				t.Fatalf("jv positions = %v, want 1..9 without duplicates", got["jv"])
+			}
+		}
+		if b.Stats.Aliases != 5 {
+			t.Fatalf("surviving aliases = %d, want 5", b.Stats.Aliases)
+		}
+		if b.Stats.Reasons["candidate_overflow"] != 5 {
+			t.Fatalf("candidate_overflow = %d, want 5", b.Stats.Reasons["candidate_overflow"])
+		}
+	})
+}
+
+func TestBuilderVAliasSkipsMixedScriptWords(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	b.AddWord("Jupyter笔记", "jupyterbiji", 100, "base")
+	b.AddWord("Query优化", "queryyouhua", 90, "base")
+	data := b.Build()
+	got := aliasPositions(t, data, "jupyterbiji", "queryyouhua")
+	if len(got["jupyterbiji"]) != 1 || len(got["queryyouhua"]) != 1 {
+		t.Fatalf("mixed-script entries changed: %v", got)
+	}
+	if b.Stats.Aliases != 0 || b.Stats.Accepted != 2 {
+		t.Fatalf("stats = %+v, want aliases=0 accepted=2", b.Stats)
+	}
+}
+
+func TestBuilderVAliasPositionModeMirrors(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModePosition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	b.AddWord("举", "ju", 1, "base")
+	b.AddWord("居", "ju", 2, "base")
+	data := b.Build()
+	if b.Stats.Aliases != 2 || b.Stats.Accepted != 4 {
+		t.Fatalf("stats = %+v, want aliases=2 accepted=4", b.Stats)
+	}
+	got := aliasPositions(t, data, "jv")
+	if len(got["jv"]) != 2 || got["jv"][0] != 1 || got["jv"][1] != 2 {
+		t.Fatalf("jv positions = %v, want [1 2]", got["jv"])
+	}
+}
+
+func TestBuilderVAliasPositionConflictKeepsAuthoredEntries(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModePosition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	b.AddWord("居", "ju", 1, "base")
+	b.AddWord("局", "ju", 2, "base")
+	b.AddWord("聚", "jv", 1, "base")
+	b.AddWord("巨", "jv", 2, "base")
+	data := b.Build()
+
+	p := NewParser()
+	if _, err := p.ParseBytes(data, false); err != nil {
+		t.Fatal(err)
+	}
+	type pair struct {
+		word string
+		pos  int
+	}
+	var jv []pair
+	for _, e := range p.Entries {
+		if e.Pinyin == "jv" {
+			jv = append(jv, pair{word: e.Text, pos: e.Rank})
+		}
+	}
+	want := []pair{{"聚", 1}, {"巨", 2}}
+	if len(jv) != len(want) {
+		t.Fatalf("jv entries = %+v, want %+v", jv, want)
+	}
+	for i := range want {
+		if jv[i] != want[i] {
+			t.Fatalf("jv entries = %+v, want %+v", jv, want)
+		}
+	}
+	if b.Stats.Aliases != 0 {
+		t.Fatalf("aliases = %d, want 0 (conflicting aliases must be dropped)", b.Stats.Aliases)
+	}
+	if b.Stats.Accepted != 4 {
+		t.Fatalf("accepted = %d, want 4 authored entries", b.Stats.Accepted)
+	}
+	if b.Stats.Reasons["candidate_overflow"] != 2 {
+		t.Fatalf("candidate_overflow = %d, want 2", b.Stats.Reasons["candidate_overflow"])
+	}
+	if b.Stats.Reasons["duplicate_position"] != 0 {
+		t.Fatalf("duplicate_position = %d, want 0 (alias drops must use candidate_overflow)", b.Stats.Reasons["duplicate_position"])
+	}
+}
+
+func TestBuilderVAliasMirrorsWordOrder(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	b.AddWord("扩展词", "ju", 999, "moegirl")
+	b.AddWord("举", "ju", 10, "base")
+	b.AddWord("居", "ju", 5, "base")
+	data := b.Build()
+
+	p := NewParser()
+	if _, err := p.ParseBytes(data, false); err != nil {
+		t.Fatal(err)
+	}
+	type pair struct {
+		word string
+		pos  int
+	}
+	var ju, jv []pair
+	for _, e := range p.Entries {
+		switch e.Pinyin {
+		case "ju":
+			ju = append(ju, pair{word: e.Text, pos: e.Rank})
+		case "jv":
+			jv = append(jv, pair{word: e.Text, pos: e.Rank})
+		}
+	}
+	want := []pair{{"举", 1}, {"居", 2}, {"扩展词", 3}}
+	if !reflect.DeepEqual(ju, want) {
+		t.Fatalf("ju (word,pos) = %+v, want %+v", ju, want)
+	}
+	if !reflect.DeepEqual(jv, want) {
+		t.Fatalf("jv (word,pos) = %+v, want %+v (must mirror ju)", jv, want)
+	}
+	if b.Stats.Aliases != 3 {
+		t.Fatalf("aliases = %d, want 3", b.Stats.Aliases)
+	}
+}
+
+func TestBuilderVAliasFrequencyTruncatesLowRankAlias(t *testing.T) {
+	b, err := NewBuilder(1700000000, RankModeFrequency)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.AliasV = true
+	for i, w := range []string{"旧甲", "旧乙", "旧丙", "旧丁", "旧戊", "旧己", "旧庚", "旧辛", "旧壬"} {
+		b.AddWord(w, "jv", 100-i, "base")
+	}
+	b.AddWord("低词频", "ju", 1, "base")
+	data := b.Build()
+
+	p := NewParser()
+	if _, err := p.ParseBytes(data, false); err != nil {
+		t.Fatal(err)
+	}
+	var jvWords []string
+	for _, e := range p.Entries {
+		if e.Pinyin == "jv" {
+			jvWords = append(jvWords, e.Text)
+		}
+	}
+	if len(jvWords) != 9 {
+		t.Fatalf("jv group = %d entries, want 9", len(jvWords))
+	}
+	for _, w := range jvWords {
+		if w == "低词频" {
+			t.Fatalf("low-rank alias must be truncated, got %v", jvWords)
+		}
+	}
+	if b.Stats.Aliases != 0 {
+		t.Fatalf("aliases = %d, want 0 (alias truncated)", b.Stats.Aliases)
+	}
+	if b.Stats.Reasons["candidate_overflow"] != 1 {
+		t.Fatalf("candidate_overflow = %d, want 1", b.Stats.Reasons["candidate_overflow"])
+	}
+}
+
+func TestBuilderVAliasMultiSourceCollision(t *testing.T) {
+	t.Run("two_sources_one_alias_code", func(t *testing.T) {
+		b, err := NewBuilder(1700000000, RankModeFrequency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		b.AddWord("聚趣", "juqu", 100, "base")
+		b.AddWord("聚趣", "jvqu", 100, "base")
+		data := b.Build()
+
+		p := NewParser()
+		if _, err := p.ParseBytes(data, false); err != nil {
+			t.Fatal(err)
+		}
+		var positions []int
+		for _, e := range p.Entries {
+			if e.Pinyin == "jvqv" {
+				positions = append(positions, e.Rank)
+			}
+		}
+		if len(positions) != 1 || positions[0] != 1 {
+			t.Fatalf("jvqv positions = %v, want [1]", positions)
+		}
+		if b.Stats.Aliases != 1 {
+			t.Fatalf("aliases = %d, want 1", b.Stats.Aliases)
+		}
+		if b.Stats.Reasons["candidate_overflow"] != 0 {
+			t.Fatalf("candidate_overflow = %d, want 0 (same word must dedup, not truncate)", b.Stats.Reasons["candidate_overflow"])
+		}
+	})
+
+	t.Run("two_full_groups_truncate_to_nine", func(t *testing.T) {
+		b, err := NewBuilder(1700000000, RankModeFrequency)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		words := []string{"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬"}
+		for i, w := range words {
+			b.AddWord(w+"聚", "juqu", 100-i, "base")
+			b.AddWord(w+"局", "jvqu", 90-i, "base")
+		}
+		data := b.Build()
+
+		p := NewParser()
+		if _, err := p.ParseBytes(data, false); err != nil {
+			t.Fatal(err)
+		}
+		var positions []int
+		for _, e := range p.Entries {
+			if e.Pinyin == "jvqv" {
+				positions = append(positions, e.Rank)
+			}
+		}
+		if len(positions) != 9 {
+			t.Fatalf("jvqv group = %d entries, want 9", len(positions))
+		}
+		for i, pos := range positions {
+			if pos != i+1 {
+				t.Fatalf("jvqv positions = %v, want 1..9 unique", positions)
+			}
+		}
+		if b.Stats.Reasons["candidate_overflow"] != 9 {
+			t.Fatalf("candidate_overflow = %d, want 9", b.Stats.Reasons["candidate_overflow"])
+		}
+		if b.Stats.Aliases != 9 {
+			t.Fatalf("aliases = %d, want 9 (only surviving aliases are counted)", b.Stats.Aliases)
+		}
+
+		path := filepath.Join(t.TempDir(), "multi_source.dat")
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, issue := range NewDatValidator(0).Validate(path).Issues {
+			t.Fatalf("aliased build must validate clean, got %s: %s", issue.Code, issue.Message)
+		}
+	})
+
+	t.Run("position_mode_collision_drops_alias", func(t *testing.T) {
+		b, err := NewBuilder(1700000000, RankModePosition)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.AliasV = true
+		b.AddWord("聚趣", "juqu", 1, "base")
+		b.AddWord("局区", "jvqu", 1, "base")
+		data := b.Build()
+
+		p := NewParser()
+		if _, err := p.ParseBytes(data, false); err != nil {
+			t.Fatal(err)
+		}
+		type pair struct {
+			word string
+			pos  int
+		}
+		var got []pair
+		for _, e := range p.Entries {
+			if e.Pinyin == "jvqv" {
+				got = append(got, pair{word: e.Text, pos: e.Rank})
+			}
+		}
+		if want := []pair{{"局区", 1}}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("jvqv entries = %+v, want %+v (one slot, deterministic winner)", got, want)
+		}
+		if b.Stats.Aliases != 1 {
+			t.Fatalf("aliases = %d, want 1", b.Stats.Aliases)
+		}
+		if b.Stats.Accepted != 3 {
+			t.Fatalf("accepted = %d, want 3 (two sources + one surviving alias)", b.Stats.Accepted)
+		}
+		if b.Stats.Reasons["candidate_overflow"] != 1 {
+			t.Fatalf("candidate_overflow = %d, want 1", b.Stats.Reasons["candidate_overflow"])
+		}
+		if b.Stats.Reasons["duplicate_position"] != 0 {
+			t.Fatalf("duplicate_position = %d, want 0 (alias drops must use candidate_overflow)", b.Stats.Reasons["duplicate_position"])
+		}
+	})
 }

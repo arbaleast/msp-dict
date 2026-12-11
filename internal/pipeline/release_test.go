@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -240,5 +241,133 @@ func TestBuildReleasesCanaryOnlyAndLimitReservation(t *testing.T) {
 	}
 	if len(sum.Profiles) != 0 {
 		t.Fatalf("AC-B13 CanaryOnly summary profiles len = %d, want 0", len(sum.Profiles))
+	}
+}
+
+func TestBuildReleasesVAliasSummary(t *testing.T) {
+	root := t.TempDir()
+	fullTxt := filepath.Join(root, "msp_full.txt")
+	if err := os.WriteFile(fullTxt, []byte(
+		"举\tju\t500\tbase\n"+
+			"语\tyu\t400\tbase\n"+
+			"词\tci\t300\tbase\n",
+	), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	distDir := filepath.Join(root, "dist")
+	summaryPath := filepath.Join(distDir, "build_summary.json")
+	if err := BuildReleases(ReleaseOptions{
+		Input:       fullTxt,
+		OutputDir:   distDir,
+		Profiles:    []string{"standard"},
+		SummaryPath: summaryPath,
+		Timestamp:   1700000000,
+		VAlias:      true,
+	}); err != nil {
+		t.Fatalf("BuildReleases with VAlias failed: %v", err)
+	}
+
+	raw, err := os.ReadFile(summaryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sum map[string]any
+	if err := json.Unmarshal(raw, &sum); err != nil {
+		t.Fatal(err)
+	}
+	profiles, ok := sum["profiles"].([]any)
+	if !ok || len(profiles) != 1 {
+		t.Fatalf("unexpected profiles: %v", sum["profiles"])
+	}
+	rec, ok := profiles[0].(map[string]any)
+	if !ok {
+		t.Fatalf("unexpected profile record: %T", profiles[0])
+	}
+	build, ok := rec["build"].(map[string]any)
+	if !ok {
+		t.Fatalf("unexpected build stats: %T", rec["build"])
+	}
+	if got, _ := build["aliases"].(float64); got != 2 {
+		t.Fatalf("build.aliases = %v, want 2", build["aliases"])
+	}
+	if got, _ := rec["entries"].(float64); got != 5 {
+		t.Fatalf("entries = %v, want 5", rec["entries"])
+	}
+}
+
+func TestBuildReleasesVAliasCanaryExceedsLimit(t *testing.T) {
+	root := t.TempDir()
+	fullTxt := filepath.Join(root, "msp_full.txt")
+	var sb strings.Builder
+	for i := 0; i < 200000; i++ {
+		n := i
+		suffix := make([]byte, 4)
+		for j := 3; j >= 0; j-- {
+			suffix[j] = byte('a' + n%26)
+			n /= 26
+		}
+		sb.WriteString("测")
+		sb.WriteString(strconv.Itoa(i))
+		sb.WriteString("\tju")
+		sb.Write(suffix)
+		sb.WriteString("\t100\tbase\n")
+	}
+	if err := os.WriteFile(fullTxt, []byte(sb.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	distDir := filepath.Join(root, "dist")
+	summaryPath := filepath.Join(distDir, "build_summary.json")
+	if err := BuildReleases(ReleaseOptions{
+		Input:       fullTxt,
+		OutputDir:   distDir,
+		Profiles:    []string{"lite"},
+		SummaryPath: summaryPath,
+		Timestamp:   1700000000,
+		WithCanary:  true,
+		VAlias:      true,
+	}); err != nil {
+		t.Fatalf("BuildReleases with canary+v-alias failed: %v", err)
+	}
+
+	raw, _ := os.ReadFile(summaryPath)
+	var sum map[string]any
+	if err := json.Unmarshal(raw, &sum); err != nil {
+		t.Fatal(err)
+	}
+	rec := sum["profiles"].([]any)[0].(map[string]any)
+	entries, _ := rec["entries"].(float64)
+	if entries != 400000 {
+		t.Fatalf("entries = %v, want 400000 (200000 originals + 200000 aliases)", entries)
+	}
+	if selected, _ := rec["selected"].(float64); selected != 200000 {
+		t.Fatalf("selected = %v, want 200000", selected)
+	}
+
+	manifestRaw, err := os.ReadFile(filepath.Join(distDir, "msp_lite_canary.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal(manifestRaw, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	total, _ := manifest["total_entry_count"].(float64)
+	normal, _ := manifest["normal_entry_count"].(float64)
+	canarySelected, _ := manifest["selected_entry_count"].(float64)
+	if canarySelected != 199998 {
+		t.Fatalf("selected_entry_count = %v, want 199998 (limit minus probes)", canarySelected)
+	}
+	if normal != 399996 {
+		t.Fatalf("normal_entry_count = %v, want 399996", normal)
+	}
+	if total != 399998 {
+		t.Fatalf("total_entry_count = %v, want 399998", total)
+	}
+	if total <= 200000 {
+		t.Fatalf("canary total_entry_count = %v, want > limit 200000 when aliases are added", total)
+	}
+	if normal == canarySelected {
+		t.Fatalf("normal_entry_count must differ from selected_entry_count under --v-alias (both %v)", normal)
 	}
 }
