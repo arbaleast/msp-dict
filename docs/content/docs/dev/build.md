@@ -84,9 +84,6 @@ download → merge → build-releases / build → validate / check-canary → ge
 | 扩展源 | 先请求 `releases/latest` 匹配资产，失败回退固定 tag 并告警 |
 | 缺失处理 | 基础源缺失一律退出 `1`；扩展源默认告警降级，`--strict-ext` 时退出 `1` |
 
-> [!IMPORTANT]
-> 缓存命中、分项超时、响应体上限、重试分类与清单原子写属于**待加固目标契约**，现行实现与目标的差距在 [阶段 1 下载规格](../specs/download.md) §9 的 AC-D 矩阵逐条标注。修改本阶段前先读该矩阵。
-
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
 > 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[specs/MERGE.md](../specs/merge.md)**；本节只保留流水线摘要。
@@ -172,12 +169,14 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 
 #### A. cache manifest.json（DownloadSources 与 downloadAtomic）
 
-`manifest.json` 是 `.cache/` 的唯一权威清单，完整 Schema、缓存命中红线与待加固项见 [阶段 1 下载规格](../specs/download.md) §6。现行落盘字段如下。
+`manifest.json` 是 `.cache/` 的唯一权威清单，完整 Schema 与缓存命中红线见 [阶段 1 下载规格](../specs/download.md) §6。现行落盘字段如下。
 
 | 字段 | 类型 | 出现规则 |
 |---|---|---|
+| `format` | string | 恒为 `"msp-dict-cache-manifest/1"` |
 | `updated_at` | string(RFC3339) | 恒有，仅在**本次确实下载了文件**时写盘 |
-| `files` | object，键=文件名 | 恒有；只含本次下载成功的文件 |
+| `partial` | boolean | 恒有；本次存在基础源或扩展源失败时为 `true` |
+| `files` | object，键=文件名 | 恒有；含本次下载与热跳过的已知文件 |
 
 `files.<name>` 子字段如下：
 
@@ -188,24 +187,24 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 | `size` | number | 文件字节数 |
 | `kind` | string | 仅扩展源为 `"extended"`，基础源无此键 |
 
-- **热跳过**：目标已存在且 `Size() > 0` 且未加 `--force` 时直接 `continue`，既不重算摘要也**不写入 `files`**；全部跳过时 `manifest.json` 保持原样（可能为旧值或根本不存在）。
+- **热跳过**：目标已存在且 SHA256 与清单记录一致且未加 `--force` 时直接 `continue`，不重算摘要也**不写入 `files`**；全部跳过时 `manifest.json` 保持原样（可能为旧值或根本不存在）。
 - **无尾换行**：该文件由 `json.MarshalIndent` 直接落盘，末尾无 `\n`（与下面三份不同）。
-- **待加固**：目标契约追加 `format` 与 `partial` 字段，落盘改为临时文件 + 原子 `rename`，并禁止吞掉序列化或写盘错误；现行实现为 `os.WriteFile` 直写。
 
-#### B. msp_full.meta.json（merge.go:639-697）
+#### B. msp_full.meta.json（writeMergeMetadata，merge.go）
 
 | 字段 | 类型 | 出现规则 |
 |---|---|---|
 | `format` | string | 恒为 `"msp-dict-merge-metadata/1"` |
 | `generated_at` | string(RFC3339) | 恒有 |
 | `cache_dir` | string | 恒有（原样回显 `--cache`） |
+| `freq_mode` | string | 恒有，`"b1"` 或 `"b2"` |
 | `merged_entries` | number | 恒有，合并后总条数（含无拼音行） |
 | `writable_entries` | number | 恒有，`freq >= 1` 且有拼音、可落盘的条数 |
-| `sources` | array \| null | 逐个 `os.Stat` 成功且非空的源；**一个都没有时为 `null`** |
+| `sources` | array | 逐个 `os.Stat` 成功且非空的源；**无源时恒为 `[]`，不会为 `null`** |
 | `output` | object | 恒有：`file`(`"msp_full.txt"`)、`size_bytes`、`sha256` |
 | `merge_stats` | object | **仅在存在非零计数时出现**（全 0 时整键省略） |
 
-`sources[i]`：`file`、`size_bytes`、`sha256`、`modified_at`(RFC3339)，`kind` 仅扩展源为 `"extended"`（基础源省略该键）。文件末尾追加一个 `\n`。
+`sources[i]`：`file`、`size_bytes`、`sha256`、`modified_at`(RFC3339)，`kind` 仅扩展源为 `"extended"`（基础源省略该键）。文件无尾换行。
 
 #### C. build_summary.json 与 build_summary_canary.json（releases.go:86-106）
 
@@ -347,7 +346,7 @@ done
 | `AC-B17` (S5) | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | ✅ `release_test.go:96` |
 | `AC-B18` (S5) | `GenReleaseNotes` 的 `--previous-body` 对比、`--no-compare`、缺 `entries: dat-parse` 降级、占位符校验 | ✅ `release_test.go:11`、`:96` |
 
-> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约、待加固项与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。
+> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。
 
 ### 6.2 回归门禁与联动清单
 

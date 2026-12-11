@@ -181,8 +181,8 @@ else:            f' = (f_S × k_final + SCALE_UNIT/2) / SCALE_UNIT    // 四舍�
                  f' = min(f', MAX_FREQ)                               // 溢出保护
 ```
 
-- 中间乘积必须用 `uint64` 计算：`f_S` 上限 `19,260,817`（实测 ice 最大值）× `k_max (1,280,000)`
-  ≈ `2.5e13`，超出 `int32`，但在 `uint64` 内安全。
+- 中间乘积用 `int64` 计算：`f_S` 上限 `19,260,817`（实测 ice 最大值）× `k_max (1,280,000)`
+  ≈ `2.5e13`，超出 `int32`，但远小于 `int64` 上限（约 `9.2e18`），无溢出风险。
 - `MAX_FREQ = 2^31 - 1`；超出时钳位而不是回绕（回绕会让大词频变成小词频，直接改变排序）。
 - **全程不出现浮点**：中位数、收缩、钳位、应用全部是整数运算；跨 Linux/Windows/arm64
   结果按位一致。
@@ -195,7 +195,7 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 
 - **`MergeBase` 之前**：因为 `MergeBase` 用「词级取大」，必须在取大之前把量纲拉平，否则
   frost 的词永远输给 ice。
-- **`BuildCharWeight` 之前或之后**：见 §5 待拍板项，两种口径会显著改变扩展词打分。
+- **`BuildCharWeight` 与 Bigram 的口径已定稿**：两者都消费 B2 对齐后的频次（`BuildCharWeight` 读取对齐后的源行，Bigram 读取对齐后的基础合并行），不再存在「对齐前/后」两种口径；见 §5 P3。
 - 扩展源与 SCEL 不经过该函数。
 
 ### 3.7 边界与协同
@@ -207,7 +207,7 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 | 某参与源全部 `f_S <= 0` | 同 `n == 0` |
 | 锚点比值极值（如 `1/3` 溢出） | 定点整数除法天然向下取整，`f_ref < f_S` 时 `k < scale_unit`；由钳位兜底 |
 | 扩展源打分 | 不受 B2 影响（不参与频次竞争）；其 `pinyin_count` 与 `bigram` 仍基于合并后的基础行 |
-| 同频 Tie-breaker | 沿用现有全序：`code` 升序 → `extFlag`（base 先）→ `freq` 降序 → 词长 → `word` → `pinyin`；B2 不引入新键 |
+| 同频 Tie-breaker | 该全序属于阶段 3 builder（`code` 升序 → `extFlag`（base 先）→ `freq` 降序 → 词长 → `word` → `pinyin`），不是 merge 阶段规则；merge 侧基础行只按词级频次稳定排序（见 [merge.md](merge.md) §3.2），B2 不引入新键 |
 | `--no-extended` | 与 B2 正交，可同时使用 |
 | `profile.MinFreq > 0`（当前全为 0） | 比较对象是**对齐后**频次（即写进 `msp_full.txt` 的值），保持「所见即所筛」 |
 
