@@ -5,7 +5,7 @@ weight: 5
 description: "源清单、镜像回退、HTTP 健壮性、缓存校验与原子写盘契约（AC-D1~D11）"
 ---
 
-> 状态：**部分实现** — `internal/pipeline/download.go` 已覆盖 33 个配置源、三镜像回退、`.part` 原子写、扩展源降级与退出码；SHA256 缓存校验、分项超时、响应体上限、重试分类、清单原子写与 `partial` 标记属于**待加固目标契约**，逐条状态见 §9。
+> 状态：**已实现** — `internal/pipeline/download.go` 覆盖 33 个配置源、三镜像回退、显式 Transport 与 `--timeout`、响应体上限、重试分类与逐镜像告警、GitHub Token/限流处理、SHA256 缓存校验、`.part` 与清单原子写、`partial` 标记；AC-D1~D11 全部满足，测试见 `download_test.go`。
 > 本文是 Stage 1 的唯一硬规格，`dev/build.md` 只保留摘要。
 
 ---
@@ -249,7 +249,7 @@ Error: 基础源下载失败 (2 个):
 | `--force` | `false` | 忽略缓存命中，强制重下 |
 | `--retries` | `3` | 镜像链最大轮数 |
 | `--strict-ext` | `false` | 扩展源失败升级为错误 |
-| `--timeout` | `60s` | 单请求总超时（待加固项） |
+| `--timeout` | `60s` | 单请求总超时 |
 
 | 退出码 | 含义 |
 |---:|---|
@@ -295,21 +295,21 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 
 ## 9. 验收矩阵（AC-D）
 
-覆盖统计：**11 条（AC-D1 ~ AC-D11）**，其中现行已满足 5 条、待加固 6 条。
+覆盖统计：**11 条全部满足（AC-D1 ~ AC-D11）**，测试见 `internal/pipeline/download_test.go`。
 
 > [!NOTE]- 11 条验收矩阵（点击展开）
 > | 编号 | 场景 | 预期 | 状态 |
 > |---|---|---|---|
 > | AC-D1 | 源枚举与 floating 声明 | 31 基础 + 2 扩展 = 33 源；不含 `rime-frost_composite.txt`；基础源 URL 指向 `main`/`master`；清单记录 `url`/`sha256`/`size`/`updated_at` | ✅ 现行（`download.go` `BaseFiles` / `ExtendedSources`） |
-> | AC-D2 | 三镜像顺序与逐镜像告警 | jsdelivr 主链 `cdn → fastly → raw`，raw 主链反向；每次镜像失败向 `stderr` 输出 URL 与原因 | ⏳ 顺序已满足，逐镜像告警待加固 |
-> | AC-D3 | 重试分类与 403/429 | 仅超时/连接错误/`5xx`/`429` 重试；普通 `4xx` 不跨轮；`403`/`429` 读 `Retry-After` 并支持 Token | ⏳ 待加固（现行对所有结果等量重试） |
-> | AC-D4 | 分项超时与响应体上限 | `Dial`/`TLS`/`ResponseHeader` 分项超时、`--timeout` 总超时、重定向 ≤5、`MaxBytesReader` 128 MiB | ⏳ 待加固（现行仅总超时 60s） |
-> | AC-D5 | SHA256 缓存校验 | `Size > 0` 且哈希与清单一致才命中；缺失或失配自动重下并告警；`--force` 强制重下 | ⏳ 待加固（现行仅判 `Size > 0`） |
-> | AC-D6 | 原子写盘与 `.part` 清理 | 同目录 `.part` + `rename`；空响应、写失败、超限均删除临时文件 | ✅ 现行（`downloadAtomic`） |
-> | AC-D7 | 清单原子写与 partial | 清单临时文件 + `rename`；序列化/写盘错误必须返回；部分基础源失败仍写已成功条目并置 `partial: true` | ⏳ 待加固（现行 `os.WriteFile` 直写且吞错误） |
-> | AC-D8 | 扩展源降级与 strict-ext | API 失败回退固定 tag 并告警；默认跳过，`--strict-ext` 返回错误 | ✅ 现行（`resolveExtendedURL` / `DownloadSources`） |
-> | AC-D9 | 多源汇总与退出码 | 单源失败不中止，汇总全部失败后返回；退出码 `0`/`1`/`2` 与 §7 一致 | ✅ 现行（`cmdDownload`） |
-> | AC-D10 | 离线异常测试 | 用 `httptest.Server` 或可注入 `http.Client` 覆盖超时、`404`/`403`/`429`/`500`、空体、超大体、镜像回退、损坏缓存、`--force`、写盘中断 | ⏳ 部分覆盖（`download_test.go` 已测回退/空体/原子写，缺超时、限流、超大体） |
+> | AC-D2 | 三镜像顺序与逐镜像告警 | jsdelivr 主链 `cdn → fastly → raw`，raw 主链反向；每次镜像失败向 `stderr` 输出 URL 与原因 | ✅ 已满足（`downloadWithMirrors` 逐镜像告警） |
+> | AC-D3 | 重试分类与 403/429 | 仅超时/连接错误/`5xx`/`429` 重试；普通 `4xx` 不跨轮；`403`/`429` 读 `Retry-After` 并支持 Token | ✅ 已满足（`shouldRetry` + `backoffDelay`） |
+> | AC-D4 | 分项超时与响应体上限 | `Dial`/`TLS`/`ResponseHeader` 分项超时、`--timeout` 总超时、重定向 ≤5、`MaxBytesReader` 128 MiB | ✅ 已满足（`newHTTPClient` + `downloadAtomic`） |
+> | AC-D5 | SHA256 缓存校验 | `Size > 0` 且哈希与清单一致才命中；缺失或失配自动重下并告警；`--force` 强制重下 | ✅ 已满足（`cacheMatches`） |
+> | AC-D6 | 原子写盘与 `.part` 清理 | 同目录 `.part` + `rename`；空响应、写失败、超限均删除临时文件 | ✅ 已满足（`downloadAtomic`） |
+> | AC-D7 | 清单原子写与 partial | 清单临时文件 + `rename`；序列化/写盘错误必须返回；部分基础源失败仍写已成功条目并置 `partial: true` | ✅ 已满足（`writeManifestAtomic`） |
+> | AC-D8 | 扩展源降级与 strict-ext | API 失败回退固定 tag 并告警；默认跳过，`--strict-ext` 返回错误 | ✅ 已满足（`resolveExtendedURL` / `DownloadSources`） |
+> | AC-D9 | 多源汇总与退出码 | 单源失败不中止，汇总全部失败后返回；退出码 `0`/`1`/`2` 与 §7 一致 | ✅ 已满足（`cmdDownload`） |
+> | AC-D10 | 离线异常测试 | 用 `httptest.Server` 或可注入 `http.Client` 覆盖超时、`404`/`403`/`429`/`500`、空体、超大体、镜像回退、损坏缓存、`--force`、写盘中断 | ✅ 已满足（`httptest.Server` 覆盖超时、404/429/500、Token、重定向、超大体、SHA 篡改、partial） |
 > | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与 `dev/build.md` 的源数量、默认值与退出码一致 | ✅ 本次收敛后成立 |
 
 ---

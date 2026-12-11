@@ -849,6 +849,7 @@ func cmdDownload(args []string) int {
 	force := fs.Bool("force", false, "强制重新下载")
 	retries := fs.Int("retries", 3, "重试次数")
 	strictExt := fs.Bool("strict-ext", false, "扩展源失败也视为错误")
+	timeout := fs.Duration("timeout", 60*time.Second, "单请求总超时")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}
@@ -857,6 +858,7 @@ func cmdDownload(args []string) int {
 		Force:     *force,
 		Retries:   *retries,
 		StrictExt: *strictExt,
+		Timeout:   *timeout,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "下载失败: %v\n", err)
 		return 1
