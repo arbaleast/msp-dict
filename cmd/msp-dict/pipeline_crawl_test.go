@@ -157,3 +157,22 @@ func TestCLIDownloadAndCrawlOfflineBranches(t *testing.T) {
 		t.Errorf("crawl scel valid failed: %d", code)
 	}
 }
+
+// AC-B2-02（CLI 侧）：非法 --freq-mode 必须以退出码 2 拒绝，且不产生产物。
+func TestAC_B2_02_CLIInvalidFreqMode(t *testing.T) {
+	root := t.TempDir()
+	outDir := filepath.Join(root, "out")
+	for _, mode := range []string{"b3", "B2"} {
+		code, _, errOut := captureRun(t, "merge", "--cache", filepath.Join(root, ".cache"),
+			"--output", outDir, "--freq-mode", mode)
+		if code != 2 {
+			t.Fatalf("merge --freq-mode %s code = %d, want 2 (stderr=%s)", mode, code, errOut)
+		}
+		if !strings.Contains(errOut, "b1, b2") {
+			t.Fatalf("stderr should list valid modes, got %q", errOut)
+		}
+		if _, err := os.Stat(filepath.Join(outDir, "msp_full.txt")); err == nil {
+			t.Fatalf("invalid freq-mode must not write msp_full.txt")
+		}
+	}
+}

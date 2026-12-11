@@ -33,6 +33,40 @@ const (
 	PySaturationPenalty  = 1.2
 )
 
+// B2 跨源词频对齐常量（契约见 docs/specs/B2_RANKING.md §3）。
+const (
+	// ScaleUnit 是定点精度：10000 表示 1.0 倍。
+	ScaleUnit int64 = 10000
+	// ShrinkM 是经验贝叶斯收缩的平滑强度：锚点数 n >> ShrinkM 时信任 k_S。
+	ShrinkM = 50
+	// PriorK 是保守先验（1.0 倍 = 不缩放），用于 n == 0 的源。
+	PriorK int64 = ScaleUnit
+	// KMin / KMax 是 final_k 的钳位区间 [0.125, 128]。
+	KMin int64 = ScaleUnit / 8
+	KMax int64 = ScaleUnit * 128
+	// MaxAlignedFreq 防止放大后溢出 int，超出时钳位而不是回绕。
+	MaxAlignedFreq = math.MaxInt32
+	// ReferenceSourceFile 是固定的参考源（scale = 1.0）。
+	ReferenceSourceFile = "rime-ice_base.txt"
+
+	// FreqModeB1 是默认模式：保持 B1 存量行为。
+	FreqModeB1 = "b1"
+	// FreqModeB2 开启中位数锚点对齐。
+	FreqModeB2 = "b2"
+)
+
+// NormalizeFreqMode 校验并归一化 --freq-mode 取值；空串等同 b1。
+func NormalizeFreqMode(mode string) (string, error) {
+	switch mode {
+	case "", FreqModeB1:
+		return FreqModeB1, nil
+	case FreqModeB2:
+		return FreqModeB2, nil
+	default:
+		return "", fmt.Errorf("未知的 freq-mode: %q（可选: b1, b2）", mode)
+	}
+}
+
 // ConstantFreqSources are sources whose upstream frequencies are all constant.
 var ConstantFreqSources = map[string]bool{
 	"rime-ice_tencent.txt":       true,
@@ -505,6 +539,164 @@ func extendedScore(word string, charWeight map[rune]float64, bigram *BigramModel
 	return secondary, secondary
 }
 
+// ------------------------------------------------------------------
+// B2：跨源词频对齐（中位数锚点 + 经验贝叶斯收缩 + 定点整数化）
+// ------------------------------------------------------------------
+
+// FreqAlignmentSource 是 msp_full.meta.json 中 freq_alignment.sources 的一行。
+type FreqAlignmentSource struct {
+	File        string `json:"file"`
+	Role        string `json:"role"` // reference | aligned | exempt
+	AnchorCount int    `json:"anchor_count"`
+	RawK        int64  `json:"raw_k,omitempty"`
+	FinalK      int64  `json:"final_k,omitempty"`
+	Applied     bool   `json:"applied"`
+	Clamped     bool   `json:"clamped"`
+	PriorUsed   bool   `json:"prior_used"`
+}
+
+// FreqAlignment 是 B2 审计信息，仅 freq_mode == "b2" 时写入 meta。
+type FreqAlignment struct {
+	ReferenceSource string                `json:"reference_source"`
+	ScaleUnit       int64                 `json:"scale_unit"`
+	SmoothingM      int                   `json:"smoothing_m"`
+	PriorK          int64                 `json:"prior_k"`
+	KMin            int64                 `json:"k_min"`
+	KMax            int64                 `json:"k_max"`
+	Sources         []FreqAlignmentSource `json:"sources"`
+}
+
+// medianInt64 返回已排序切片的中位数；偶数个取中间两值的整数平均（向下取整）。
+func medianInt64(sorted []int64) int64 {
+	n := len(sorted)
+	if n == 0 {
+		return 0
+	}
+	if n%2 == 1 {
+		return sorted[n/2]
+	}
+	return (sorted[n/2-1] + sorted[n/2]) / 2
+}
+
+// shrinkScale 用经验贝叶斯收缩把 rawK 拉向 PriorK：k = (n*k_S + m*k0) / (n+m)，四舍五入。
+func shrinkScale(rawK int64, anchors int) int64 {
+	if anchors <= 0 {
+		return PriorK
+	}
+	num := int64(anchors)*rawK + int64(ShrinkM)*PriorK
+	den := int64(anchors) + int64(ShrinkM)
+	return (num + den/2) / den
+}
+
+// clampScale 把 k 钳制到 [KMin, KMax]。
+func clampScale(k int64) int64 {
+	if k < KMin {
+		return KMin
+	}
+	if k > KMax {
+		return KMax
+	}
+	return k
+}
+
+// applyScale 按定点精度缩放单个词频：四舍五入、保底 1、溢出钳位。
+func applyScale(freq int, k int64) int {
+	if freq <= 0 {
+		return freq
+	}
+	v := (int64(freq)*k + ScaleUnit/2) / ScaleUnit
+	if v < 1 {
+		v = 1
+	}
+	if v > MaxAlignedFreq {
+		v = MaxAlignedFreq
+	}
+	return int(v)
+}
+
+// collectWordFreqs 把某源的行聚合成 word -> 该源内最大词频（词级口径）。
+// 与 MergeBase 的「词级取大」一致：同词多音时只取该源内的最大频次参与比值。
+func collectWordFreqs(entries []RawEntry) map[string]int {
+	freqs := make(map[string]int, len(entries))
+	for _, e := range entries {
+		if e.Freq <= 0 || e.Pinyin == "" {
+			continue
+		}
+		if e.Freq > freqs[e.Word] {
+			freqs[e.Word] = e.Freq
+		}
+	}
+	return freqs
+}
+
+// alignBaseFrequencies 就地缩放各基础源词频，返回审计信息。
+// files 与 entriesList 一一对应；参考源缺失或为空时返回错误（硬失败，不降级）。
+func alignBaseFrequencies(entriesList [][]RawEntry, files []string) (*FreqAlignment, error) {
+	refIdx := -1
+	for i, name := range files {
+		if name == ReferenceSourceFile {
+			refIdx = i
+			break
+		}
+	}
+	if refIdx < 0 || len(entriesList[refIdx]) == 0 {
+		return nil, fmt.Errorf("B2 需要参考源 %s（缺失或为空）", ReferenceSourceFile)
+	}
+	refFreqs := collectWordFreqs(entriesList[refIdx])
+
+	records := make([]FreqAlignmentSource, 0, len(files))
+	for i, name := range files {
+		rec := FreqAlignmentSource{File: name, Role: "aligned"}
+		switch {
+		case i == refIdx:
+			rec.Role = "reference"
+		case ConstantFreqSources[name]:
+			// B1 已降级为常量 1，再乘系数只会放大常量，仍无排序信息。
+			rec.Role = "exempt"
+		default:
+			ratios := make([]int64, 0, 1024)
+			for word, srcFreq := range collectWordFreqs(entriesList[i]) {
+				refFreq, ok := refFreqs[word]
+				if !ok || refFreq <= 0 {
+					continue
+				}
+				ratios = append(ratios, int64(refFreq)*ScaleUnit/int64(srcFreq))
+			}
+			rec.AnchorCount = len(ratios)
+			if len(ratios) == 0 {
+				rec.FinalK = PriorK
+				rec.PriorUsed = true
+			} else {
+				sort.Slice(ratios, func(a, b int) bool { return ratios[a] < ratios[b] })
+				rec.RawK = medianInt64(ratios)
+				k := shrinkScale(rec.RawK, len(ratios))
+				clamped := clampScale(k)
+				rec.Clamped = clamped != k
+				rec.FinalK = clamped
+			}
+			if rec.FinalK != ScaleUnit {
+				rec.Applied = true
+				rows := entriesList[i]
+				for j := range rows {
+					rows[j].Freq = applyScale(rows[j].Freq, rec.FinalK)
+				}
+			}
+		}
+		records = append(records, rec)
+	}
+
+	sort.Slice(records, func(a, b int) bool { return records[a].File < records[b].File })
+	return &FreqAlignment{
+		ReferenceSource: ReferenceSourceFile,
+		ScaleUnit:       ScaleUnit,
+		SmoothingM:      ShrinkM,
+		PriorK:          PriorK,
+		KMin:            KMin,
+		KMax:            KMax,
+		Sources:         records,
+	}, nil
+}
+
 // MergeOptions configures RunMerge.
 type MergeOptions struct {
 	CacheDir      string
@@ -512,10 +704,16 @@ type MergeOptions struct {
 	ChangelogPath string
 	NoExtended    bool
 	StrictExt     bool
+	// FreqMode 为 "" 或 "b1" 时保持 B1 行为；"b2" 开启跨源词频对齐。
+	FreqMode string
 }
 
 // RunMerge executes the full merge pipeline: base sources + optional extended/SCEL -> msp_full.txt + msp_full.meta.json + CHANGELOG.md.
 func RunMerge(opts MergeOptions) (int, error) {
+	freqMode, err := NormalizeFreqMode(opts.FreqMode)
+	if err != nil {
+		return 0, err
+	}
 	if opts.CacheDir == "" {
 		opts.CacheDir = ".cache"
 	}
@@ -551,6 +749,14 @@ func RunMerge(opts MergeOptions) (int, error) {
 
 	if len(missingRequired) > 0 {
 		return 0, fmt.Errorf("缺少必需基础源 (%d 个): %s", len(missingRequired), strings.Join(missingRequired, ", "))
+	}
+
+	var alignment *FreqAlignment
+	if freqMode == FreqModeB2 {
+		alignment, err = alignBaseFrequencies(entriesList, usedBase)
+		if err != nil {
+			return 0, err
+		}
 	}
 
 	baseMerged := MergeBase(entriesList)
@@ -645,7 +851,7 @@ func RunMerge(opts MergeOptions) (int, error) {
 	}
 	_ = f.Close()
 
-	if err := writeMergeMetadata(opts.OutputDir, opts.CacheDir, usedBase, len(merged), usableCount, usedExt, mergeStats); err != nil {
+	if err := writeMergeMetadata(opts.OutputDir, opts.CacheDir, usedBase, len(merged), usableCount, usedExt, mergeStats, freqMode, alignment); err != nil {
 		return 0, err
 	}
 	if opts.ChangelogPath != "" {
@@ -654,7 +860,7 @@ func RunMerge(opts MergeOptions) (int, error) {
 	return usableCount, nil
 }
 
-func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCount, usableCount int, extFiles []string, mergeStats map[string]int) error {
+func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCount, usableCount int, extFiles []string, mergeStats map[string]int, freqMode string, alignment *FreqAlignment) error {
 	sources := make([]map[string]any, 0)
 	addSource := func(name, kind string) {
 		p := filepath.Join(cacheDir, name)
@@ -690,6 +896,7 @@ func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCo
 		"format":           "msp-dict-merge-metadata/1",
 		"generated_at":     time.Now().UTC().Format(time.RFC3339),
 		"cache_dir":        cacheDir,
+		"freq_mode":        freqMode,
 		"merged_entries":   mergedCount,
 		"writable_entries": usableCount,
 		"sources":          sources,
@@ -698,6 +905,9 @@ func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCo
 			"size_bytes": outSize,
 			"sha256":     sha256File(outPath),
 		},
+	}
+	if alignment != nil {
+		payload["freq_alignment"] = alignment
 	}
 	nonZero := make(map[string]int)
 	for k, v := range mergeStats {

@@ -336,7 +336,7 @@ func TestAC_M19_OverlongLineReturnsError(t *testing.T) {
 func TestAC_M_metaSourcesEmptyIsArray(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "msp_full.txt"), []byte("中国\tzhong guo\t1\tbase\n"), 0o644)
-	if err := writeMergeMetadata(dir, dir, nil, 0, 0, nil, nil); err != nil {
+	if err := writeMergeMetadata(dir, dir, nil, 0, 0, nil, nil, FreqModeB1, nil); err != nil {
 		t.Fatalf("writeMergeMetadata failed: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "msp_full.meta.json"))

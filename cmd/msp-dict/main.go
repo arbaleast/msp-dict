@@ -852,7 +852,13 @@ func cmdMerge(args []string) int {
 	changelog := fs.String("changelog", "CHANGELOG.md", "CHANGELOG 输出路径")
 	noExt := fs.Bool("no-extended", false, "仅合并基础源")
 	strictExt := fs.Bool("strict-ext", false, "扩展源缺失视为失败")
+	freqMode := fs.String("freq-mode", pipeline.FreqModeB1, "词频口径: b1 (默认) | b2 (跨源对齐)")
 	if err := parseMixedFlags(fs, args); err != nil {
+		return 2
+	}
+	mode, err := pipeline.NormalizeFreqMode(*freqMode)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
 	cnt, err := pipeline.RunMerge(pipeline.MergeOptions{
@@ -861,6 +867,7 @@ func cmdMerge(args []string) int {
 		ChangelogPath: *changelog,
 		NoExtended:    *noExt,
 		StrictExt:     *strictExt,
+		FreqMode:      mode,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "合并失败: %v\n", err)
