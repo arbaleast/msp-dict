@@ -1,0 +1,69 @@
+# 文档站首页（OINK v1.9.0 原生 data/home 布局）。
+# sections 是区块出场顺序；只放稳定口径，动态词条数/版本/日期由 README 自动回写维护。
+sections:
+  - hero
+  - cards
+  - markdown
+  - cta
+
+hero:
+  eyebrow: Windows 10/11 微软拼音 · 离线词库构建与定制
+  title_lines:
+    - 把公开词库清洗成短语
+    - 下载即用，不用装 Python
+  desc: msp-dict 合并 Rime-Frost、Rime-Ice、萌娘百科与中文维基，写成微软拼音「用户定义的短语」可导入的 `mschxudp` 词库，并提供格式校验、对比与个人定制工具。
+  note: 三档按覆盖面区分，另有 `*-valias.dat` 双轨变体；选档口径以 README 为准。
+  actions:
+    - label: 快速上手
+      url: docs/guide/quickstart/
+      icon: fa-solid fa-book-open
+      style: primary
+    - label: 开发与构建
+      url: docs/dev/development/
+      icon: fa-solid fa-code
+      style: ghost
+
+cards:
+  eyebrow: 文档导航
+  title: 按目的进入
+  desc: 四类文档各司其职，从上手到硬规格逐层深入。
+  columns: 4
+  link_label: 阅读
+  items:
+    - name: 使用指南
+      icon: fa-solid fa-circle-play
+      meta: 终端用户
+      desc: 下载选档、导入与确认生效；卡住时看卡死恢复。
+      url: docs/guide/quickstart/
+    - name: 开发与构建
+      icon: fa-solid fa-screwdriver-wrench
+      meta: 维护者
+      desc: CI 校验、双轨发版、五阶段构建与写作规范。
+      url: docs/dev/ci-release/
+    - name: 技术规格
+      icon: fa-solid fa-file-code
+      meta: 契约
+      desc: 二进制格式、合并规则、diff 与 patch 的验收矩阵。
+      url: docs/specs/format/
+    - name: 历史归档
+      icon: fa-solid fa-archive
+      meta: 只读取证
+      desc: 已结案问题的根因分析与原始证据链。
+      url: docs/archive/
+
+markdown:
+  eyebrow: 三档与双轨
+  title: 选档口径
+  body: |
+    - `msp_lite.dat`：系统自带微软拼音的旧版设置页（约 20 万条）。
+    - `msp_standard.dat` / `msp_full.dat`：商店新版「中文输入法」App 可用。
+    - `*-valias.dat`：`jv/qv/xv/yv` 别名双轨变体，仅在需要别名匹配时选用。
+
+    具体词条数与体积以 [README 版本选择](https://github.com/arbaleast/msp-dict#版本选择) 为准，本站不重复维护动态数字。
+
+cta:
+  title: 从第一步开始
+  desc: 三步完成下载、导入与确认生效。
+  label: 打开快速上手
+  url: docs/guide/quickstart/
+  style: primary

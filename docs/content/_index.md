@@ -1,6 +1,5 @@
 ---
 title: msp-dict
-layout: all
 description: Windows 10/11 微软拼音离线增强词库的构建与定制工具链
 ---
 
