@@ -24,7 +24,13 @@ jobs:
           go-version: ${{ matrix.go-version }}
           cache: false
 
+      - name: Run verify.sh (CI strict)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash scripts/verify.sh
+
       - name: Run go test
+        if: runner.os == 'Windows'
         run: go test -v ./...
 
       - name: Build CLI binary

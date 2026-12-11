@@ -40,7 +40,7 @@ msp-dict validate .tmp/dist/msp_lite.dat
 # 可选：梯度测试包（默认 .tmp/scale_samples/，用于压测构建/解析/校验，观察耗时与内存）
 msp-dict make-scale-samples
 
-# 测试（CI 使用同一命令，ubuntu + windows 矩阵）
+# 测试（CI 的 windows-latest 跑这条；ubuntu-latest 改跑 bash scripts/verify.sh，已内含同一单测）
 go test ./...
 ```
 
@@ -247,7 +247,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 msp-dict/
 ├── .github/workflows/
 │   ├── monthly-build.yml     # 每月 1 日构建、校验、发布（dry_run 守卫 + Canary 检查 + 周期 Tag 滚动清理）
-│   └── test.yml               # ubuntu + windows 测试矩阵
+│   └── test.yml               # ubuntu 跑 verify.sh（CI 严格）；windows 跑 go test + 冒烟
 ├── .cache/                    # 持久缓存：词源 / manifest.json（gitignore，不随 .tmp 清理）
 ├── .tmp/                      # 本地构建与调试产物：msp_full.txt、dist/、scale_samples/（gitignore）
 ├── cmd/msp-dict/              # 统一 CLI 入口与测试
