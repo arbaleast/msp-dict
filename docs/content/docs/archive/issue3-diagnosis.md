@@ -101,6 +101,8 @@ git show 00aa6a0:src/builder_win10.py > .tmp/legacy/builder_legacy.py
 
 ## 3. 根因逐项
 
+按根因逐项列出证据、作用机制与结论。
+
 ### 3.1 候选序号写成词频（P0，核心）
 
 `src/builder_win10.py`（修复前）：

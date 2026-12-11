@@ -9,6 +9,8 @@ description: "在既有词库上叠加个人置顶词与黑名单"
 
 ## 1. 定位与明确非目标（Scope & Non-Goals）
 
+本节说明 patch 的用途与明确不覆盖的边界。
+
 ### 1.1 定位
 `msp-dict patch` 面向终端用户与自动化流水线，在官方发布的标准 `.dat` 词库（`msp_lite.dat` / `msp_standard.dat` / `msp_full.dat`）之上，以声明式规则叠加**个人置顶词条（Rank 1）**与**黑名单剔除**，生成可直接在 Windows 10/11 微软拼音导入的定制 `.dat` 文件。
 
@@ -23,6 +25,8 @@ description: "在既有词库上叠加个人置顶词与黑名单"
 ---
 
 ## 2. CLI 契约与退出码
+
+命令签名与退出码共同构成可脚本化调用的契约。
 
 ### 2.1 命令签名
 全程通过 `parseMixedFlags` 解析，支持位置参数与 flag 自由混排：
@@ -55,6 +59,8 @@ msp-dict patch <base.dat> -o <out.dat> [flags]
 ---
 
 ## 3. 输入格式、优先级与处理规则
+
+先给出词表的通用解析规则，再说明优先级与处理顺序。
 
 ### 3.1 文本词表通用解析规则（`--add` 与 `--drop`）
 - 编码为 UTF-8，自动剥离文件开头的 UTF-8 BOM（`\xEF\xBB\xBF`）。
@@ -110,6 +116,8 @@ afanggong	阿房宫
 ---
 
 ## 4. 输出契约（JSON Schema v1 与文本格式）
+
+机器可读报告与终端文本给出同一批计数的不同视图。
 
 ### 4.1 JSON 输出（`--json`，`schema_version: 1`）
 使用 `json.NewEncoder` 并设置 `SetEscapeHTML(false)` 输出格式化 JSON：

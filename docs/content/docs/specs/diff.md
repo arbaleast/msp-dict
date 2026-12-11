@@ -11,6 +11,8 @@ description: "两版 DAT 的语义对比与回归门禁（退出码 0/1/2）"
 
 ## 1. 定位与明确非目标（Scope & Non-Goals）
 
+先说明 diff 解决什么问题，再列出明确不覆盖的范围。
+
 ### 定位
 
 `msp-dict diff` 用于对任意两版微软拼音用户自定义短语词库（`mschxudp` `.dat`）执行**确定性的离线语义对比**，服务于两类场景：
@@ -28,6 +30,8 @@ description: "两版 DAT 的语义对比与回归门禁（退出码 0/1/2）"
 ---
 
 ## 2. CLI 契约与退出码
+
+命令签名、参数与退出码共同构成可脚本化调用的契约。
 
 ### 命令签名
 
@@ -148,6 +152,8 @@ flip_rate_pct = total_flips / common_pinyins * 100                  （common_pi
 ---
 
 ## 4. 输出契约（JSON Schema v1 与文本格式）
+
+机器可读输出与终端文本共用同一份统计口径。
 
 ### JSON Schema v1
 

@@ -247,7 +247,7 @@ jobs:
           fi
 
           NOTES_ARGS=("${PREV_ARGS[@]}")
-          # 主线校验和逐字不变；仅灰度开启变体时追加独立的 Experimental 小节与校验和文件。
+          # 主线校验和逐字不变；仅开启变体时追加独立的变体小节（*-valias.dat，已转正）与校验和文件。
           if [ "${BUILD_VALIAS}" = "true" ] && [ -f build_summary_valias.json ]; then
             NOTES_ARGS+=(--valias-summary build_summary_valias.json)
           fi

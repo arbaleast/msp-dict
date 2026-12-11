@@ -275,20 +275,18 @@ msp-dict/
 │   ├── verify.sh              # 本地/钩子统一校验（go test -buildvcs=false -v ./... + go build；可手动补 go vet 与 -race）
 │   ├── install-hooks.sh       # 安装 pre-push 钩子，强制跑 verify.sh
 │   └── gen_report.py          # 生成单页 HTML 验收报告到 .dsh-reports/
-├── docs/                      # 根目录只放总纲与运维手册
-│   ├── DEVELOPMENT.md         # 本文件
-│   ├── BUILD.md               # 词库构建五阶段流水线规格与手册（已实现）
-│   ├── RECOVERY.md            # 卡死恢复流程
-│   ├── specs/                 # 核心硬规格（协议/契约/验收矩阵）
-│   │   ├── FORMAT.md          # mschxudp 二进制格式与 Profile 契约（AC-F01~F21）
-│   │   ├── MERGE.md           # 阶段 2 清洗合并规格（AC-M01~M19）
-│   │   ├── DIFF.md            # msp-dict diff 语义对比规格与手册
-│   │   ├── PATCH.md           # msp-dict patch 定制补丁规格与手册
-│   │   └── CANARY_TESTING.md  # 探针测试指南
-│   ├── templates/
-│   │   └── release-notes-template.md  # Release 正文模板（CI 消费）
-│   └── archive/
-│       └── ISSUE3_DIAGNOSIS.md        # 历史排障归档（只读）
+├── docs/                      # Hugo 站点源（Hugo v0.172.0，构建产物在 docs/public/）
+│   ├── hugo.yml               # 站点配置（含 OINK 主题模块导入）
+│   ├── content/
+│   │   ├── _index.md          # 站点首页
+│   │   └── docs/              # 「文档」分区，下分四组
+│   │       ├── _index.md      # 文档总览
+│   │       ├── guide/         # quickstart / custom-patch / recovery
+│   │       ├── dev/           # development（本文件）/ build / canary-testing
+│   │       ├── specs/         # format / merge / diff / patch / b2-ranking
+│   │       └── archive/       # issue3-diagnosis（历史排障，只读）
+│   └── templates/
+│       └── release-notes-template.md  # Release 正文模板（CI 消费）
 ├── AGENTS.md                  # Agent 入口（规则正文在 .trellis/spec/）
 ├── go.mod                     # Go 1.26 模块定义（零第三方外部依赖）
 ├── LICENSE                    # MIT

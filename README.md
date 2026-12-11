@@ -28,6 +28,8 @@
 | msp_full.dat | 2,236,386 | ~117 MB | 商店新版 App / 全量存档、转其他输入法 |
 <!-- STATS:END -->
 
+三档各有随 Release 发布的 `*-valias.dat` 双轨变体（`jv/qv/xv/yv` 别名编码，已转正），选档口径与上表相同，只在需要这类别名匹配时选用；规则见[格式规格](https://arbaleast.github.io/msp-dict/docs/specs/format/)。
+
 ---
 
 ## 快速开始

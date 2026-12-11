@@ -9,6 +9,8 @@ description: "词源拉取、合并、三档构建、校验与发版的五阶段
 
 ## 1. 定位与明确非目标（Scope & Non-Goals）
 
+本节说明本文档的权威范围与明确不覆盖的边界。
+
 ### 1.1 定位
 本文档是 `msp-dict` 五阶段词库构建、校验、发版流水线的唯一权威规格与操作手册，完整覆盖从上游词源拉取到 GitHub Release 产出的全部契约：
 
@@ -46,6 +48,8 @@ download → merge → build-releases / build → validate / check-canary → ge
 ---
 
 ## 3. 五阶段核心规则
+
+以下按阶段顺序给出各环节的核心规则与判定口径。
 
 ### 3.1 词源清单与拉取策略（33 源 = 31 基础源 + 2 扩展源）
 
@@ -112,6 +116,8 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ## 4. 产物、元数据 Schema 与锚点契约
 
+本节给出构建期 JSON 产物、README 锚点与 Release Notes 的精确契约。
+
 ### 4.1 构建期 JSON 契约（精确字段 / 类型 / 省略规则）
 
 统一约定：缩进 2 空格；时间一律 `time.RFC3339`（UTC，形如 `2026-12-10T16:56:01Z`）；Go 侧 `nil` 切片序列化为 `null`，空 map 序列化为 `{}`。
@@ -165,6 +171,8 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 4.2 `README.md` 锚点与 Release Notes 契约（含失败边界）
 
+两组锚点 / 占位符契约分别约束 README 刷新与发版正文生成。
+
 #### A. README 三组锚点（`readme.go:16-26`）
 
 | # | 标记 / 正则 | 失败行为 |
@@ -192,6 +200,8 @@ download → merge → build-releases / build → validate / check-canary → ge
 ---
 
 ## 5. 本地 `1→5` 全链路 Runbook 与 CI 映射
+
+先给出本地隔离执行顺序，再与 CI 步骤逐项对照。
 
 ### 5.1 本地隔离 Runbook（全部产物落 `.tmp/`）
 
@@ -236,6 +246,8 @@ done
 ---
 
 ## 6. 验收矩阵与回归清单
+
+验收矩阵把每条契约映射到具体单测，并列出变更时的联动测试。
 
 ### 6.1 五阶段验收矩阵（Acceptance Criteria）
 
