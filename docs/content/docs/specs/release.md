@@ -1,12 +1,12 @@
 ---
-title: "发布与回写（阶段 5）规格与手册"
-linkTitle: "阶段 5 发布与回写"
-weight: 35
+title: "发布与回写规格"
+linkTitle: "发布与回写"
+weight: 40
 description: "README 回写、Release Notes、双轨资产与 SHA256SUMS 契约（AC-R01~R08）"
 ---
 
 > 状态：**已实现** — README 刷新、Release Notes、原子写盘、动态校验文案与 CI 资产编排均已落地；逐条状态见 §7。
-> 本文是 Stage 5 的唯一硬规格；`dev/ci-release.md` 只保留操作 Runbook，阶段 3 构建见 [build.md](../dev/build.md)。
+> 本文是阶段 5 的唯一硬规格；[ci-release.md](../dev/ci-release.md) 只保留操作 Runbook，阶段 3 构建见 [build.md](../dev/build.md)。
 
 ---
 
@@ -16,7 +16,7 @@ description: "README 回写、Release Notes、双轨资产与 SHA256SUMS 契约�
 
 ### 1.1 定位
 
-Stage 5 把阶段 3 的 `.dat` 与 `build_summary.json` 转成可发布资产，并回写仓库内的动态文案。
+阶段 5 把阶段 3 的 `.dat` 与 `build_summary.json` 转成可发布资产，并回写仓库内的动态文案。
 
 1. `update-readme`：刷新 README 的统计表、标语、徽章与构建日期。
 2. `gen-release-notes`：生成 Release 正文，包含三档对比表、变体小节与来源标记。
@@ -28,6 +28,7 @@ Stage 5 把阶段 3 的 `.dat` 与 `build_summary.json` 转成可发布资产，
 - **不校验词库**：校验见 [validate.md](validate.md)。
 - **不定义二进制格式**：见 [format.md](format.md)。
 - **不负责 CI 操作步骤**：命令顺序与环境变量见 [ci-release.md](../dev/ci-release.md)。
+- **文档分工**：[build.md](../dev/build.md) 负责五阶段总览与阶段 3 构建；[validate.md](validate.md) 负责校验与退出码；[ci-release.md](../dev/ci-release.md) 负责 CI 操作步骤；[format.md](format.md) 负责字节布局。
 
 ---
 
@@ -170,14 +171,3 @@ Release Notes 由模板、DAT 解析结果与上一版正文共同决定。
 > | AC-R06 | 双轨资产对称与告警 | 关闭时变体资产与小节缺席；显式传参读取失败时告警 | ✅ `releasenotes.go` 缺失摘要告警 + `hardening_test.go` |
 > | AC-R07 | dry_run 守卫 | `true` 不提交、不发版、不清理 | ✅ `monthly-build.yml` 条件判断 |
 > | AC-R08 | 周期 Release 清理 | 仅匹配 `^vYYYY.MM.DD$`，保留最近 3 个 | ✅ `monthly-build.yml` `gh release list --limit 1000` |
-
----
-
-## 8. 文档边界
-
-| 文档 | 负责内容 | 本文不重复 |
-|---|---|---|
-| [build.md](../dev/build.md) | 五阶段总览、阶段 3 构建与产物 | 构建参数 |
-| [validate.md](validate.md) | 校验、Canary 与退出码 | 校验规则 |
-| [ci-release.md](../dev/ci-release.md) | CI 操作步骤、排障与命令示例 | 字段级契约 |
-| [format.md](format.md) | 二进制格式与 Profile | 字节布局 |

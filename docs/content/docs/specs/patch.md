@@ -1,7 +1,7 @@
 ---
 title: "msp-dict patch 规格与使用手册"
 linkTitle: "patch 词库叠加"
-weight: 50
+weight: 70
 description: "在既有词库上叠加个人置顶词与黑名单"
 ---
 

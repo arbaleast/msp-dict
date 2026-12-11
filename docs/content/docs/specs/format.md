@@ -1,7 +1,7 @@
 ---
 title: "mschxudp 二进制格式与档位契约规范"
 linkTitle: "二进制格式 (mschxudp)"
-weight: 10
+weight: 50
 description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~F23）"
 ---
 

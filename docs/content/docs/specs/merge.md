@@ -1,6 +1,6 @@
 ---
 title: "词库合并（阶段 2）规格与手册"
-linkTitle: "合并与排序规则"
+linkTitle: "合并与排序"
 weight: 20
 description: "词级合并、B1 降级、A-safe 读音权威与合并元数据（AC-M01~M23）"
 ---

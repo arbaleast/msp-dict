@@ -1,12 +1,12 @@
 ---
-title: "词库校验与 Canary（阶段 4）规格与手册"
-linkTitle: "阶段 4 校验与 Canary"
-weight: 25
+title: "词库校验与 Canary 规格"
+linkTitle: "校验与 Canary"
+weight: 30
 description: "validate 结构/内容校验、check-canary 四维与退出码契约（AC-V01~V08）"
 ---
 
 > 状态：**已实现** — `validate`、`check-canary` 主体校验、`--json` 错误上抛与 Canary manifest 原子写均已落地；AC-V07 为 workflow-only 如实口径，逐条状态见 §7。
-> 本文是 Stage 4 的唯一硬规格；`dev/canary-testing.md` 只保留实机操作与探针说明，二进制格式以 [format.md](format.md) 为准。
+> 本文是阶段 4 的唯一硬规格；[canary-testing.md](../dev/canary-testing.md) 只保留实机操作与探针说明，二进制格式以 [format.md](format.md) 为准。
 
 ---
 
@@ -16,7 +16,7 @@ description: "validate 结构/内容校验、check-canary 四维与退出码契�
 
 ### 1.1 定位
 
-Stage 4 负责回答两个问题：
+阶段 4 负责回答两个问题：
 
 1. `validate`：这个 `.dat` 是不是 Windows 微软拼音能导入的合法 `mschxudp` 文件。
 2. `check-canary`：带探针的独立产物是否结构合法、探针齐全、manifest 自洽。
@@ -28,6 +28,7 @@ Stage 4 负责回答两个问题：
 - **不验证 Windows 实际加载**：`[WINDOWS]` 维度恒为 `PENDING`，只能实机确认。
 - **不生成探针词库**：探针注入属于阶段 3 的 `build-releases --with-canary`。
 - **不做修复**：校验只报告问题，不改写输入文件。
+- **文档分工**：[format.md](format.md) 负责字节布局；[diff.md](diff.md) 负责语义对比；[canary-testing.md](../dev/canary-testing.md) 负责实机验活；[build.md](../dev/build.md) 负责五阶段总览。
 
 ---
 
@@ -187,14 +188,3 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 > | AC-V06 | diff 门禁默认与退出码 | 三类 `--max-*` 默认 `-1` 禁用；超限退出 `2` | ✅ `diff.go`、`cmd/msp-dict/diff_test.go` |
 > | AC-V07 | CI 同轨 diff 与冷启动降级 | workflow 侧验证，不冒充 Go 单测 | ⏳ 待补可重复测试（当前仅 workflow） |
 > | AC-V08 | 失败日志可定位 | 报告包含文件、类别、样本与退出码，不吞错 | ✅ `FormatText` / `ToJSONMap` |
-
----
-
-## 8. 文档边界
-
-| 文档 | 负责内容 | 本文不重复 |
-|---|---|---|
-| [format.md](format.md) | 字节布局、Profile、候选位与 AC-F14 | 二进制字段定义 |
-| [diff.md](diff.md) | 两版语义对比、换血率与 Rank-1 门禁 | diff 算法 |
-| [canary-testing.md](../dev/canary-testing.md) | 实机验活步骤、探针定义与故障排查 | 四维自动检查契约 |
-| [build.md](../dev/build.md) | 五阶段总览与 Canary 生成命令 | 校验字段级规则 |

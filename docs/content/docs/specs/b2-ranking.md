@@ -1,7 +1,7 @@
 ---
 title: "受控 B2 跨源词频对齐规格（草稿）"
 linkTitle: "B2 频次对齐实验"
-weight: 30
+weight: 80
 description: "跨源词频对齐实验通道：算法、实测数据与判定（默认关闭）"
 ---
 

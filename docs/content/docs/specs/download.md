@@ -1,12 +1,12 @@
 ---
-title: "词源下载（阶段 1）规格与手册"
-linkTitle: "阶段 1 下载"
-weight: 5
+title: "词源下载规格"
+linkTitle: "词源下载"
+weight: 10
 description: "源清单、镜像回退、HTTP 健壮性、缓存校验与原子写盘契约（AC-D1~D11）"
 ---
 
 > 状态：**已实现** — `internal/pipeline/download.go` 覆盖 33 个配置源、三镜像回退、显式 Transport 与 `--timeout`、响应体上限、重试分类与逐镜像告警、GitHub Token/限流处理、SHA256 缓存校验、`.part` 与清单原子写、`partial` 标记；AC-D1~D11 全部满足，测试见 `download_test.go`。
-> 本文是 Stage 1 的唯一硬规格，`dev/build.md` 只保留摘要。
+> 本文是阶段 1 的唯一硬规格，[build.md](../dev/build.md) 只保留摘要。
 
 ---
 
