@@ -33,6 +33,18 @@ aliases: ["/docs/specs/diff/"]
 ## 2. CLI 契约与退出码
 
 命令签名、参数与退出码共同构成可脚本化调用的契约。
+```mermaid
+flowchart LR
+  A[旧版 DAT] --> C{diff 引擎}
+  B[新版 DAT] --> C
+  C --> D[集合差异与换血率]
+  C --> E[Rank-1 首位漂移根因]
+  D --> F{--max-* 门禁}
+  E --> F
+  F -- 超限 --> G[退出码 2 阻断]
+  F -- 达标或未启用 --> H[退出码 0 / JSON 报告]
+```
+
 
 ### 命令签名
 

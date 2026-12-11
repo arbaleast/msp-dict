@@ -3,7 +3,7 @@ title: msp-dict
 description: Windows 10/11 微软拼音离线增强词库的构建与定制工具链
 ---
 
-msp-dict 把公开词库清洗成 Windows 微软拼音「用户定义的短语」可导入的 `mschxudp` 词库，并提供格式校验与定制工具。
+msp-dict 基于微软拼音开源词库，自动构建 `lite`、`standard`、`full` 三档 `mschxudp` 词库，下载 `.dat` 即可导入 Windows 10/11 微软拼音的「用户定义的短语」。除词库本体外，还提供纯 Go CLI 的格式校验（validate）、两版语义对比（diff）与个人词条叠加（patch）能力，全部离线可用、零第三方依赖。
 
 ## 文档导航
 

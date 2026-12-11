@@ -33,8 +33,8 @@
 | 改构建器 / 解析器 / 编辑器 / 校验器 | `.trellis/spec/src/index.md` | 动手前 |
 | 改合并 / 三档构建 / CI 发布 | `.trellis/spec/scripts/index.md` | 动手前 |
 | 词库构建五阶段流水线与 Schema | `docs/content/docs/dev/build.md` | 改动或排查构建前 |
-| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/content/docs/dev/format.md` | 改编解码、Profile 或格式校验前 |
-| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/content/docs/dev/merge.md` | 改合并流水线或扩展源规则前 |
+| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F23） | `docs/content/docs/dev/format.md` | 改编解码、Profile 或格式校验前 |
+| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M23） | `docs/content/docs/dev/merge.md` | 改合并流水线或扩展源规则前 |
 | 跨源词频对齐（B2，**实验通道，默认关闭**） | `docs/content/docs/dev/b2-ranking.md` | 改对齐算法或调参前 |
 | 新增或修改测试 | `.trellis/spec/tests/index.md` | 动手前 |
 | 提交信息、命名、错误处理 | `.trellis/spec/guides/conventions.md` | 提交前 |

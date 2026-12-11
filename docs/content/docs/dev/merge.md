@@ -26,12 +26,22 @@ aliases: ["/docs/specs/merge/"]
 - **不含 B2 跨源词频对齐**：B2 已作为可选开关实现（`merge --freq-mode=b2`，默认 `b1`），契约见 [B2_RANKING.md](b2-ranking.md)；本文只描述默认路径。
 - **不做二进制编码**：`msp_full.txt` 之后的一切由 builder 负责。
 - **不注入 Canary 探针**：探针在阶段 3 的 `buildCanaryRelease` 注入，合并产物永远不含探针（见 §3.9）。
+- **文档分工**：[构建五阶段](build.md)负责流水线总览；[二进制格式](format.md)负责字节布局；[校验与 Canary](validate.md#7-操作手册与排障)负责探针验活；[B2 对齐实验](b2-ranking.md)是默认关闭的可选通道；[diff](diff.md) 与 [patch](patch.md) 负责产物对比与叠加。
 
 ---
 
 ## 2. 输入 / 输出精确契约
 
 输入源与输出文件共同定义合并阶段的契约。
+```mermaid
+flowchart LR
+  A[基础源 31] --> C{解析与清洗}
+  B[扩展源 2 + SCEL] --> C
+  C --> D[词级 max + B1 + A-safe]
+  D --> E[msp_full.txt]
+  D --> F[msp_full.meta.json]
+```
+
 
 ### 2.1 输入源清单
 
@@ -214,37 +224,26 @@ secondary = Σ charWeight[r] / len(runes)
 > [!NOTE]- 23 条验收矩阵（点击展开）
 > | 编号 | 场景 | 预期 | 状态 |
 > |---|---|---|---|
-> | AC-M01 | 3 列 Rime 行解析 | 取词/拼音/频次，注释与 `---` 头跳过 | ✅ `merge_test.go:11` |
-> | AC-M02 | 2 列拼音行 | 无数字第二列 → 拼音，`Freq=1` | ✅ `merge_test.go:11` |
-> | AC-M03 | 2 列纯词频行 | 数字第二列 → `Pinyin=""`，保留频次 | ✅ `merge_test.go:11` |
+> | AC-M01 | 3 列 Rime 行解析 | 取词/拼音/频次，注释与 `---` 头跳过 | ✅ `merge_test.go#TestParseRimeAndExtendedClean` |
+> | AC-M02 | 2 列拼音行 | 无数字第二列 → 拼音，`Freq=1` | ✅ `merge_test.go#TestParseRimeAndExtendedClean` |
+> | AC-M03 | 2 列纯词频行 | 数字第二列 → `Pinyin=""`，保留频次 | ✅ `merge_test.go#TestParseRimeAndExtendedClean` |
 > | AC-M04 | 非法/负频次行 | 3 列负数与 2 列负数均静默跳过 | ✅ `merge_test.go` `TestAC_M04_ThreeColumnNegativeFreq` |
 > | AC-M05 | 词级 max + 多音保留 | 同词多读音全留，频次取该词在全部基础源中的最大值 | ✅ `merge_test.go` `TestAC_M05_CrossSourceMaxFreq` |
-> | AC-M06 | B1 三源降级 | 三源 `Freq`→1；非常量源不变 | ✅ `merge_test.go:49` |
-> | AC-M07 | `BuildCharWeight` 口径 | 降级后按 `log1p(1)` 计 | ✅ `merge_test.go:49` |
-> | AC-M08 | A-safe 四情形 | 重复去重 / 错音拦截计数 / 纯词频词保留 / OOV 保留 | ✅ `merge_test.go:88` |
-> | AC-M09 | 扩展 `(word,code)` 去重 | 与基础重复者不重复引入 | ✅ `merge_test.go:88` |
-> | AC-M10 | `RunMerge` 端到端 | 产出 txt + meta + CHANGELOG，meta 含 `dropped_ext_bad_reading` | ✅ `merge_test.go:146` |
-> | AC-M11 | 无拼音行不写盘 | `msp_full.txt` 不含纯词频词 | ✅ `merge_test.go:146` |
-> | AC-M12 | 必需基础源缺失 | 返回错误 | ✅ `merge_test.go:146` |
-> | AC-M13 | `--no-extended` | 扩展词不进入产物 | ✅ `merge_test.go:216` |
+> | AC-M06 | B1 三源降级 | 三源 `Freq`→1；非常量源不变 | ✅ `merge_test.go#TestParseRimeAndExtendedClean` |
+> | AC-M07 | `BuildCharWeight` 口径 | 降级后按 `log1p(1)` 计 | ✅ `merge_test.go#TestParseRimeAndExtendedClean` |
+> | AC-M08 | A-safe 四情形 | 重复去重 / 错音拦截计数 / 纯词频词保留 / OOV 保留 | ✅ `merge_test.go#TestFlattenConstantFreqB1AndMergeBase` |
+> | AC-M09 | 扩展 `(word,code)` 去重 | 与基础重复者不重复引入 | ✅ `merge_test.go#TestFlattenConstantFreqB1AndMergeBase` |
+> | AC-M10 | `RunMerge` 端到端 | 产出 txt + meta + CHANGELOG，meta 含 `dropped_ext_bad_reading` | ✅ `merge_test.go#TestMergeBasePolyphonicAndASafeAuthority` |
+> | AC-M11 | 无拼音行不写盘 | `msp_full.txt` 不含纯词频词 | ✅ `merge_test.go#TestMergeBasePolyphonicAndASafeAuthority` |
+> | AC-M12 | 必需基础源缺失 | 返回错误 | ✅ `merge_test.go#TestMergeBasePolyphonicAndASafeAuthority` |
+> | AC-M13 | `--no-extended` | 扩展词不进入产物 | ✅ `merge_test.go#TestRunMergeEndToEndAndMetadata` |
 > | AC-M14 | `StrictExt` + 损坏 SCEL | 返回错误；默认仅告警 | ✅ `merge_test.go` `TestRunMergeNoExtendedAndStrictExt`（先补齐两个扩展 YAML） |
-> | AC-M15 | 可选源缺失 + meta Schema | 缺失不报错；`sources` 无源时为 `[]` | ✅ `merge_test.go:146`、`:336` |
-> | AC-M16 | 扩展打分排序确定性 | `primary`→`secondary`→词长→word→pinyin；扩展行在基础行之后 | ✅ `merge_test.go:247` |
-> | AC-M17 | 合并阶段不注入 Canary | 产物不含 `cikutanzhen`/`zuiweitan` | ✅ `merge_test.go:276` |
-> | AC-M18 | 4 列 TSV 输入 | 逐行跳过、不报错（现状锁定） | ✅ `merge_test.go:300` |
-> | AC-M19 | 超长行（>4 MiB） | 两个解析器均返回错误 | ✅ `merge_test.go:321` |
+> | AC-M15 | 可选源缺失 + meta Schema | 缺失不报错；`sources` 无源时为 `[]` | ✅ `merge_test.go#TestMergeBasePolyphonicAndASafeAuthority` |
+> | AC-M16 | 扩展打分排序确定性 | `primary`→`secondary`→词长→word→pinyin；扩展行在基础行之后 | ✅ `merge_test.go#TestRunMergeNoExtendedAndStrictExt` |
+> | AC-M17 | 合并阶段不注入 Canary | 产物不含 `cikutanzhen`/`zuiweitan` | ✅ `merge_test.go#TestAC_M16_ExtendedScoringOrder` |
+> | AC-M18 | 4 列 TSV 输入 | 逐行跳过、不报错（现状锁定） | ✅ `merge_test.go#TestAC_M17_MergeDoesNotInjectCanary` |
+> | AC-M19 | 超长行（>4 MiB） | 两个解析器均返回错误 | ✅ `merge_test.go#TestAC_M18_FourColumnTSVIsSkipped` |
 > | AC-M20 | `--changelog` 默认路径（P0-1） | 默认 `.tmp/merge_changelog.md`，不再默认覆盖仓库根 `CHANGELOG.md`；写失败必须返回错误 | ✅ `merge_test.go` `TestAC_M20_ChangelogDefaultAndWriteFailure` |
 > | AC-M21 | 产物原子写与错误上抛（P0-2 / P1-4） | `msp_full.txt` 与 `msp_full.meta.json` 走同目录 `.part` + 原子 `rename`；`Fprintf`/`Close`/`sha256File`/`os.WriteFile` 错误必须返回；失败清理临时文件 | ✅ `merge_test.go` `TestAC_M21_AtomicOutputsAndSHAErrors` |
 > | AC-M22 | 拼音归一化与编码校验（P1-1 / P1-2） | 写出前统一 `NormalizePinyin`；输入剥离首 BOM 并校验 `utf8.ValidString`，兑现「UTF-8、无 BOM」 | ✅ `merge_test.go` `TestAC_M22_NormalizeAndEncoding` |
 > | AC-M23 | A-safe 去重口径与扩展源告警（P1-3 / P1-5） | `existing` 仅含 `Freq >= 1` 的可落盘基础行；非 `--strict-ext` 下扩展 YAML 缺失向 `stderr` 告警 | ✅ `merge_test.go` `TestAC_M23_ExistingWritableOnlyAndExtWarning` |
----
-
-## 7. 文档边界
-
-| 文档 | 负责内容 | 本文不重复 |
-|---|---|---|
-| [BUILD.md](../dev/build.md) | 五阶段总览、阶段 1 拉取、阶段 3–5 与 Runbook | 阶段 1/3–5 细节 |
-| [FORMAT.md](format.md) | 二进制布局、Profile 参数、候选位分配 | 字节级格式与 Rank 截断 |
-| [CANARY_TESTING.md](validate.md#7-操作手册与排障) | 探针定义、manifest 四维、实机验活 | 探针注入时机（本文只声明「合并阶段不注入」） |
-| [B2_RANKING.md](b2-ranking.md) | B2 跨源词频对齐（**实验通道，默认关闭**，实测未达上线标准） | 本文 §3.3 只描述 B1；B2 在 B1 之后、`MergeBase` 之前插入 |
-| [DIFF.md](diff.md) / [PATCH.md](patch.md) | 两版对比、定制补丁 | 记录布局 |

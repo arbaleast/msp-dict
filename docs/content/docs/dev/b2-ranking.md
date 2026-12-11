@@ -24,6 +24,8 @@ B1 只处理「整表常量词频」这一种失真。基础源之间还存在�
 词级取大时 frost 的贡献几乎被 ice 完全压掉。B2 用**中位数锚点 + 经验贝叶斯收缩**
 估计每个源相对参考源的倍率，把各源频次拉到同一量纲后再进入现有的词级 `max` 合并。
 
+文档分工：[合并规格](merge.md)是 B1 基线；[二进制格式](format.md)定义字节布局；[构建五阶段](build.md)是总纲；[diff](diff.md)的 `--max-*` 门禁执行回归红线。
+
 预研测算（当前 `.cache/`，词级锚点 n=576,487，中位比值 **12.98**）：把 frost 按
 12.98 对齐后，lite 20 万档基础槽位（约 17 万条）换词 **14,894 条 ≈ 8.8%**。
 这就是 B2 的收益规模，也是它必须可回退的原因。
@@ -33,6 +35,15 @@ B1 只处理「整表常量词频」这一种失真。基础源之间还存在�
 ## 2. 输入 / 输出精确契约
 
 先明确新增开关与输入输出的字段约束。
+```mermaid
+flowchart LR
+  A[各源词频] --> B{中位数锚点}
+  B --> C[经验贝叶斯收缩 + 钳位]
+  C --> D[定点整数化]
+  D --> E[对齐后词频进入 MergeBase]
+  E --> F[msp_full.txt + freq_alignment 审计]
+```
+
 
 ### 2.1 开关 freq-mode
 
@@ -374,29 +385,18 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 
 | 编号 | 场景 | 预期 | 测试定位 |
 |---|---|---|---|
-| AC-B2-01 | 默认 `b1` 零变更 | 默认与显式 `b1` 的 `msp_full.txt` 逐字节一致；meta 无 `freq_alignment` | ✅ `b2_ranking_test.go:97` |
-| AC-B2-02 | 非法 `--freq-mode` | `b3`/`B2`/带空格等 → 报错并列合法值；CLI 退出码 `2` 且不写产物 | ✅ `b2_ranking_test.go:116`、`pipeline_crawl_test.go:162` |
-| AC-B2-03 | 词级锚点 + 中位比值 | 同源同词多音只算 1 个锚点、频次取源内最大值；奇数锚点取正中间值 | ✅ `b2_ranking_test.go:131` |
-| AC-B2-04 | 偶数锚点中位数 | 中间两值整数平均，向下取整（1.5→1、3.5→3） | ✅ `b2_ranking_test.go:159` |
-| AC-B2-05 | 经验贝叶斯收缩 | n=1 → 10196；n=10 严格介于先验与 raw 之间；n=10000 与 raw 差 ≤100；n=0 → 先验 | ✅ `b2_ranking_test.go:172` |
-| AC-B2-06 | 上下限钳位 | 超大 → `k_max`，过小 → `k_min`，1.0 不变 | ✅ `b2_ranking_test.go:192` |
-| AC-B2-07 | 定点确定性 | 同输入两次运行 `msp_full.txt` 逐字节一致 | ✅ `b2_ranking_test.go:209` |
-| AC-B2-08 | `n == 0` 降级 | `prior_used=true`、`applied=false`、`final_k=k0`、频次不变 | ✅ `b2_ranking_test.go:218` |
-| AC-B2-09 | B1 常量源豁免 | 三源 `role="exempt"`，频次仍为 1 | ✅ `b2_ranking_test.go:236` |
-| AC-B2-10 | 参考源缺失 | 对齐函数报错；端到端 `RunMerge` 失败 | ✅ `b2_ranking_test.go:254` |
-| AC-B2-11 | 零频与保底 | `f=0` 保持 0（不写盘）；`f=1` 缩放后 ≥1 | ✅ `b2_ranking_test.go:271` |
-| AC-B2-12 | 溢出保护 | 极大值钳到 `MaxAlignedFreq`，不回绕为负 | ✅ `b2_ranking_test.go:288` |
-| AC-B2-13 | meta 审计字段 | b2 全字段（`raw_k`/`final_k` 数值）；参考源 `role=reference`；豁免源省略 `raw_k` | ✅ `b2_ranking_test.go:298` |
-| AC-B2-14 | 行格式兼容 | 仍为 4 列 TSV，来源列取值集合不变 | ✅ `b2_ranking_test.go:336` |
-| AC-B2-15 | B1↔B2 diff 结构门禁 | 两档 `validate` 退出码 0；合成夹具下读音变更 0、条数集合不变 | ✅ `b2_ranking_test.go:359`（真实语料的 churn/rank1 阈值见 §4.4，尚未达标） |
-
----
-
-## 7. 文档边界
-
-| 文档 | 负责内容 | 本文关系 |
-|---|---|---|
-| [MERGE.md](merge.md) | 阶段 2 现有合并规则（词级 max、B1、A-safe） | B2 在其「B1 之后、MergeBase 之前」插入，不改变既有规则 |
-| [FORMAT.md](format.md) | 二进制布局、Profile、候选位分配 | B2 只改频次数值，不动格式与 Rank 算法 |
-| [BUILD.md](../dev/build.md) | 五阶段总纲与 Runbook | B2 上线后需在阶段 2 摘要加一行开关说明 |
-| [DIFF.md](diff.md) | 两版对比与门禁阈值 | §4.3 的回归红线全部由 `diff` 的 `--max-*` 门禁执行 |
+| AC-B2-01 | 默认 `b1` 零变更 | 默认与显式 `b1` 的 `msp_full.txt` 逐字节一致；meta 无 `freq_alignment` | ✅ `b2_ranking_test.go#TestAC_B2_01_DefaultB1Unchanged` |
+| AC-B2-02 | 非法 `--freq-mode` | `b3`/`B2`/带空格等 → 报错并列合法值；CLI 退出码 `2` 且不写产物 | ✅ `b2_ranking_test.go#TestAC_B2_02_InvalidFreqMode`、`pipeline_crawl_test.go#TestCLIDownloadAndCrawlOfflineBranches` |
+| AC-B2-03 | 词级锚点 + 中位比值 | 同源同词多音只算 1 个锚点、频次取源内最大值；奇数锚点取正中间值 | ✅ `b2_ranking_test.go#TestAC_B2_03_MedianOddAndWordLevelAnchors` |
+| AC-B2-04 | 偶数锚点中位数 | 中间两值整数平均，向下取整（1.5→1、3.5→3） | ✅ `b2_ranking_test.go#TestAC_B2_04_MedianEvenFloors` |
+| AC-B2-05 | 经验贝叶斯收缩 | n=1 → 10196；n=10 严格介于先验与 raw 之间；n=10000 与 raw 差 ≤100；n=0 → 先验 | ✅ `b2_ranking_test.go#TestAC_B2_05_Shrinkage` |
+| AC-B2-06 | 上下限钳位 | 超大 → `k_max`，过小 → `k_min`，1.0 不变 | ✅ `b2_ranking_test.go#TestAC_B2_06_ClampBoundaries` |
+| AC-B2-07 | 定点确定性 | 同输入两次运行 `msp_full.txt` 逐字节一致 | ✅ `b2_ranking_test.go#TestAC_B2_07_Determinism` |
+| AC-B2-08 | `n == 0` 降级 | `prior_used=true`、`applied=false`、`final_k=k0`、频次不变 | ✅ `b2_ranking_test.go#TestAC_B2_08_ZeroAnchorsUsesPrior` |
+| AC-B2-09 | B1 常量源豁免 | 三源 `role="exempt"`，频次仍为 1 | ✅ `b2_ranking_test.go#TestAC_B2_09_ConstantSourcesExempt` |
+| AC-B2-10 | 参考源缺失 | 对齐函数报错；端到端 `RunMerge` 失败 | ✅ `b2_ranking_test.go#TestAC_B2_10_MissingReferenceFails` |
+| AC-B2-11 | 零频与保底 | `f=0` 保持 0（不写盘）；`f=1` 缩放后 ≥1 | ✅ `b2_ranking_test.go#TestAC_B2_11_ZeroAndFloor` |
+| AC-B2-12 | 溢出保护 | 极大值钳到 `MaxAlignedFreq`，不回绕为负 | ✅ `b2_ranking_test.go#TestAC_B2_12_OverflowGuard` |
+| AC-B2-13 | meta 审计字段 | b2 全字段（`raw_k`/`final_k` 数值）；参考源 `role=reference`；豁免源省略 `raw_k` | ✅ `b2_ranking_test.go#TestAC_B2_13_MetaAuditFields` |
+| AC-B2-14 | 行格式兼容 | 仍为 4 列 TSV，来源列取值集合不变 | ✅ `b2_ranking_test.go#TestAC_B2_14_LineFormatCompatible` |
+| AC-B2-15 | B1↔B2 diff 结构门禁 | 两档 `validate` 退出码 0；合成夹具下读音变更 0、条数集合不变 | ✅ `b2_ranking_test.go#TestAC_B2_15_RegressionStructural`（真实语料的 churn/rank1 阈值见 §4.4，尚未达标） |

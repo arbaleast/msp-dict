@@ -31,6 +31,16 @@ aliases: ["/docs/specs/patch/"]
 ## 2. CLI 契约与退出码
 
 命令签名与退出码共同构成可脚本化调用的契约。
+```mermaid
+flowchart LR
+  A[基准 DAT] --> C{patch 引擎}
+  B[白名单置顶] --> C
+  D[黑名单剔除] --> C
+  C --> E[格式校验]
+  E --> F[写出新 DAT]
+  F --> G[validate 复核]
+```
+
 
 ### 2.1 命令签名
 全程通过 `parseMixedFlags` 解析，支持位置参数与 flag 自由混排：

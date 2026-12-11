@@ -27,6 +27,7 @@ aliases: ["/docs/specs/download/"]
 - **不硬锁 commit SHA**：基础源采用 `floating` 跟踪策略，理由与补偿手段见 §3.2。
 - **不回退本地陈旧缓存**：网络全链失败时直接报错，避免静默产出旧词库（§4.4）。
 - **不发布产物**：上传与 Release 由阶段 5 与 CI 负责。
+- **文档分工**：[构建五阶段](build.md)负责总览与 Runbook；[合并规格](merge.md)负责词级合并；[发布与回写](release.md#7-操作手册与排障)负责工作流编排；[写作规范](writing-guide.md)负责排版底线。
 
 ---
 
@@ -311,15 +312,4 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 > | AC-D8 | 扩展源降级与 strict-ext | API 失败回退固定 tag 并告警；默认跳过，`--strict-ext` 返回错误 | ✅ 已满足（`resolveExtendedURL` / `DownloadSources`） |
 > | AC-D9 | 多源汇总与退出码 | 单源失败不中止，汇总全部失败后返回；退出码 `0`/`1`/`2` 与 §7 一致 | ✅ 已满足（`cmdDownload`） |
 > | AC-D10 | 离线异常测试 | 用 `httptest.Server` 或可注入 `http.Client` 覆盖超时、`404`/`403`/`429`/`500`、空体、超大体、镜像回退、损坏缓存、`--force`、写盘中断 | ✅ 已满足（`httptest.Server` 覆盖超时、404/429/500、Token、重定向、超大体、SHA 篡改、partial） |
-> | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与 `dev/build.md` 的源数量、默认值与退出码一致 | ✅ 本次收敛后成立 |
-
----
-
-## 10. 文档边界
-
-| 文档 | 负责内容 | 本文不重复 |
-|---|---|---|
-| [构建五阶段](../dev/build.md) | 五阶段总览、阶段 1 摘要与 Runbook | 阶段 1 字段级契约 |
-| [合并规格](merge.md) | 词级合并、B1、A-safe 与 `msp_full.txt` | 源文件如何落地 |
-| [CI 与发布](release.md#7-操作手册与排障) | 工作流编排、发版与清理 | 下载器内部实现 |
-| [写作规范](../dev/writing-guide.md) | 排版底线与文档骨架 | 技术口径 |
+> | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与[构建五阶段](build.md)的源数量、默认值与退出码一致 | ✅ 本次收敛后成立 |

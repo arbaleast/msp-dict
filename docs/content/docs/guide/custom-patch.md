@@ -16,8 +16,8 @@ description: 用自己的词表给官方词库加置顶词、删噪音词，并�
 
 | 需要什么 | 说明 |
 |---|---|
-| 一份官方 `.dat` | 从 Releases 下载，如 `msp_lite.dat` |
-| `msp-dict` 可执行文件 | Releases 附带的 Windows 版；或按 [开发与构建指南](../dev/development.md) 自行编译 |
+| 一份官方 `.dat` | 从 Releases 下载，如 `msp_lite.dat`。周期自动发版只包含 `.dat` 与 `SHA256SUMS`，不含 Windows 可执行程序；需从手动发布的版本下载 `msp-dict.exe`，或按 [开发与构建指南](../dev/development.md) 自行编译 |
+| `msp-dict` 可执行文件 | 从手动发布的 Releases 下载 Windows 版 `msp-dict.exe`；或按 [开发与构建指南](../dev/development.md) 用 Go 自行编译 |
 | 个人词表 | 纯文本，UTF-8 编码，Tab 分隔，见下 |
 
 ## 第一步：写个人词表

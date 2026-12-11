@@ -90,9 +90,10 @@ go test ./...
 |---|---|---|
 | `--cache` | `.cache` | 缓存目录（不存在直接报错） |
 | `--output` | `.tmp` | 输出目录，生成 `msp_full.txt` / `msp_full.meta.json` |
-| `--changelog` | `CHANGELOG.md` | 合并统计输出路径（CI 中传 `.tmp/merge_changelog.md` 以隔离根 `CHANGELOG.md`） |
+| `--changelog` | `.tmp/merge_changelog.md` | 合并统计输出路径（默认落 `.tmp/`，不覆盖仓库根 `CHANGELOG.md`） |
 | `--no-extended` | 关 | 不合并扩展源 |
-| `--strict-ext` | 关 | 扩展源缺失时直接失败 |
+| `--strict-ext` | 关 | 扩展源缺失或解析失败时直接失败 |
+| `--freq-mode` | `b1` | 词频口径：`b1` 正式产线、`b2` 跨源对齐实验通道（默认关闭） |
 
 </details>
 
@@ -109,6 +110,8 @@ go test ./...
 | `--with-canary` | 关 | 额外生成 `<profile>_canary.dat` + `.json` |
 | `--canary-only` | 关 | 只生成 Canary（必须配合 `--with-canary`） |
 | `--no-validate` | 关 | 跳过构建后校验 |
+| `--v-alias` | 关 | 为 `ju/qu/xu/yu` 词派生 `jv/qv/xv/yv` 别名（默认关闭） |
+| `--file-suffix` | 空 | 产物文件名后缀（如 `-valias` 用于变体双轨，主线留空） |
 
 > 如需自定义探针拼音与词条（`--canary-pinyin` / `--canary-word`），请使用 `msp-dict build` 子命令。
 

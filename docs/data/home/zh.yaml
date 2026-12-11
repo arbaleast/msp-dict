@@ -9,16 +9,16 @@ sections:
 hero:
   eyebrow: Windows 10/11 微软拼音 · 离线词库构建与定制
   title_lines:
-    - 把公开词库清洗成短语
-    - 下载即用，不用装 Python
-  desc: msp-dict 合并 Rime-Frost、Rime-Ice、萌娘百科与中文维基，写成微软拼音「用户定义的短语」可导入的 `mschxudp` 词库，并提供格式校验、对比与个人定制工具。
+    - 微软拼音开源词库
+    - 三档词库下载即导入
+  desc: msp-dict 基于微软拼音开源词库，自动构建 `lite` / `standard` / `full` 三档 `mschxudp` 词库，下载 `.dat` 即可导入。另提供纯 Go CLI 的格式校验、两版对比与个人词条叠加能力，离线可用、无需 Python。
   note: 三档按覆盖面区分，另有 `*-valias.dat` 双轨变体；选档口径以 README 为准。
   actions:
     - label: 快速上手
       url: docs/guide/quickstart/
       icon: fa-solid fa-book-open
       style: primary
-    - label: 开发与构建
+    - label: 开发与技术
       url: docs/dev/development/
       icon: fa-solid fa-code
       style: ghost
@@ -26,7 +26,7 @@ hero:
 cards:
   eyebrow: 文档导航
   title: 按目的进入
-  desc: 四类文档各司其职，从上手到硬规格逐层深入。
+  desc: 三类文档各司其职，从上手到硬规格逐层深入。
   columns: 4
   link_label: 阅读
   items:
@@ -39,12 +39,12 @@ cards:
       icon: fa-solid fa-screwdriver-wrench
       meta: 维护者
       desc: CI 校验、双轨发版、五阶段构建与写作规范。
-      url: docs/dev/ci-release/
+      url: docs/dev/
     - name: 技术规格
       icon: fa-solid fa-file-code
       meta: 契约
       desc: 二进制格式、合并规则、diff 与 patch 的验收矩阵。
-      url: docs/specs/format/
+      url: docs/dev/format/
     - name: 历史归档
       icon: fa-solid fa-archive
       meta: 只读取证
