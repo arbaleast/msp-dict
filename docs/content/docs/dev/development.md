@@ -246,7 +246,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 ```
 msp-dict/
 ├── .github/workflows/
-│   ├── biweekly-build.yml     # 每月 1 日构建、校验、发布（dry_run 守卫 + Canary 检查 + 周期 Tag 滚动清理）
+│   ├── monthly-build.yml     # 每月 1 日构建、校验、发布（dry_run 守卫 + Canary 检查 + 周期 Tag 滚动清理）
 │   └── test.yml               # ubuntu + windows 测试矩阵
 ├── .cache/                    # 持久缓存：词源 / manifest.json（gitignore，不随 .tmp 清理）
 ├── .tmp/                      # 本地构建与调试产物：msp_full.txt、dist/、scale_samples/（gitignore）

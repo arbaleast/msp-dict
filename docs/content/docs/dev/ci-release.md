@@ -17,11 +17,11 @@ description: 工作流总览、双轨词库自动构建、手动演练、自动�
 |---|---|---|---|---|---|
 | `.github/workflows/test.yml` | `push`、`pull_request`、`workflow_dispatch`（不限制分支与路径） | 无 | 双平台跑 `go test -v ./...`、编译 CLI、冒烟测试、守卫 `.env` 未入库 | 未显式声明（用仓库默认令牌权限） | 无持久化产物，失败即阻断 PR/Push |
 | `.github/workflows/docs.yaml` | `push` 到 `main`、`pull_request` 到 `main`，两者均限定改动命中 `docs/**` 或工作流自身；`workflow_dispatch` | 无 | PR 只做 Hugo `v0.172.0` 构建与索引校验（不部署）；`push main` 才构建并部署 Pages | 顶层 `contents: read`；`pages: write`、`id-token: write` 收口在 `deploy` Job | 非 PR 时上传 `docs/public` 为 Pages artifact 并部署；PR 只留构建产物，无部署副作用 |
-| `.github/workflows/biweekly-build.yml` | `schedule` + `workflow_dispatch` | `17 4 1 * *` → 每月 1 日 04:17 UTC / 12:17 北京时间 | 双轨词库构建、校验、同轨 diff、发版、README 回写与旧版清理 | `contents: write` | Actions artifact（保留 30 天）、GitHub Release 与 Tag、README 统计提交 |
+| `.github/workflows/monthly-build.yml` | `schedule` + `workflow_dispatch` | `17 4 1 * *` → 每月 1 日 04:17 UTC / 12:17 北京时间 | 双轨词库构建、校验、同轨 diff、发版、README 回写与旧版清理 | `contents: write` | Actions artifact（保留 30 天）、GitHub Release 与 Tag、README 统计提交 |
 
 ### 1.2 职责解耦的设计意图
 
-`test.yml` 只回答「代码能否编译、测试是否通过」，不产出任何外部副作用；`docs.yaml` 同时覆盖「PR 构建预检」与「合入后部署」，写权限只收口在部署 Job；`biweekly-build.yml` 是唯一持有仓库写权限的词库工作流，承担发布副作用。三者不通过 `workflow_call` 互相触发，因此单独调试某一条链路不会连锁触发发布。并发组方面，文档站按事件拆成 `docs-pr-<PR 号>` 与 `pages` 两组，PR 预检不会阻塞或取消正在进行的 Pages 部署；两组与 `biweekly-build` 都是 `cancel-in-progress: false`，新任务排队而非取消正在运行的任务，防止构建中途被截断。
+`test.yml` 只回答「代码能否编译、测试是否通过」，不产出任何外部副作用；`docs.yaml` 同时覆盖「PR 构建预检」与「合入后部署」，写权限只收口在部署 Job；`monthly-build.yml` 是唯一持有仓库写权限的词库工作流，承担发布副作用。三者不通过 `workflow_call` 互相触发，因此单独调试某一条链路不会连锁触发发布。并发组方面，文档站按事件拆成 `docs-pr-<PR 号>` 与 `pages` 两组，PR 预检不会阻塞或取消正在进行的 Pages 部署；两组与 `monthly-build` 都是 `cancel-in-progress: false`，新任务排队而非取消正在运行的任务，防止构建中途被截断。
 
 ## 2. 代码与文档预检流水线
 
@@ -37,7 +37,7 @@ description: 工作流总览、双轨词库自动构建、手动演练、自动�
 
 ## 3. 词库双轨自动构建与发布流水线
 
-`biweekly-build.yml` 的 `build` Job 在 `ubuntu-latest` 上顺序执行全部阶段，中间文件与 `.dat` 直接输出到仓库根目录（本地开发则统一落在 `.tmp/`）。整条链路可概括为八段：
+`monthly-build.yml` 的 `build` Job 在 `ubuntu-latest` 上顺序执行全部阶段，中间文件与 `.dat` 直接输出到仓库根目录（本地开发则统一落在 `.tmp/`）。整条链路可概括为八段：
 
 ```text
 1 download → 2 merge → 3 build-releases（主线 + Canary + 可选 v-alias 变体）
@@ -115,7 +115,7 @@ Tag 由专门的步骤解析并写入 `GITHUB_ENV`。发布步骤以 Tag 同时�
 
 ### 5.2 dry_run 空跑演练
 
-在 Actions 页面选择 `biweekly-build.yml` 的 Run workflow，`dry_run` 保持默认 `true`，按需勾选 `build_valias`。空跑仍会执行检出、Go 测试、编译 CLI、下载与合并词源、解析 Tag、构建三档与 Canary、逐档校验、Canary 四维检查，并上传名为 `msp-dict-dat-<run_number>` 的 Actions artifact；勾选变体时还会构建、校验、做结构断言与同轨 diff。被跳过的是四个带写副作用的步骤：更新 README 统计、提交并推送、更新 Release、清理旧版——它们的条件都是 `github.event_name != 'workflow_dispatch' || !inputs.dry_run`。验收方式是查看 Job 日志中「Build release DAT files」「Validate DAT files」「Check canary probes」「Upload DAT artifacts」等步骤是否全绿，并在 Summary/artifact 中确认 DAT、摘要 JSON 齐全；同时确认没有 `Monthly build:` 提交、没有新 Release。变体冷启动降级会打印「冷启动」提示，grep 日志即可区分「降级跳过」与真正校验失败。
+在 Actions 页面选择 `monthly-build.yml` 的 Run workflow，`dry_run` 保持默认 `true`，按需勾选 `build_valias`。空跑仍会执行检出、Go 测试、编译 CLI、下载与合并词源、解析 Tag、构建三档与 Canary、逐档校验、Canary 四维检查，并上传名为 `msp-dict-dat-<run_number>` 的 Actions artifact；勾选变体时还会构建、校验、做结构断言与同轨 diff。被跳过的是四个带写副作用的步骤：更新 README 统计、提交并推送、更新 Release、清理旧版——它们的条件都是 `github.event_name != 'workflow_dispatch' || !inputs.dry_run`。验收方式是查看 Job 日志中「Build release DAT files」「Validate DAT files」「Check canary probes」「Upload DAT artifacts」等步骤是否全绿，并在 Summary/artifact 中确认 DAT、摘要 JSON 齐全；同时确认没有 `Monthly build:` 提交、没有新 Release。变体冷启动降级会打印「冷启动」提示，grep 日志即可区分「降级跳过」与真正校验失败。
 
 ### 5.3 误发布撤回清单
 

@@ -20,7 +20,7 @@ on:
         default: ""
 
 concurrency:
-  group: biweekly-build
+  group: monthly-build
   cancel-in-progress: false
 
 jobs:

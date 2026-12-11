@@ -18,7 +18,7 @@
 | 任务 | 必读 | 说明 |
 |---|---|---|
 | 改二进制格式 / 构建器 / 解析器 | `src/index.md` + `README.md` 的词库格式节 | 任何字段变更必须同步 parser/validator/测试 |
-| 改三档构建 / CI 发布 | `scripts/index.md` + `.github/workflows/biweekly-build.yml` | 产物名与 README 统计块必须一致 |
+| 改三档构建 / CI 发布 | `scripts/index.md` + `.github/workflows/monthly-build.yml` | 产物名与 README 统计块必须一致 |
 | 改编辑器 / 批量导入 | `src/index.md` + `tests/index.md` | 索引与底层列表必须 100% 一致 |
 | 写测试 | `tests/index.md` | 硬编码期望、强断言、先红后绿 |
 | 改文档 | `README.md` + `docs/content/docs/archive/issue3-diagnosis.md` | 词条数以 DAT 回读 / CI 实测为准，`build_summary.json` 只是构建器自述 |
@@ -31,7 +31,7 @@ scripts/    词库合并、三档构建、规模样本、README 统计
 tests/      pytest 套件（130+ 用例）
 crawler/    可选词条采集（不参与发布主链路）
 docs/       诊断报告等长文
-.github/workflows/  test.yml（双平台测试）/ biweekly-build.yml（构建发布）
+.github/workflows/  test.yml（双平台测试）/ monthly-build.yml（构建发布）
 ```
 
 ## 质量门（完成前逐条核对）

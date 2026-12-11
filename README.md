@@ -2,7 +2,7 @@
 
 # msp-dict
 
-[![Monthly Build](https://github.com/arbaleast/msp-dict/actions/workflows/biweekly-build.yml/badge.svg)](https://github.com/arbaleast/msp-dict/actions/workflows/biweekly-build.yml) [![Latest Release](https://img.shields.io/github/v/release/arbaleast/msp-dict?color=blue&label=Release)](https://github.com/arbaleast/msp-dict/releases/latest) [![词条数](https://img.shields.io/badge/词条-223万+-blue)](https://github.com/arbaleast/msp-dict/releases) [![Issues](https://img.shields.io/github/issues/arbaleast/msp-dict?color=green)](https://github.com/arbaleast/msp-dict/issues)
+[![Monthly Build](https://github.com/arbaleast/msp-dict/actions/workflows/monthly-build.yml/badge.svg)](https://github.com/arbaleast/msp-dict/actions/workflows/monthly-build.yml) [![Latest Release](https://img.shields.io/github/v/release/arbaleast/msp-dict?color=blue&label=Release)](https://github.com/arbaleast/msp-dict/releases/latest) [![词条数](https://img.shields.io/badge/词条-223万+-blue)](https://github.com/arbaleast/msp-dict/releases) [![Issues](https://img.shields.io/github/issues/arbaleast/msp-dict?color=green)](https://github.com/arbaleast/msp-dict/issues)
 
 **微软拼音增强词库**：融合白霜拼音、雾凇拼音、中文维基百科与萌娘百科，写成 Windows 10/11 微软拼音「用户自定义短语」可直接导入的 `mschxudp` 词库，下载即用、不用装 Python。
 

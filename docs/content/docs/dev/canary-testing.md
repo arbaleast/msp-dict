@@ -165,7 +165,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 
 ## CI 中的位置
 
-`.github/workflows/biweekly-build.yml` 在正式三档构建后：
+`.github/workflows/monthly-build.yml` 在正式三档构建后：
 
 1. `msp-dict build-releases --with-canary --canary-only` 生成 canary；
 2. `check-canary` 检查，非 0 退出即阻断发布；

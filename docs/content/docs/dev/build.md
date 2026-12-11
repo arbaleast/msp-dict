@@ -43,7 +43,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 | `gen-release-notes` | `--tag ""`、`--dat-dir .`、`--previous-body ""`、`--changelog CHANGELOG.md`、`--template docs/templates/release-notes-template.md`、`--output release_notes.md`、`--no-compare=false`、`--valias-summary ""` | `0` 成功；`1` DAT 缺失/解析或模板校验失败；`2` 参数错误；`--valias-summary` 可选，传入且文件存在时追加 `*-valias.dat` 变体小节，不传时正文逐字不变 |
 | `update-readme` | `--root .`、`--readme ""`（默认 `<root>/README.md`） | `0` 成功；`1` 无可用 DAT/摘要或锚点缺失；`2` 参数错误 |
 
-> **注意**：`validate --strict` 仅用于本地或按需严格卡口；`.github/workflows/biweekly-build.yml` 实际执行 `./msp-dict validate "$f"`（不带 `--strict`）。`download`/`merge` 的 `--strict-ext` 用于控制扩展源缺失时是否阻断流程。
+> **注意**：`validate --strict` 仅用于本地或按需严格卡口；`.github/workflows/monthly-build.yml` 实际执行 `./msp-dict validate "$f"`（不带 `--strict`）。`download`/`merge` 的 `--strict-ext` 用于控制扩展源缺失时是否阻断流程。
 
 ---
 
@@ -108,9 +108,9 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.5 发版与清理策略
 
-- **`SHA256SUMS`**：CI 在 `biweekly-build.yml:134` 直接通过 shell `sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS` 生成（标准双空格格式，固定三行顺序；不含 `msp_win10.dat` 或 Canary）。
+- **`SHA256SUMS`**：CI 在 `monthly-build.yml:134` 直接通过 shell `sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS` 生成（标准双空格格式，固定三行顺序；不含 `msp_win10.dat` 或 Canary）。
 - **变体双轨产物**（`build_valias=true` 时）：主线三 DAT + `build_summary.json` + `SHA256SUMS` **固定不变**；变体在 `.tmp/valias/` 隔离构建，产物为 `msp_{lite,standard,full}-valias.dat` + `build_summary_valias.json`，校验和单独生成 `SHA256SUMS-valias` 并加入上传资产。变体命名由 `--file-suffix -valias` 决定；未传时主线文件名零变化。
-- **周期 Release 清理**：`biweekly-build.yml:149-150` 仅筛选匹配正则 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$` 的 Release，按 `createdAt` 保留最近 3 个并删除更早版本，彻底豁免 `v2.0.0` 等 SemVer 标签。
+- **周期 Release 清理**：`monthly-build.yml:149-150` 仅筛选匹配正则 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$` 的 Release，按 `createdAt` 保留最近 3 个并删除更早版本，彻底豁免 `v2.0.0` 等 SemVer 标签。
 
 ---
 
@@ -229,11 +229,11 @@ done
 .tmp/msp-dict gen-release-notes --tag v2026.12.01 --dat-dir .tmp/dist --changelog .tmp/merge_changelog.md --no-compare --output .tmp/dist/release_notes.md
 ```
 
-### 5.2 本地与 `.github/workflows/biweekly-build.yml` 对照表
+### 5.2 本地与 `.github/workflows/monthly-build.yml` 对照表
 
 > **路径差异**：CI 将中间文件与 `.dat` 直接输出到仓库根目录（`.`），本地开发统一输出到 `.tmp/` 与 `.tmp/dist/`。
 
-| 阶段 | 本地命令 | CI 工作流位置（`biweekly-build.yml`） |
+| 阶段 | 本地命令 | CI 工作流位置（`monthly-build.yml`） |
 |---|---|---|
 | 下载 | `download --retries 5` | `:40`（`./msp-dict download --retries 5`） |
 | 合并 | `merge --output .tmp --changelog .tmp/merge_changelog.md` | `:46`（`--output . --changelog .tmp/merge_changelog.md`） |

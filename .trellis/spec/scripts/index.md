@@ -65,7 +65,7 @@ README.md 的 <!-- STATS:START --> 区块 + BUILD_DATE
 ## CI（`.github/workflows/`）
 
 - `test.yml`：push/PR 触发，ubuntu-latest + windows-latest 矩阵跑 `pytest tests`。
-- `biweekly-build.yml`：每月 1 日 04:17 UTC 单条 cron（schedule 会延迟，双 cron 会跑成两批），也可 `workflow_dispatch` 手动触发；
+- `monthly-build.yml`：每月 1 日 04:17 UTC 单条 cron（schedule 会延迟，双 cron 会跑成两批），也可 `workflow_dispatch` 手动触发；
   release tag 绑定「当月」（`vYYYY.MM.01`），延迟跨天也只更新同一页。
   顺序：测试 → 下载源 → merge → build → validate → **upload-artifact** → 更新 README → 提交 → 创建 Release。
 - 构建步骤显式传参覆盖本地默认值：`merge.py --output .`、

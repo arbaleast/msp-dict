@@ -76,7 +76,7 @@ msp-dict diff old_lite.dat new_lite.dat --max-short-flips 0 --json | jq '{short_
 
 ### CI 变体轨同轨 diff 与首次发版冷启动降级
 
-CI（`biweekly-build.yml`，仅 `build_valias=true` 时）对 `*-valias.dat` 走**同轨对比**，与主线 diff 互不干扰：
+CI（`monthly-build.yml`，仅 `build_valias=true` 时）对 `*-valias.dat` 走**同轨对比**，与主线 diff 互不干扰：
 
 1. **基础结构断言先跑**（阻断级）：三档 `validate` 退出码 0；`build_summary_valias.json` 的 `build.aliases > 0`、
    `aliases / variant_selected ∈ [0.12, 0.22]`（分母为变体自身选中行数，即原始词条数；lite≈14.8% / standard≈16.4% / full≈17.6%，稳落区间中段）、lite 写入 `entries <= 200000`、`entries == entries_parsed`。任一不满足即阻断。
