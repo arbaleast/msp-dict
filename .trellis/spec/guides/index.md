@@ -1,45 +1,23 @@
 # msp-dict 工程规范索引
 
-> 作用域：`msp-dict` 仓库。本目录是**门禁索引**，不是规则仓库——正文在 `guides/` 与各包目录，
-> 这里只回答「动手前读什么、做完凭什么算完成」。
+> 本目录是**门禁索引**，不是规则仓库：正文在 `docs/content/docs/`，这里只回答「动手前读什么、做完凭什么算过」。
 
-## 读取顺序（每次改动前）
+## 按任务路由
 
-| 顺序 | 读什么 | 为什么 |
-|---|---|---|
-| 1 | `README.md` | 项目定位、三档产物、Windows 导入限制 |
-| 2 | 本文件 | 阅读路由与质量门 |
-| 3 | `src/index.md` | 改 `src/` 前必读：mschxudp 红线与模块职责 |
-| 4 | `scripts/index.md` | 改构建/发布链路前必读 |
-| 5 | `tests/index.md` | 新增/修改测试前必读 |
-
-## 按任务的最低阅读集
-
-| 任务 | 必读 | 说明 |
-|---|---|---|
-| 改二进制格式 / 构建器 / 解析器 | `src/index.md` + `README.md` 的词库格式节 | 任何字段变更必须同步 parser/validator/测试 |
-| 改三档构建 / CI 发布 | `scripts/index.md` + `.github/workflows/monthly-build.yml` | 产物名与 README 统计块必须一致 |
-| 改编辑器 / 批量导入 | `src/index.md` + `tests/index.md` | 索引与底层列表必须 100% 一致 |
-| 写测试 | `tests/index.md` | 硬编码期望、强断言、先红后绿 |
-| 改文档 | `README.md` + `docs/content/docs/archive/issue3-diagnosis.md` | 词条数以 DAT 回读 / CI 实测为准，`build_summary.json` 只是构建器自述 |
-
-## 架构地图（与真实目录一一对应）
-
-```
-src/        核心库（mschxudp 读写与校验）
-scripts/    词库合并、三档构建、规模样本、README 统计
-tests/      pytest 套件（130+ 用例）
-crawler/    可选词条采集（不参与发布主链路）
-docs/       诊断报告等长文
-.github/workflows/  test.yml（双平台测试）/ monthly-build.yml（构建发布）
-```
+| 任务 | 先读 |
+|---|---|
+| 不确定读什么 / 写文档 | `guides/conventions.md`、`docs/content/docs/dev/writing-guide.md` |
+| 改构建器 / 解析器 / 格式契约 | `src/index.md` |
+| 改构建 / 双轨发布 / CI | `scripts/index.md` |
+| 新增或修改测试 | `tests/index.md` |
+| 五阶段流水线与 Schema | `docs/content/docs/dev/build.md` |
+| CI 全链路与运维 | `docs/content/docs/dev/ci-release.md` |
 
 ## 质量门（完成前逐条核对）
 
-| # | 门 | 判定 |
-|---|---|---|
-| 1 | 二进制向后兼容 | `mschxudp` 头部与记录布局不变；新字段必须先加校验再落盘 |
-| 2 | 测试跑过 | `python -m pytest tests -q` 全绿；失败先怀疑实现 |
-| 3 | 产物可导入 | `python -m src.cli validate` 对 lite/standard/full/win10 均 exit 0 |
-| 4 | 文档同步 | README 统计块与 DAT 回读结果一致（摘要自述不一致要告警）；格式变更写入 README/诊断文档 |
-| 5 | 仓库干净 | `git status --short` 只含本次改动；`.dat`/`.txt` 产物不提交 |
+1. **客观验证**：运行 `bash scripts/verify.sh`（含 Go 单测、工作流 YAML 严格校验、文档离线断链/README 契约检查），退出码必须为 `0`。
+2. **二进制兼容**：`mschxudp` 头部与记录布局不随手改；格式契约见 `docs/content/docs/specs/format.md`。
+3. **文档同步**：改主题或新增页面后同步 `docs/content/docs/`，遵循 `docs/content/docs/dev/writing-guide.md` 的排版规范。
+4. **仓库干净**：`git status --short` 只含本次改动；大体积 `.dat`/`.txt` 产物不提交。
+
+产物与临时文件落点、提交粒度等通用约定见 `guides/conventions.md`；本文件不复述正式文档正文。

@@ -1,33 +1,20 @@
-# 通用约定：提交、命名与错误处理
+# 通用约定：提交、产物与文档
 
-> 只写本仓库已成立、且跨模块复用的结论。格式细节在 `src/index.md`，测试细节在 `../tests/index.md`。
+> 只写跨模块复用、且 `AGENTS.md` 未展开的结论；技术正文在 `docs/content/docs/`，本文件不复述。
 
-## 提交信息
+## 提交
 
-| 范围 | 约定 |
-|---|---|
-| 类型 | Conventional Commits：`feat` / `fix` / `docs` / `refactor` / `test` / `chore` / `ci` |
-| 语言 | subject 以中文为主，可带 scope（`fix(win10):`、`ci:`、`chore(trellis):`） |
-| 粒度 | 一次提交只含一个主题；CI 自动提交为 `Daily build: YYYY-MM-DD` |
-| 兼容性说明 | 改二进制语义/CLI 行为时，提交说明必须写清「旧行为 → 新行为」及原因 |
+- 以 Conventional Commits 为主：`<type>(<scope>): <subject>`，常用 `feat` / `fix` / `docs` / `refactor` / `chore` / `test` / `ci`；subject 以中文为主。
+- 一次提交只含一个主题；改二进制语义或 CLI 行为时，提交说明写清「旧行为 → 新行为」及原因。
+- 自动化提交（如版本回写）由 CI 以 bot 身份完成，见 `docs/content/docs/dev/ci-release.md`。
 
-## 命名
+## 代码与产物
 
-- 模块按职责命名，单数、snake_case：`format_spec`、`builder_win10`、`validator`。
-- 测试文件 `tests/test_<主题>.py`，测试类 `Test<主题>`，用例名描述行为而非实现。
-- 脚本 `scripts/<动词>_<对象>.py`；新增脚本必须能 `python scripts/<name>.py --help`。
-- 产物固定命名：`msp_lite.dat` / `msp_standard.dat` / `msp_full.dat` / `msp_win10.dat`。
+- 纯 Go 标准库：`go.mod` 不随意引入外部 `require` 依赖；Go/测试纪律见 `AGENTS.md`。
+- 词源缓存进 `.cache/`，构建与调试产物进 `.tmp/`（DAT 在 `.tmp/dist/`）；仓库根与源码树不落生成物，例外是 `CHANGELOG.md`。详情见 `docs/content/docs/dev/development.md`。
+- 大体积 `.dat`/`.txt`/摘要 JSON 不提交，按 `.gitignore` 处理。
 
-## 错误与日志
+## 文档
 
-- 库代码抛异常或返回统计，不 `print`；CLI 层负责面向用户的输出。
-- 构建/导入的「被拦截词条」必须计数（`BuildStats.reasons`），禁止静默丢弃。
-- 解析错误分两类：`format`（协议头不对）与 `corruption`（截断/越界/未对齐），不得混用。
-- 校验器退出码：`0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规。
-
-## 文件落点
-
-- 构建/调试产物进 `.tmp/`（含 `.tmp/dist/` 发布暂存）；持久缓存（词源/pytest/sogou）进 `.cache/`。
-- 仓库根与源码树不落生成物；唯一例外是 `CHANGELOG.md`（由 `merge.py` 刷新）。
-- 不提交 `.dat`、`msp_*.txt`、`build_summary.json`、`scale_samples/`（均已在 `.gitignore`）。
-- 长文放 `docs/`，README 只保留用户需要的最短路径与统计块。
+- 写作格式、OINK 组件与三类骨架见 `docs/content/docs/dev/writing-guide.md`。
+- 文档所有权与路由见 `AGENTS.md`；CI/发布口径以 `docs/content/docs/dev/ci-release.md` 为单一事实来源。
