@@ -7,4 +7,5 @@ description: 本地开发、五阶段构建流水线与 Canary 探针验证
 
 面向要改代码或自己构建词库的维护者：[开发指南](development.md)讲目录结构与测试，
 [构建五阶段](build.md)是流水线的权威契约，[Canary 探针测试](canary-testing.md)
-解决「文件合法但 Windows 到底加载没有」这个问题。
+解决「文件合法但 Windows 到底加载没有」这个问题，[CI 与发布](ci-release.md)
+记录自动化工作流、双轨发版与故障排查。

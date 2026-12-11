@@ -239,20 +239,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 自动更新流程
 
-GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron（为兼容历史 Actions URL，工作流文件沿用 `.github/workflows/biweekly-build.yml` 命名）；手动触发 `workflow_dispatch` 时默认 `dry_run: true`。详细阶段与本地 Runbook 见 [BUILD.md 第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)：
-
-```text
-msp-dict download（33 个词源：31 必选基础源 + 2 扩展源，约 140MB；三镜像回退）
-  → msp-dict merge --changelog .tmp/merge_changelog.md（隔离根 CHANGELOG.md，产出 msp_full.meta.json）
-  → msp-dict build-releases 构建 lite / standard / full
-  → msp-dict validate "$f" 逐文件校验（CI 不带 --strict；--strict 为本地可选）
-  → msp-dict build-releases --with-canary --canary-only → check-canary 校验
-  → 上传三档 DAT + canary + build_summary*.json + msp_full.meta.json 至 Actions Artifact
-  → （仅非 dry_run）update-readme → 提交推送 → gen-release-notes → 发布 Release（SHA256SUMS + 3 DAT）
-  → 仅按 ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$ 淘汰第 4 个及更早的周期 Release（豁免 SemVer）
-```
-
-正式产物与 Canary 产物完全隔离：Canary 只生成 `msp_lite_canary.dat`，不会污染三档词库。
+词库由 GitHub Actions 每月定时构建并发布，手动触发默认空跑。工作流清单、双轨发布各阶段、资产规范与故障排查见 [CI 与自动化发布流水线](ci-release.md)，本地逐命令 Runbook 见 [BUILD.md 第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
 
 ## 项目结构
 
@@ -281,7 +268,7 @@ msp-dict/
 │   │   └── docs/              # 「文档」分区，下分四组
 │   │       ├── _index.md      # 文档总览
 │   │       ├── guide/         # quickstart / custom-patch / recovery
-│   │       ├── dev/           # development（本文件）/ build / canary-testing
+│   │       ├── dev/           # development（本文件）/ build / canary-testing / ci-release
 │   │       ├── specs/         # format / merge / diff / patch / b2-ranking
 │   │       └── archive/       # issue3-diagnosis（历史排障，只读）
 │   └── templates/
@@ -301,4 +288,5 @@ msp-dict/
 - [msp-dict patch 定制补丁规格（状态：已实现）](../specs/patch.md)
 - [卡死恢复流程](../guide/recovery.md)
 - [Canary 探针测试](canary-testing.md)
+- [CI 与自动化发布流水线](ci-release.md)
 - [Issue #3 诊断报告](../archive/issue3-diagnosis.md)
