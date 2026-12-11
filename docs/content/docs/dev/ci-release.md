@@ -5,7 +5,7 @@ weight: 40
 description: 工作流总览、双轨词库自动构建、手动演练、自动化契约与故障排查
 ---
 
-本文以仓库中的 `.github/workflows/` 与 `internal/pipeline/` 为唯一事实来源，系统记录 msp-dict 的自动化校验、文档站部署与词库发布链路。CLI 参数的权威定义在[构建五阶段](build.md)，本文只讲 GitHub Actions 如何编排这些命令、产物如何落盘，以及改动工作流前必须守住的不变量。
+本文以仓库中的 `.github/workflows/` 与 `internal/pipeline/` 为唯一事实来源，系统记录 msp-dict 的自动化校验、文档站部署与词库发布链路。CLI 参数的权威定义在[构建五阶段](build.md)，本文只讲 GitHub Actions 如何编排这些命令、产物如何落盘，以及改动工作流前必须守住的不变量；各项设计动机、取舍与不变约束见[架构决策记录](decisions.md)。
 
 ## 1. 工作流总览
 
