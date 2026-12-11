@@ -52,6 +52,13 @@ msp-dict diff <old.dat> <new.dat> [flags]
 | `--max-rank1-flips` | `int` | `-1` | 同音 Rank-1 首位漂移总数门禁上限；`< 0` 禁用，`>= 0` 时 `total_flips > 阈值` 触发违例 |
 | `--max-short-flips` | `int` | `-1` | 短词 Rank-1 首位漂移总数门禁上限；`< 0` 禁用，`>= 0` 时 `short_word_flips > 阈值` 触发违例 |
 
+> [!IMPORTANT]
+> 三类 `--max-*` 门禁默认都是 `-1`（禁用）。只有显式给出 `>= 0` 的阈值才启用对应卡口，任一超阈即退出码 `2` 阻断发布。CI 变体轨的阈值见下方命令块。
+
+```bash
+msp-dict diff OLD msp_lite-valias.dat --max-churn-pct 2.0 --max-short-flips 0
+```
+
 ### 退出码契约
 
 | 退出码 | 含义 | 输出保证 |
@@ -78,18 +85,28 @@ msp-dict diff old_lite.dat new_lite.dat --max-short-flips 0 --json | jq '{short_
 
 CI（`monthly-build.yml`，仅 `build_valias=true` 时）对 `*-valias.dat` 走**同轨对比**，与主线 diff 互不干扰：
 
-1. **基础结构断言先跑**（阻断级）：三档 `validate` 退出码 0；`build_summary_valias.json` 的 `build.aliases > 0`、
-   `aliases / variant_selected ∈ [0.12, 0.22]`（分母为变体自身选中行数，即原始词条数；lite≈14.8% / standard≈16.4% / full≈17.6%，稳落区间中段）、lite 写入 `entries <= 200000`、`entries == entries_parsed`。任一不满足即阻断。
-2. **资产判定**：先 `gh release view "$PREV_TAG" --json assets --jq '.assets[].name'` 列出上一版资产名。
-   - 查询失败（网络/token 异常）→ **阻断**，不得降级；
-   - 列表中无 `msp_lite-valias.dat` → 冷启动降级（仅第 1 步结构断言为准），跳过 diff；
+1. **基础结构断言先跑**（阻断级）：三档 `validate` 退出码 `0`。`build_summary_valias.json` 的 `build.aliases > 0`。别名占比 `aliases / variant_selected ∈ [0.12, 0.22]`，分母为变体自身选中行数，即原始词条数，lite≈14.8% / standard≈16.4% / full≈17.6%，稳落区间中段。lite 写入 `entries <= 200000`、`entries == entries_parsed`。任一不满足即阻断。
+2. **资产判定**：先列出上一版资产名：
+
+   ```bash
+   gh release view "$PREV_TAG" --json assets --jq '.assets[].name'
+   ```
+
+   - 查询失败（网络/token 异常）→ **阻断**，不得降级。
+   - 列表中无 `msp_lite-valias.dat` → 冷启动降级（仅第 1 步结构断言为准），跳过 diff。
    - 列表中有该资产 → 必须下载（`gh release download` 失败即阻断，不降级）。
-3. **同轨 diff**：资产存在时执行
-   `msp-dict diff OLD msp_lite-valias.dat --max-churn-pct 2.0 --max-short-flips 0`。
-   - exit `0` → 通过；
-   - exit `2`（门禁违例，如换血率 > 2.0% 或短词首位漂移 > 0）→ **阻断工作流**；
+3. **同轨 diff**：资产存在时执行：
+
+   ```bash
+   msp-dict diff OLD msp_lite-valias.dat --max-churn-pct 2.0 --max-short-flips 0
+   ```
+
+   - exit `0` → 通过。
+   - exit `2`（门禁违例，如换血率 > 2.0% 或短词首位漂移 > 0）→ **阻断工作流**。
    - exit `1`（文件缺失/解析失败）→ 视为异常，阻断。
-   严格区分：只有“资产列表中明确不存在变体”才降级；网络/下载/diff 任何失败都不降级。
+
+> [!IMPORTANT]
+> 严格区分：只有「资产列表中明确不存在变体」才降级。网络/下载/diff 任何失败都不降级。
 
 ---
 
@@ -157,90 +174,91 @@ flip_rate_pct = total_flips / common_pinyins * 100                  （common_pi
 
 ### JSON Schema v1
 
-`gate_violations` 采用 `omitempty`：未触发违例时省略该字段；触发违例（退出码 `2`）时填充可读违例列表，且 stdout 仍保持严格合法的 JSON。使用 `json.NewEncoder` 并设置 `SetEscapeHTML(false)` 输出原始 `<`、`>`、`&`（不转义为 `\u003c`/`\u003e`/`\u0026`）；`old.path` / `new.path` 带 `omitempty`，内存对比无路径时省略（文本输出显示 `<memory>`）。
+`gate_violations` 采用 `omitempty`：未触发违例时省略该字段。触发违例（退出码 `2`）时填充可读违例列表，且 stdout 仍保持严格合法的 JSON。使用 `json.NewEncoder` 并设置 `SetEscapeHTML(false)` 输出原始 `<`、`>`、`&`，不转义为 `\u003c`/`\u003e`/`\u0026`。`old.path` / `new.path` 带 `omitempty`，内存对比无路径时省略，文本输出显示 `<memory>`。
 
-```json
-{
-  "schema_version": 1,
-  "old": {
-    "path": "old_lite.dat",
-    "entries": 2,
-    "unique_keys": 2,
-    "duplicate_keys": 0,
-    "unique_pinyins": 2
-  },
-  "new": {
-    "path": "new_lite.dat",
-    "entries": 3,
-    "unique_keys": 3,
-    "duplicate_keys": 0,
-    "unique_pinyins": 3
-  },
-  "summary": {
-    "retained": 1,
-    "added": 2,
-    "removed": 1,
-    "net_delta": 1,
-    "rank_changed": 0
-  },
-  "churn": {
-    "churn_pct": 60,
-    "removed_pct": 50,
-    "added_pct": 66.66666666666666
-  },
-  "rank1_flips": {
-    "common_pinyins": 2,
-    "total_flips": 1,
-    "flip_rate_pct": 50,
-    "short_word_flips": 1,
-    "by_cause": {
-      "old_winner_removed": 1,
-      "new_winner_added": 0,
-      "reordered_existing": 0
-    },
-    "samples": [
-      {
-        "pinyin": "alpha",
-        "old_word": "旧短词",
-        "old_rank": 1,
-        "new_word": "新短词",
-        "new_rank": 1,
-        "cause": "old_winner_removed",
-        "is_short_word": true
-      }
-    ]
-  },
-  "reading_changes": {
-    "total_words": 0,
-    "samples": []
-  },
-  "samples": {
-    "added": [
-      {
-        "pinyin": "alpha",
-        "word": "新短词",
-        "rank": 1
-      },
-      {
-        "pinyin": "gamma",
-        "word": "新增",
-        "rank": 1
-      }
-    ],
-    "removed": [
-      {
-        "pinyin": "alpha",
-        "word": "旧短词",
-        "rank": 1
-      }
-    ],
-    "rank_changed": []
-  },
-  "gate_violations": [
-    "short_word_flips 1 > max 0"
-  ]
-}
-```
+> [!NOTE]- JSON 输出样例（点击展开）
+> ```json
+> {
+>   "schema_version": 1,
+>   "old": {
+>     "path": "old_lite.dat",
+>     "entries": 2,
+>     "unique_keys": 2,
+>     "duplicate_keys": 0,
+>     "unique_pinyins": 2
+>   },
+>   "new": {
+>     "path": "new_lite.dat",
+>     "entries": 3,
+>     "unique_keys": 3,
+>     "duplicate_keys": 0,
+>     "unique_pinyins": 3
+>   },
+>   "summary": {
+>     "retained": 1,
+>     "added": 2,
+>     "removed": 1,
+>     "net_delta": 1,
+>     "rank_changed": 0
+>   },
+>   "churn": {
+>     "churn_pct": 60,
+>     "removed_pct": 50,
+>     "added_pct": 66.66666666666666
+>   },
+>   "rank1_flips": {
+>     "common_pinyins": 2,
+>     "total_flips": 1,
+>     "flip_rate_pct": 50,
+>     "short_word_flips": 1,
+>     "by_cause": {
+>       "old_winner_removed": 1,
+>       "new_winner_added": 0,
+>       "reordered_existing": 0
+>     },
+>     "samples": [
+>       {
+>         "pinyin": "alpha",
+>         "old_word": "旧短词",
+>         "old_rank": 1,
+>         "new_word": "新短词",
+>         "new_rank": 1,
+>         "cause": "old_winner_removed",
+>         "is_short_word": true
+>       }
+>     ]
+>   },
+>   "reading_changes": {
+>     "total_words": 0,
+>     "samples": []
+>   },
+>   "samples": {
+>     "added": [
+>       {
+>         "pinyin": "alpha",
+>         "word": "新短词",
+>         "rank": 1
+>       },
+>       {
+>         "pinyin": "gamma",
+>         "word": "新增",
+>         "rank": 1
+>       }
+>     ],
+>     "removed": [
+>       {
+>         "pinyin": "alpha",
+>         "word": "旧短词",
+>         "rank": 1
+>       }
+>     ],
+>     "rank_changed": []
+>   },
+>   "gate_violations": [
+>     "short_word_flips 1 > max 0"
+>   ]
+> }
+> ```
 
 ### 默认终端文本版式
 
@@ -273,14 +291,14 @@ New: new_lite.dat (entries=3, unique=3, dup=0, pinyins=3)
 [GATE] FAIL: short_word_flips 1 > max 0
 ```
 
-未启用 `--max-*` 时不输出 `[GATE]` 行；启用且全部通过时末尾输出 `[GATE] PASS`；存在违例时以 `; ` 拼接以下三种模板输出 `[GATE] FAIL: ...`：
+未启用 `--max-*` 时不输出 `[GATE]` 行。启用且全部通过时末尾输出 `[GATE] PASS`。存在违例时以 `; ` 拼接以下三种模板输出 `[GATE] FAIL: ...`：
 - `churn_pct %.2f%% > max %.2f%%`
 - `rank1_flips %d > max %d`
 - `short_word_flips %d > max %d`
 
 ---
 
-## 5. 性能与内存约束（面向 220 万级 `msp_full.dat`）
+## 5. 性能与内存约束（面向 220 万级 msp_full.dat）
 
 1. **单 Map 流式探查**：主比对阶段仅对 `old` 构建紧凑索引 `map[key]{rank, seen}`，随后线性遍历 `new` 标记 `seen`（仅对未命中 `old` 的新增键做去重跟踪），**严禁**同时构建两份全量 `(pinyin, word)` 大 Map。
 2. **受限读音变更扫描**：读音变更仅针对 `removed` 涉及的 `word` 集合对 `new` 做单次线性过滤扫描，**严禁**为全量 220 万词条构建 `word -> []pinyin` 倒排索引。

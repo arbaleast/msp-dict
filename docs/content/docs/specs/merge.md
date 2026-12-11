@@ -45,7 +45,7 @@ description: "词级合并、B1 降级、A-safe 读音权威与合并元数据�
 - **扩展源（2 个，`MergeExtendedFiles`）**：`ext-moegirl.dict.yaml`（`Source=moegirl`）、`ext-zhwiki.dict.yaml`（`Source=wiki`）。
 - **SCEL 源**：`<cache>/scel/*.scel`，按字典序 glob；`Source` 固定为 `sogou`。
 
-### 2.2 `MergeOptions` 与 CLI
+### 2.2 MergeOptions 与 CLI
 
 | `MergeOptions` 字段 | CLI flag | 默认 | 语义 |
 |---|---|---|---|
@@ -58,7 +58,7 @@ description: "词级合并、B1 降级、A-safe 读音权威与合并元数据�
 
 返回值为**可写入行数** `usableCount`（不等于读入总数）；错误一律 `return 0, err`，CLI 映射为退出码 `1`。
 
-### 2.3 输出词表 `msp_full.txt`
+### 2.3 输出词表 msp_full.txt
 
 - 编码 UTF-8、无 BOM、`\n` 换行（`bufio.Writer` 逐行写入）。
 - 每行固定 4 列、`\t` 分隔：`词条 \t 拼音 \t 词频 \t 来源`。
@@ -70,7 +70,7 @@ description: "词级合并、B1 降级、A-safe 读音权威与合并元数据�
   - 因此文件顺序**不代表**最终候选位顺序——候选位在阶段 3 重新分配。
 - **写盘过滤**：仅写 `Pinyin != "" && Freq >= WritableMinFreq(=1)` 的行；纯词频行（`Pinyin==""`）与 `Freq<1` 的行被丢弃，但仍计入 `merged_entries`。
 
-### 2.4 `msp_full.meta.json` 完整 Schema
+### 2.4 msp_full.meta.json 完整 Schema
 
 缩进 2 空格，末尾追加一个 `\n`；时间统一 `time.RFC3339` UTC。
 
@@ -93,7 +93,7 @@ description: "词级合并、B1 降级、A-safe 读音权威与合并元数据�
 
 按解析、合并、打分的顺序逐条给出规则。
 
-### 3.1 基础源行解析容错（`ParseRimeContent`）
+### 3.1 基础源行解析容错（ParseRimeContent）
 
 先 `TrimSpace`，行级跳过：空行、`#` 开头、`---` 开头（含 `...` 头部分隔符之后才出现的数据）。随后按 `\t` 拆分：
 
@@ -110,7 +110,7 @@ description: "词级合并、B1 降级、A-safe 读音权威与合并元数据�
 
 **超长行（> 4 MiB）**：`bufio.Scanner` 的 token 上限为 4 MiB，遍历结束后函数检查 `scanner.Err()`，非 `nil` 时**返回错误**（`解析 Rime 词源失败（单行可能超过 4 MiB 上限）: ...`），不再静默丢弃剩余内容；基础源解析失败会直接终止合并（AC-M19）。
 
-### 3.2 词级最大词频合并（`MergeBase`）
+### 3.2 词级最大词频合并（MergeBase）
 
 - 主键 `word`：跨所有基础源取 `max(freq)`；`word` 首次出现顺序用于稳定排序。
 - 读音键 `(word, NormalizePinyin(pinyin))`：同一读音保留**该读音自身的最大频次**与首次出现的原始拼写；不同读音全部保留（多音字不受影响）。
@@ -129,7 +129,7 @@ description: "词级合并、B1 降级、A-safe 读音权威与合并元数据�
 
 ### 3.4 扩展源解析与清洗
 
-- **YAML 扩展词典**（`ParseExtendedDict`）：只在 `...` 之后取正文；跳过空行与 `#`；要求 `>= 2` 列（多余列忽略），第 1 列词、第 2 列拼音（可含空格），**频次固定 1**，来源列由文件决定。解析阶段同样检查 `scanner.Err()`：超长行时默认打印 warning 并跳过该文件，`StrictExt` 时返回错误。
+- **YAML 扩展词典**（`ParseExtendedDict`）：只在 `...` 之后取正文，跳过空行与 `#`。要求 `>= 2` 列，多余列忽略。第 1 列词、第 2 列拼音（可含空格），**频次固定 1**，来源列由文件决定。解析阶段同样检查 `scanner.Err()`，超长行时默认打印 warning 并跳过该文件，`StrictExt` 时返回错误。
 - **SCEL**：`filepath.Glob(<cache>/scel/*.scel)` 按字典序；`crawler.NewScelParser().Load` 失败时默认打印 warning 并跳过该文件（`StrictExt` 时直接返回错误），频次沿用 SCEL 内记录值，来源 `sogou`。
 - **`CleanExtended(word, pinyin)`** 统一过滤，任一不满足即丢弃：
   1. 词非空且**纯 CJK**（正则 `^[\x{4e00}-\x{9fff}\x{3400}-\x{4dbf}\x{f900}-\x{faff}]+$`，不含扩展 B 区）；
@@ -208,28 +208,29 @@ secondary = Σ charWeight[r] / len(runes)
 
 覆盖统计：**19 条全部覆盖（AC-M01 ~ AC-M19）**；`meta.sources` 空数组断言并入 AC-M15（`merge_test.go:336` `TestAC_M_metaSourcesEmptyIsArray`）。
 
-| 编号 | 场景 | 预期 | 测试定位 |
-|---|---|---|---|
-| AC-M01 | 3 列 Rime 行解析 | 取词/拼音/频次，注释与 `---` 头跳过 | ✅ `merge_test.go:11` |
-| AC-M02 | 2 列拼音行 | 无数字第二列 → 拼音，`Freq=1` | ✅ `merge_test.go:11` |
-| AC-M03 | 2 列纯词频行 | 数字第二列 → `Pinyin=""`，保留频次 | ✅ `merge_test.go:11` |
-| AC-M04 | 非法/负频次行 | 静默跳过 | ✅ `merge_test.go:11` |
-| AC-M05 | 词级 max + 多音保留 | 同词多读音全留，频次取该词最大值 | ✅ `merge_test.go:49` |
-| AC-M06 | B1 三源降级 | 三源 `Freq`→1；非常量源不变 | ✅ `merge_test.go:49` |
-| AC-M07 | `BuildCharWeight` 口径 | 降级后按 `log1p(1)` 计 | ✅ `merge_test.go:49` |
-| AC-M08 | A-safe 四情形 | 重复去重 / 错音拦截计数 / 纯词频词保留 / OOV 保留 | ✅ `merge_test.go:88` |
-| AC-M09 | 扩展 `(word,code)` 去重 | 与基础重复者不重复引入 | ✅ `merge_test.go:88` |
-| AC-M10 | `RunMerge` 端到端 | 产出 txt + meta + CHANGELOG，meta 含 `dropped_ext_bad_reading` | ✅ `merge_test.go:146` |
-| AC-M11 | 无拼音行不写盘 | `msp_full.txt` 不含纯词频词 | ✅ `merge_test.go:146` |
-| AC-M12 | 必需基础源缺失 | 返回错误 | ✅ `merge_test.go:146` |
-| AC-M13 | `--no-extended` | 扩展词不进入产物 | ✅ `merge_test.go:216` |
-| AC-M14 | `StrictExt` + 损坏 SCEL | 返回错误；默认仅告警 | ✅ `merge_test.go:216` |
-| AC-M15 | 可选源缺失 + meta Schema | 缺失不报错；`sources` 无源时为 `[]` | ✅ `merge_test.go:146`、`:336` |
-| AC-M16 | 扩展打分排序确定性 | `primary`→`secondary`→词长→word→pinyin；扩展行在基础行之后 | ✅ `merge_test.go:247` |
-| AC-M17 | 合并阶段不注入 Canary | 产物不含 `cikutanzhen`/`zuiweitan` | ✅ `merge_test.go:276` |
-| AC-M18 | 4 列 TSV 输入 | 逐行跳过、不报错（现状锁定） | ✅ `merge_test.go:300` |
-| AC-M19 | 超长行（>4 MiB） | 两个解析器均返回错误 | ✅ `merge_test.go:321` |
 
+> [!NOTE]- 19 条验收矩阵（点击展开）
+> | 编号 | 场景 | 预期 | 测试定位 |
+> |---|---|---|---|
+> | AC-M01 | 3 列 Rime 行解析 | 取词/拼音/频次，注释与 `---` 头跳过 | ✅ `merge_test.go:11` |
+> | AC-M02 | 2 列拼音行 | 无数字第二列 → 拼音，`Freq=1` | ✅ `merge_test.go:11` |
+> | AC-M03 | 2 列纯词频行 | 数字第二列 → `Pinyin=""`，保留频次 | ✅ `merge_test.go:11` |
+> | AC-M04 | 非法/负频次行 | 静默跳过 | ✅ `merge_test.go:11` |
+> | AC-M05 | 词级 max + 多音保留 | 同词多读音全留，频次取该词最大值 | ✅ `merge_test.go:49` |
+> | AC-M06 | B1 三源降级 | 三源 `Freq`→1；非常量源不变 | ✅ `merge_test.go:49` |
+> | AC-M07 | `BuildCharWeight` 口径 | 降级后按 `log1p(1)` 计 | ✅ `merge_test.go:49` |
+> | AC-M08 | A-safe 四情形 | 重复去重 / 错音拦截计数 / 纯词频词保留 / OOV 保留 | ✅ `merge_test.go:88` |
+> | AC-M09 | 扩展 `(word,code)` 去重 | 与基础重复者不重复引入 | ✅ `merge_test.go:88` |
+> | AC-M10 | `RunMerge` 端到端 | 产出 txt + meta + CHANGELOG，meta 含 `dropped_ext_bad_reading` | ✅ `merge_test.go:146` |
+> | AC-M11 | 无拼音行不写盘 | `msp_full.txt` 不含纯词频词 | ✅ `merge_test.go:146` |
+> | AC-M12 | 必需基础源缺失 | 返回错误 | ✅ `merge_test.go:146` |
+> | AC-M13 | `--no-extended` | 扩展词不进入产物 | ✅ `merge_test.go:216` |
+> | AC-M14 | `StrictExt` + 损坏 SCEL | 返回错误；默认仅告警 | ✅ `merge_test.go:216` |
+> | AC-M15 | 可选源缺失 + meta Schema | 缺失不报错；`sources` 无源时为 `[]` | ✅ `merge_test.go:146`、`:336` |
+> | AC-M16 | 扩展打分排序确定性 | `primary`→`secondary`→词长→word→pinyin；扩展行在基础行之后 | ✅ `merge_test.go:247` |
+> | AC-M17 | 合并阶段不注入 Canary | 产物不含 `cikutanzhen`/`zuiweitan` | ✅ `merge_test.go:276` |
+> | AC-M18 | 4 列 TSV 输入 | 逐行跳过、不报错（现状锁定） | ✅ `merge_test.go:300` |
+> | AC-M19 | 超长行（>4 MiB） | 两个解析器均返回错误 | ✅ `merge_test.go:321` |
 ---
 
 ## 7. 文档边界

@@ -22,6 +22,9 @@ description: "在既有词库上叠加个人置顶词与黑名单"
 - **不访问网络**：所有输入（基准 `.dat`、白名单、黑名单）均为本地离线文件。
 - **不静默覆盖源文件**：默认拒绝将输出路径指向 `<base.dat>` 本身，防止误操作损毁原文件。
 
+> [!IMPORTANT]
+> `patch` 全程只读本地文件、不访问网络，且默认不覆盖基准 `.dat`。要原地覆盖必须显式 `--force`。
+
 ---
 
 ## 2. CLI 契约与退出码
@@ -62,12 +65,12 @@ msp-dict patch <base.dat> -o <out.dat> [flags]
 
 先给出词表的通用解析规则，再说明优先级与处理顺序。
 
-### 3.1 文本词表通用解析规则（`--add` 与 `--drop`）
+### 3.1 文本词表通用解析规则（add 与 drop）
 - 编码为 UTF-8，自动剥离文件开头的 UTF-8 BOM（`\xEF\xBB\xBF`）。
 - 逐行处理：去除首尾空白；跳过空行及以 `#` 开头的注释行。
 - 列分隔符：优先按 `\t`（Tab）分割；若行内无 `\t`，按连续空白字符（空格）分割。
 
-### 3.2 `--add` 白名单格式
+### 3.2 add 白名单格式
 支持 2 列或 3 列格式：
 
 ```text
@@ -86,7 +89,7 @@ shuju	数据	2
   - 若存在第 3 列，须解析为 `1..255` 整数。
 - **内部去重（Last-Write-Wins）**：多个 `--add` 文件按命令行传入顺序加载，若出现重复 `(pinyin, word)`，以**后出现**的规则覆盖前者，并累加 `rules.add_deduplicated`。
 
-### 3.3 `--drop` 黑名单格式
+### 3.3 drop 黑名单格式
 支持 1 列（全局按词剔除）与 2 列（精确按读音+词条剔除）混合使用：
 
 ```text
@@ -119,7 +122,7 @@ afanggong	阿房宫
 
 机器可读报告与终端文本给出同一批计数的不同视图。
 
-### 4.1 JSON 输出（`--json`，`schema_version: 1`）
+### 4.1 JSON 输出（json，schema_version 1）
 使用 `json.NewEncoder` 并设置 `SetEscapeHTML(false)` 输出格式化 JSON：
 
 ```json
@@ -157,7 +160,7 @@ afanggong	阿房宫
 }
 ```
 
-*(注：`warnings` 为字符串切片；无告警时序列化为空数组 `[]`；`--dry-run` 时 `output.path` 为 `""`、`output.size_bytes` 为 `0`。)*
+*(注：`warnings` 为字符串切片，无告警时序列化为空数组 `[]`。`--dry-run` 时 `output.path` 为 `""`，`output.size_bytes` 为 `0`。)*
 
 ### 4.2 默认终端文本输出
 
@@ -189,17 +192,19 @@ Patch: msp_standard.dat -> msp_standard_patched.dat
 
 Phase B 实现 `internal/mschxudp/patch.go` 与 `cmd/msp-dict` 时，必须逐项通过以下 12 项离线单元测试：
 
-| 编号 | 验收场景 | 核心断言 |
-|---|---|---|
-| `AC-01` | 无命中空操作（`--drop` 仅含不存在的词条） | 输出 `.dat` 合法，词条总数与原库一致，`inserted=0`、`dropped=0`、`net_delta=0` |
-| `AC-02` | `--add` 2 列插入新词与更新已有词 | 新词以 `--pin-rank`（默认 `1`）插入；已存在词条更新为目标 Rank，`inserted` 与 `updated` 计数准确 |
-| `AC-03` | `--add` 3 列显式 Rank 覆盖 | `pinyin\tword\t4` 覆盖全局 `--pin-rank 1`，实际写入 Rank 为 `4` |
-| `AC-04` | `--demote-existing` 开关行为 | `true` 时同拼音竞争 `Rank 1` 词条降级为 `Rank 2`（`demoted >= 1`）；`false` 时竞争词 Rank 不变但置顶词排在同拼音最前 |
-| `AC-05` | `--drop` 1 列全局剔除与 2 列精确剔除 | 1 列 `<word>` 删除该词所有读音；2 列 `<pinyin>\t<word>` 仅删指定读音、保留其他读音 |
-| `AC-06` | `--drop` 先于 `--add` 执行的优先级 | 某词同时出现在 1 列 `--drop` 与 2 列 `--add` 中，最终保留且仅保留 `--add` 指定的拼音 |
-| `AC-07` | 多文件叠加、UTF-8 BOM、注释与重复规则覆盖 | 支持多 `--add`/`--drop` 参数、剥离 BOM、忽略 `#` 注释；后加载的 `--add` 覆盖先加载的同 `(pinyin, word)` |
-| `AC-08` | 100% 确定性（10 次重复运行） | 含插入、更新、降级与剔除的复合场景连续执行 10 次，输出 `.dat` 字节与 JSON 字节完全一致 |
-| `AC-09` | 产物二进制协议合法性 | 生成的 `.dat` 通过 `mschxudp` 完整校验（头部、对齐、总数、无编码异常） |
-| `AC-10` | CLI `parseMixedFlags`、`--dry-run` 与 `--json` | 混排参数顺序可正常执行；`--dry-run` 退出码 `0` 且不创建输出文件；`--json` 可合法反序列化且 `schema_version == 1` |
-| `AC-11` | 异常入参退出码 `1` | 缺 `<base.dat>`、缺 `-o`（非 dry-run）、无 `--add`/`--drop`、`--pin-rank` 为 `0` 或 `256`、输出覆盖输入且无 `--force`、`--strict` 遇坏行，均返回退出码 `1` |
-| `AC-12` | 与 `msp-dict diff` 端到端闭环联动 | 对测试 `.dat` 执行 1 条置顶与 1 条剔除后调用 `DiffEntries`，精确检出 `added=1`、`removed=1` 及对应 Rank-1 首位变化 |
+
+> [!NOTE]- 12 项验收矩阵（点击展开）
+> | 编号 | 验收场景 | 核心断言 |
+> |---|---|---|
+> | `AC-01` | 无命中空操作（`--drop` 仅含不存在的词条） | 输出 `.dat` 合法，词条总数与原库一致，`inserted=0`、`dropped=0`、`net_delta=0` |
+> | `AC-02` | `--add` 2 列插入新词与更新已有词 | 新词以 `--pin-rank`（默认 `1`）插入；已存在词条更新为目标 Rank，`inserted` 与 `updated` 计数准确 |
+> | `AC-03` | `--add` 3 列显式 Rank 覆盖 | `pinyin\tword\t4` 覆盖全局 `--pin-rank 1`，实际写入 Rank 为 `4` |
+> | `AC-04` | `--demote-existing` 开关行为 | `true` 时同拼音竞争 `Rank 1` 词条降级为 `Rank 2`（`demoted >= 1`）；`false` 时竞争词 Rank 不变但置顶词排在同拼音最前 |
+> | `AC-05` | `--drop` 1 列全局剔除与 2 列精确剔除 | 1 列 `<word>` 删除该词所有读音；2 列 `<pinyin>\t<word>` 仅删指定读音、保留其他读音 |
+> | `AC-06` | `--drop` 先于 `--add` 执行的优先级 | 某词同时出现在 1 列 `--drop` 与 2 列 `--add` 中，最终保留且仅保留 `--add` 指定的拼音 |
+> | `AC-07` | 多文件叠加、UTF-8 BOM、注释与重复规则覆盖 | 支持多 `--add`/`--drop` 参数、剥离 BOM、忽略 `#` 注释；后加载的 `--add` 覆盖先加载的同 `(pinyin, word)` |
+> | `AC-08` | 100% 确定性（10 次重复运行） | 含插入、更新、降级与剔除的复合场景连续执行 10 次，输出 `.dat` 字节与 JSON 字节完全一致 |
+> | `AC-09` | 产物二进制协议合法性 | 生成的 `.dat` 通过 `mschxudp` 完整校验（头部、对齐、总数、无编码异常） |
+> | `AC-10` | CLI `parseMixedFlags`、`--dry-run` 与 `--json` | 混排参数顺序可正常执行；`--dry-run` 退出码 `0` 且不创建输出文件；`--json` 可合法反序列化且 `schema_version == 1` |
+> | `AC-11` | 异常入参退出码 `1` | 缺 `<base.dat>`、缺 `-o`（非 dry-run）、无 `--add`/`--drop`、`--pin-rank` 为 `0` 或 `256`、输出覆盖输入且无 `--force`、`--strict` 遇坏行，均返回退出码 `1` |
+> | `AC-12` | 与 `msp-dict diff` 端到端闭环联动 | 对测试 `.dat` 执行 1 条置顶与 1 条剔除后调用 `DiffEntries`，精确检出 `added=1`、`removed=1` 及对应 Rank-1 首位变化 |

@@ -36,6 +36,15 @@ description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~
 
 ### 2.1 总体结构
 
+文件由 Header、偏移表与记录区三段顺序构成，记录区内部严格首尾相接：
+
+```mermaid
+flowchart LR
+  H[Header 0x00-0x3F<br/>固定 64 字节] --> O[Offset Table<br/>0x40 起 4N 字节]
+  O --> R[Records<br/>N 条变长记录]
+  R --> E[phrase_end = 文件末尾]
+```
+
 ```
 [0x00, 0x40)                  Header            固定 64 字节
 [0x40, 0x40+4N)               Offset Table      N 个 uint32，相对词条区起点
@@ -61,6 +70,7 @@ description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~
 | `0x20` | 8 | uint64 LE | timestamp | Unix 秒；builder 写完整 64 位 |
 | `0x28` | 24 | bytes | reserved | **必须全 0**（`0x28`–`0x3F`） |
 
+> [!IMPORTANT]
 > 校验器额外把 `0x24`–`0x27` 单列为「时间戳高位」，要求为 0（`dirty_timestamp_high`）：格式只定义 32 位时间戳，`0x20` 虽是 uint64，但 `≥ 2^32` 的秒数会被判为非法。这条约束与 builder 直接写 uint64 的行为存在张力，见 §5 隐患点。
 
 ### 2.3 Offset Table（0x40 起，4 × N 字节）
@@ -120,7 +130,7 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 
 档位字段与构建参数共同决定写入的词条与候选位。
 
-### 3.1 `profile.Profile` 字段
+### 3.1 profile.Profile 字段
 
 | 字段 | 类型 | 语义 |
 |---|---|---|
@@ -144,7 +154,7 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 
 `DefaultProfile = "lite"`，`Order = [lite, standard, full]`。
 
-### 3.3 `mschxudp.TextFilterOptions`（文本→构建的选词参数）
+### 3.3 mschxudp.TextFilterOptions（文本到构建的选词参数）
 
 | 字段 | 类型 | 缺省行为 |
 |---|---|---|
@@ -166,7 +176,7 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 | `msp-dict gen-release-notes` | `--valias-summary`（可选） | 传入且文件存在时在正文追加「可选变体（`*-valias.dat`）」小节；不传时正文逐字不变 |
 | `msp-dict validate` | `--strict` / `--json` / `-n` | 见 §4.7 分类矩阵 |
 
-### 3.5 可选 v 别名展开（`--v-alias`，默认关闭）
+### 3.5 可选 v 别名展开（v-alias 默认关闭）
 
 2026-12-11 实机验证结论：微软拼音可把全部 **16 个 v 别名码位**当独立编码匹配并生效——
 基础码位 `jv/qv/xv/yv`，以及由全替换派生的 `jve/jvan/jvn`、`qve/qvan/qvn`、
@@ -199,7 +209,7 @@ v 别名轨已正式转正，实机验证方法见 [CANARY_TESTING.md](../dev/ca
 （`build_summary.json` 会新增 `"aliases": 0` 键，JSON 侧不属于逐字节一致）。
 `lite` 档开启时总量可能突破 20 万（实测约 +15%），取舍见 [BUILD.md](../dev/build.md) §3.6。
 
-### 3.6 打包预算 `MaxTotalEntries`（仅 alias 模式）
+### 3.6 打包预算 MaxTotalEntries（仅 alias 模式）
 
 为使 `lite` 档在开启 `--v-alias` 后仍满足 ≤20 万条红线，`TextFilterOptions.MaxTotalEntries`
 在 **`b.AliasV==true && MaxTotalEntries>0`** 时对选词阶段施加“预算”约束（其余情况完全走 §4.2 原路径）：
@@ -232,11 +242,11 @@ v 别名轨已正式转正，实机验证方法见 [CANARY_TESTING.md](../dev/ca
 
 1. 跳过空行与 `#` 开头的行；
 2. 第 1 列 `word` 为空 → 整行丢弃；
-3. 第 2 列拼音去空格；缺列则视为空拼音（后续清洗阶段记 `empty_pinyin` 丢弃）；
+3. 第 2 列拼音去空格。缺列则视为空拼音，后续清洗阶段记 `empty_pinyin` 并丢弃。
 4. 第 3 列词频，缺列或非整数 → `1`；
 5. 第 4 列来源，缺列或空 → `base`；
 6. `MinFreq` 过滤：`freq < MinFreq` 丢弃；
-7. `source == "base"`：`ExcludeSingle && units < 2` 丢弃；`MaxWordUnits` 超限丢弃（`units` 为 UTF-16 单元数）；
+7. `source == "base"`：`ExcludeSingle && units < 2` 丢弃，`MaxWordUnits` 超限也丢弃（`units` 为 UTF-16 单元数）。
 8. 否则（扩展源）：`units < extMin || units > extMax` 丢弃；
 9. 行序即 `baseRows` / `extRows` 的入列顺序，**不做排序**。
 
@@ -298,7 +308,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 排序 key = (code 升序, pos 升序, runeLen 升序, word 升序)
 ```
 
-- 输入候选位 `pos < 1` → `invalid_position`；`pos > 9` → `candidate_overflow`；同 `(code, pos)` 冲突 → `duplicate_position`（保留先入列者）。
+- 输入候选位 `pos < 1` → `invalid_position`。`pos > 9` → `candidate_overflow`。同 `(code, pos)` 冲突 → `duplicate_position`，保留先入列者。
 - 不做重排，`pos` 原样写入 `position` 字段；`preparedEntry.rank` 也等于 `pos`。
 
 ### 4.6 序列化顺序
@@ -307,7 +317,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 2. 一次性分配 `phraseEnd` 字节，零值即所有保留位与 `0x0000` 分隔/终止符；
 3. 写 Header（含 uint64 时间戳）；
 4. 顺序写偏移表（`offset[i]` 为累计值，`offset[0] = 0`）；
-5. 顺序写记录：`magic → hanzi_offset → position → 0x06 → ts(uint32) → pinyin → 0x0000 → word → 0x0000`。
+5. 顺序写记录的各段：`magic` → `hanzi_offset` → `position` → `0x06` → `ts(uint32)` → `pinyin` → `0x0000` → `word` → `0x0000`。
 
 ### 4.7 异常处理：静默跳过 / warning / fatal
 
@@ -331,7 +341,7 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 ## 5. 性能与红线
 
 1. **全内存模型**：`Builder.Build()` 一次性分配 `phraseEnd` 字节；`Parser` 一次性 `os.ReadFile` + `Entries` 切片（每条含两个 string）。没有流式 API。220 万词条时单文件约 120 MB、解析常驻内存约为文件体量的 3–5 倍。
-2. **上限即格式上限**：偏移是 uint32，单文件不能超过 4 GiB；`phrase_count` 也是 uint32。`builder.go` 的 `validateBinaryBounds` 在构建期显式校验 `phrase_count`、偏移表终点与总字节长度不得超过 `math.MaxUint32`，超限返回错误而非静默截断（`BuildChecked()`）；`Build()` 为兼容旧调用会在同样条件下 panic，需要错误处理时用 `BuildChecked()`。要支持更大词库必须改格式版本，不能只改常量。
+2. **上限即格式上限**：偏移是 uint32，单文件不能超过 4 GiB，`phrase_count` 也是 uint32。`builder.go` 的 `validateBinaryBounds` 在构建期显式校验 `phrase_count`、偏移表终点与总字节长度不得超过 `math.MaxUint32`。超限返回错误而非静默截断（`BuildChecked()`）。`Build()` 为兼容旧调用会在同样条件下 panic，需要错误处理时用 `BuildChecked()`。要支持更大词库必须改格式版本，不能只改常量。
 3. **时间戳双轨与上限契约**：文件头 `0x20` 写 uint64（低 32 位为有效时间戳，高位 `0x24–0x27` 恒为 0）、记录 `+0x0C` 写 uint32（2000 纪元秒）。`NewBuilder` 与 `BuildChecked` 显式拒绝 `fileTS < 0 || fileTS > math.MaxUint32`（消除「自产自拒」与记录时间戳 uint32 回绕）；`fileTS <= 946684800` 时记录时间戳写 0（无下溢）。
 4. **字段命名与校验职责分工**：
    - `internal/format/spec.go:38` 明确将记录 `+0x08` 标注为 `reserved(4, must be 0)`，与 `validator` 的 `dirty_entry_reserved` 保持一致；
@@ -344,32 +354,33 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 覆盖统计：**22 条全部由现有单测覆盖（AC-F01 ~ AC-F22），无待补缺口**。
 
-| 编号 | 验收场景 | 预期 | 测试定位 |
-|---|---|---|---|
-| AC-F01 | 常量表与格式上限 | magic/flag/version/offset/上限逐项匹配 | ✅ `spec_test.go:9` |
-| AC-F02 | UTF-16 单元计数 | BMP 1 单元、补充平面 2 单元、混合计数 | ✅ `spec_test.go:27` |
-| AC-F03 | UTF-16LE 编解码 | 往返一致；奇数字节/孤立代理项解码失败 | ✅ `spec_test.go:50` |
-| AC-F04 | 拼音归一化与合法性 | 去空格/小写/去调/ü→v；否则 `IsValidPinyin=false` | ✅ `spec_test.go:98` |
-| AC-F05 | 控制字符与代理项判定 | NUL/`<0x20`/`0x7F`/孤立代理项命中 | ✅ `spec_test.go:132` |
-| AC-F06 | Builder 模式校验 | 未知 rank mode 报错；空串默认 `frequency` | ✅ `builder_parser_test.go:15` |
-| AC-F07 | Frequency 排序与确定性 | base 先于 ext；重复取大 freq；两次 Build 字节相同 | ✅ `builder_parser_test.go:26` |
-| AC-F08 | Position 模式边界 | `0`→`invalid_position`、`10`→`candidate_overflow`、同位置→`duplicate_position` | ✅ `builder_parser_test.go:66` |
-| AC-F09 | 清洗原因表 | 空词/空拼音/非法拼音 → 对应 reason 计数 | ✅ `builder_parser_test.go:97` |
-| AC-F10 | 文本过滤与配额 | `MinFreq`/单字/长度/`ExtendedRatio`/补足名额 | ✅ `builder_parser_test.go:134` |
-| AC-F11 | 损坏文件拒收不 panic | 过小/魔数/词条数/偏移越界/非单调/记录魔数/孤立代理项 → 正确 `FormatError.Category` | ✅ `builder_parser_test.go:191` |
-| AC-F12 | 尾部多余字节 | strict 不报错但记 warning | ✅ `builder_parser_test.go:256` |
-| AC-F13 | 真实 Windows 样本 | `testdata/mschxudp_wubi_sample.dat` 可解析且条数正确 | ✅ `builder_parser_test.go:299` |
-| AC-F14 | 校验器退出码与容器识别 | `0/2/3/4` 分类；非 mschxudp 容器给提示 | ✅ `validator_canary_test.go:13` |
-| AC-F15 | Profile 三档取值 | 三档字段与 `Describe()`；未知档位报错 | ✅ `profile_test.go:8`、`:63` |
-| AC-F16 | Round-Trip 字节级断言 | Header 各字段、`hanzi_offset`、偏移表首项、`entry_size` 公式逐字节校验 | ✅ `builder_parser_test.go:321` |
-| AC-F17 | 空词库（0 条） | 64 字节文件，`phrase_start == phrase_end == 0x40`，解析 0 条无 warning | ✅ `builder_parser_test.go:380` |
-| AC-F18 | uint32 溢出边界 | 超上限明确报错而非静默截断 | ✅ `builder_parser_test.go:417` |
-| AC-F19 | 时间戳边界校验 | `<0` 或 `>MaxUint32` 被拒；上限值通过 `validator` | ✅ `builder_parser_test.go:433` |
-| AC-F20 | 同拼音候选位截断 | 第 10 条起丢弃并计 `candidate_overflow`（不钳位） | ✅ `format_layout_test.go:13` |
-| AC-F21 | 文本过滤与配额边界 | `Limit=0` 选 0 条；配额不足由基础补足；长度 0 值回退 2..6 | ✅ `format_layout_test.go:44` |
-| AC-F22 | v 别名展开（opt-in） | 全替换无组合展开、幂等、CJK/拉丁门禁、位次复制/冲突重排、多来源合流守卫、`Aliases` 计数；关闭时 `.dat` 字节不变 | ✅ `alias_test.go:5`、`alias_test.go:52`、`builder_parser_test.go:483`、`:720`、`:769`、`:847` |
-| AC-F23 | 打包预算 `MaxTotalEntries` | 仅 `AliasV && >0` 生效；成本按规范化拼音判定；按预算拆分 ExtendedRatio；余 1 遇 2 立即停止；最终写入严格 ≤ 预算 | ✅ `budget_test.go:10`、`:39`、`:82`、`:139`、`:180`、`valias_release_test.go:34`、`:60` |
 
+> [!NOTE]- 22 条验收矩阵（点击展开）
+> | 编号 | 验收场景 | 预期 | 测试定位 |
+> |---|---|---|---|
+> | AC-F01 | 常量表与格式上限 | magic/flag/version/offset/上限逐项匹配 | ✅ `spec_test.go:9` |
+> | AC-F02 | UTF-16 单元计数 | BMP 1 单元、补充平面 2 单元、混合计数 | ✅ `spec_test.go:27` |
+> | AC-F03 | UTF-16LE 编解码 | 往返一致；奇数字节/孤立代理项解码失败 | ✅ `spec_test.go:50` |
+> | AC-F04 | 拼音归一化与合法性 | 去空格/小写/去调/ü→v；否则 `IsValidPinyin=false` | ✅ `spec_test.go:98` |
+> | AC-F05 | 控制字符与代理项判定 | NUL/`<0x20`/`0x7F`/孤立代理项命中 | ✅ `spec_test.go:132` |
+> | AC-F06 | Builder 模式校验 | 未知 rank mode 报错；空串默认 `frequency` | ✅ `builder_parser_test.go:15` |
+> | AC-F07 | Frequency 排序与确定性 | base 先于 ext；重复取大 freq；两次 Build 字节相同 | ✅ `builder_parser_test.go:26` |
+> | AC-F08 | Position 模式边界 | `0`→`invalid_position`、`10`→`candidate_overflow`、同位置→`duplicate_position` | ✅ `builder_parser_test.go:66` |
+> | AC-F09 | 清洗原因表 | 空词/空拼音/非法拼音 → 对应 reason 计数 | ✅ `builder_parser_test.go:97` |
+> | AC-F10 | 文本过滤与配额 | `MinFreq`/单字/长度/`ExtendedRatio`/补足名额 | ✅ `builder_parser_test.go:134` |
+> | AC-F11 | 损坏文件拒收不 panic | 过小/魔数/词条数/偏移越界/非单调/记录魔数/孤立代理项 → 正确 `FormatError.Category` | ✅ `builder_parser_test.go:191` |
+> | AC-F12 | 尾部多余字节 | strict 不报错但记 warning | ✅ `builder_parser_test.go:256` |
+> | AC-F13 | 真实 Windows 样本 | `testdata/mschxudp_wubi_sample.dat` 可解析且条数正确 | ✅ `builder_parser_test.go:299` |
+> | AC-F14 | 校验器退出码与容器识别 | `0/2/3/4` 分类；非 mschxudp 容器给提示 | ✅ `validator_canary_test.go:13` |
+> | AC-F15 | Profile 三档取值 | 三档字段与 `Describe()`；未知档位报错 | ✅ `profile_test.go:8`、`:63` |
+> | AC-F16 | Round-Trip 字节级断言 | Header 各字段、`hanzi_offset`、偏移表首项、`entry_size` 公式逐字节校验 | ✅ `builder_parser_test.go:321` |
+> | AC-F17 | 空词库（0 条） | 64 字节文件，`phrase_start == phrase_end == 0x40`，解析 0 条无 warning | ✅ `builder_parser_test.go:380` |
+> | AC-F18 | uint32 溢出边界 | 超上限明确报错而非静默截断 | ✅ `builder_parser_test.go:417` |
+> | AC-F19 | 时间戳边界校验 | `<0` 或 `>MaxUint32` 被拒；上限值通过 `validator` | ✅ `builder_parser_test.go:433` |
+> | AC-F20 | 同拼音候选位截断 | 第 10 条起丢弃并计 `candidate_overflow`（不钳位） | ✅ `format_layout_test.go:13` |
+> | AC-F21 | 文本过滤与配额边界 | `Limit=0` 选 0 条；配额不足由基础补足；长度 0 值回退 2..6 | ✅ `format_layout_test.go:44` |
+> | AC-F22 | v 别名展开（opt-in） | 全替换无组合展开、幂等、CJK/拉丁门禁、位次复制/冲突重排、多来源合流守卫、`Aliases` 计数；关闭时 `.dat` 字节不变 | ✅ `alias_test.go:5`、`alias_test.go:52`、`builder_parser_test.go:483`、`:720`、`:769`、`:847` |
+> | AC-F23 | 打包预算 `MaxTotalEntries` | 仅 `AliasV && >0` 生效；成本按规范化拼音判定；按预算拆分 ExtendedRatio；余 1 遇 2 立即停止；最终写入严格 ≤ 预算 | ✅ `budget_test.go:10`、`:39`、`:82`、`:139`、`:180`、`valias_release_test.go:34`、`:60` |
 ---
 
 ## 7. 与其他文档的边界
