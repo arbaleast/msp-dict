@@ -1,16 +1,19 @@
 ---
 title: msp-dict
+layout: all
 description: Windows 10/11 微软拼音离线增强词库的构建与定制工具链
 ---
 
-msp-dict 把多个公开词库（Rime-Frost、Rime-Ice、萌娘百科、中文维基）合并、清洗，
-写成微软拼音「用户定义的短语」可直接导入的 `mschxudp` 二进制词库；同时提供两版对比、
-个人置顶补丁、格式校验与探针诊断。
+msp-dict 把公开词库清洗成 Windows 微软拼音「用户定义的短语」可导入的 `mschxudp` 词库，并提供格式校验与定制工具。
 
-- [文档总览](/docs/) —— 用户手册、工程规格与实验记录
-- [GitHub 仓库](https://github.com/arbaleast/msp-dict) —— 源码、Releases 与 Issue
+## 文档导航
 
-产物按覆盖面分三档（档位口径以 [README 版本选择](https://github.com/arbaleast/msp-dict#版本选择) 为准）：
-`msp_lite.dat`（约 20 万条，系统自带微软拼音的旧版设置页）、
-`msp_standard.dat`（约 80 万条，商店新版「中文输入法」App）、`msp_full.dat`（全量，商店新版 App / 存档或转其他输入法）。
-另有随 Release 发布的 `*-valias.dat` 双轨变体（`jv/qv/xv/yv` 别名编码，已转正），只在需要这类别名匹配时选用，规则见[格式规格](/docs/specs/format/)。
+| 入口 | 内容 |
+|---|---|
+| [使用指南](/docs/guide/quickstart/) | 下载、选档、导入与确认生效；卡住时看[卡死恢复](/docs/guide/recovery/) |
+| [开发与构建](/docs/dev/ci-release/) | CI 校验、双轨发版流水线；本地契约见[开发指南](/docs/dev/development/)与[写作规范](/docs/dev/writing-guide/) |
+| [技术规格](/docs/specs/format/) | 二进制格式、合并规则与 diff/patch 契约 |
+| [历史归档](/docs/archive/) | 已结案问题的取证与归因记录 |
+
+> [!NOTE]
+> 三档为 `lite`、`standard`、`full`，另有 `*-valias.dat` 双轨变体；选档口径以[README](https://github.com/arbaleast/msp-dict#版本选择)为准。
