@@ -16,12 +16,12 @@ description: 工作流总览、双轨词库自动构建、手动演练、自动�
 | 工作流文件 | 触发条件 | Cron（UTC → 北京时间） | 核心职责 | permissions | 产物与副作用 |
 |---|---|---|---|---|---|
 | `.github/workflows/test.yml` | `push`、`pull_request`、`workflow_dispatch`（不限制分支与路径） | 无 | 双平台跑 `go test -v ./...`、编译 CLI、冒烟测试、守卫 `.env` 未入库 | 未显式声明（用仓库默认令牌权限） | 无持久化产物，失败即阻断 PR/Push |
-| `.github/workflows/docs.yaml` | `push` 到 `main` 且改动命中 `docs/**` 或工作流自身；`workflow_dispatch` | 无 | Hugo 构建并部署文档站到 GitHub Pages | `contents: read`、`pages: write`、`id-token: write` | 上传 `docs/public` 为 Pages artifact 并部署 |
+| `.github/workflows/docs.yaml` | `push` 到 `main`、`pull_request` 到 `main`，两者均限定改动命中 `docs/**` 或工作流自身；`workflow_dispatch` | 无 | PR 只做 Hugo `v0.172.0` 构建与索引校验（不部署）；`push main` 才构建并部署 Pages | 顶层 `contents: read`；`pages: write`、`id-token: write` 收口在 `deploy` Job | 非 PR 时上传 `docs/public` 为 Pages artifact 并部署；PR 只留构建产物，无部署副作用 |
 | `.github/workflows/biweekly-build.yml` | `schedule` + `workflow_dispatch` | `17 4 1 * *` → 每月 1 日 04:17 UTC / 12:17 北京时间 | 双轨词库构建、校验、同轨 diff、发版、README 回写与旧版清理 | `contents: write` | Actions artifact（保留 30 天）、GitHub Release 与 Tag、README 统计提交 |
 
 ### 1.2 职责解耦的设计意图
 
-`test.yml` 只回答「代码能否编译、测试是否通过」，不产出任何外部副作用；`docs.yaml` 只回答「站点能否构建、页面能否部署」，权限收敛到 Pages 三项；`biweekly-build.yml` 是唯一持有写权限的工作流，承担所有外部状态变更。三者不通过 `workflow_call` 互相触发，因此单独调试某一条链路不会连锁触发发布。并发组方面，`pages` 与 `biweekly-build` 都是 `cancel-in-progress: false`，新任务排队而非取消正在运行的任务，防止构建中途被截断产生半套产物。
+`test.yml` 只回答「代码能否编译、测试是否通过」，不产出任何外部副作用；`docs.yaml` 同时覆盖「PR 构建预检」与「合入后部署」，写权限只收口在部署 Job；`biweekly-build.yml` 是唯一持有仓库写权限的词库工作流，承担发布副作用。三者不通过 `workflow_call` 互相触发，因此单独调试某一条链路不会连锁触发发布。并发组方面，文档站按事件拆成 `docs-pr-<PR 号>` 与 `pages` 两组，PR 预检不会阻塞或取消正在进行的 Pages 部署；两组与 `biweekly-build` 都是 `cancel-in-progress: false`，新任务排队而非取消正在运行的任务，防止构建中途被截断。
 
 ## 2. 代码与文档预检流水线
 
@@ -33,7 +33,7 @@ description: 工作流总览、双轨词库自动构建、手动演练、自动�
 
 ### 2.2 文档站部署链路
 
-`docs.yaml` 的 `push` 触发限定在 `main` 分支且改动命中 `docs/**` 或 `.github/workflows/docs.yaml`；它不监听 `pull_request`，因此 PR 阶段只有代码测试门禁，文档站构建校验发生在合入 `main` 之后，也可通过 `workflow_dispatch` 随时手动触发。工作流设置 `GOWORK=off` 与 `HUGO_MODULE_WORKSPACE=off`，`HUGO_CACHEDIR` 指向 `docs/.hugo_cache`；Go 版本取自 `docs/go.mod`，并按 `docs/go.sum` 缓存模块依赖，随后 `go mod download github.com/pgsty/oink` 拉取主题。Hugo 锁定 `0.172.0` extended，构建命令为 `hugo --cleanDestinationDir --gc --minify --environment production --printPathWarnings --baseURL <Pages 基址>/`；`--printPathWarnings` 会输出可疑路径告警，`enableGitInfo` 依赖 checkout 的 `fetch-depth: 0`。构建产物上传为 artifact 后由 `deploy` Job 发布到 `github-pages` 环境。本地复核应使用同一版本，并检查 `docs/public` 下的离线搜索索引是否完整且无 HTML 实体残留。
+`docs.yaml` 对 `push` 与 `pull_request` 都限定 `main` 分支，并都用路径过滤 `docs/**` 与工作流自身，因此无关代码 PR 不会触发文档构建；`workflow_dispatch` 仍可随时手动触发。PR 阶段只做构建预检：顶层权限仅 `contents: read`，`Setup Pages`、`Upload artifact` 与整个 `deploy` Job 都带 `github.event_name != 'pull_request'` 条件，避免 fork PR 因缺少 Pages 写权限而失败，也不会产生部署副作用；构建步骤在 PR 下不传 `--baseURL`，沿用 `hugo.yml` 配置的基址，非 PR 才用 Setup Pages 步骤输出的 `base_url`。构建后统一执行离线搜索索引校验：在 `docs/public` 下查找 `offline-search-index.*.json`，缺失即报错，再用 `node` 解析确认是非空 JSON 数组。工作流设置 `GOWORK=off` 与 `HUGO_MODULE_WORKSPACE=off`，`HUGO_CACHEDIR` 指向 `docs/.hugo_cache`；Go 版本取自 `docs/go.mod`，并按 `docs/go.sum` 缓存模块依赖，随后 `go mod download github.com/pgsty/oink` 拉取主题。Hugo 锁定 `0.172.0` extended，`--printPathWarnings` 输出可疑路径告警，`enableGitInfo` 依赖 checkout 的 `fetch-depth: 0`。非 PR 构建的产物上传为 artifact 后由 `deploy` Job 发布到 `github-pages` 环境。本地复核应使用同一版本，并检查离线搜索索引是否完整且无 HTML 实体残留。
 
 ## 3. 词库双轨自动构建与发布流水线
 

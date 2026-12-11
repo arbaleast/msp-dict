@@ -6,15 +6,18 @@ on:
     paths:
       - 'docs/**'
       - '.github/workflows/docs.yaml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/docs.yaml'
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.event.pull_request.number) || 'pages' }}
   cancel-in-progress: false
 
 env:
@@ -36,6 +39,7 @@ jobs:
 
       - name: Setup Pages
         id: pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Setup Go
@@ -55,18 +59,37 @@ jobs:
 
       - name: Build site
         run: |
-          hugo --cleanDestinationDir --gc --minify \
-            --environment production --printPathWarnings \
-            --baseURL "${{ steps.pages.outputs.base_url }}/"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # PR 无 Pages 上下文，沿用 hugo.yml 内配置的 baseURL（v0.172.0 保持不变）
+            hugo --cleanDestinationDir --gc --minify \
+              --environment production --printPathWarnings
+          else
+            hugo --cleanDestinationDir --gc --minify \
+              --environment production --printPathWarnings \
+              --baseURL "${{ steps.pages.outputs.base_url }}/"
+          fi
+
+      - name: Verify offline search index
+        run: |
+          INDEX=$(find public -maxdepth 1 -name 'offline-search-index.*.json' -print -quit)
+          test -n "$INDEX" || { echo "::error::离线搜索索引缺失"; exit 1; }
+          node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));if(!Array.isArray(a)||a.length===0)process.exit(1)' "$INDEX"
+          echo "索引校验通过: $INDEX（$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).length))' "$INDEX") 条记录）"
 
       - name: Upload artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: docs/public
 
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
