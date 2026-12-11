@@ -306,6 +306,6 @@ msp-dict check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dist/msp_lit
 
 ---
 
-<!-- BUILD_DATE: 2026-12-10 -->
+<!-- BUILD_DATE: 2026-12-11 -->
 
 ⭐ **喜欢这个项目？给个 Star 吧！**
