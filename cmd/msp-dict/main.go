@@ -684,7 +684,11 @@ func cmdValidate(args []string) int {
 	}
 	rep := mschxudp.NewDatValidator(0).Validate(fs.Arg(0))
 	if *asJSON {
-		b, _ := mschxudp.MarshalJSONIndent(rep.ToJSONMap())
+		b, err := mschxudp.MarshalJSONIndent(rep.ToJSONMap())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "JSON 编码失败: %v\n", err)
+			return 1
+		}
 		fmt.Print(string(b))
 	} else {
 		fmt.Println(rep.FormatText(*samples))
@@ -711,7 +715,11 @@ func cmdCheckCanary(args []string) int {
 	}
 	rep := mschxudp.NewCanaryChecker(0).Check(fs.Arg(0), *manifest)
 	if *asJSON {
-		b, _ := mschxudp.MarshalJSONIndent(rep.ToJSONMap())
+		b, err := mschxudp.MarshalJSONIndent(rep.ToJSONMap())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "JSON 编码失败: %v\n", err)
+			return 1
+		}
 		fmt.Print(string(b))
 	} else {
 		fmt.Println(rep.FormatText())

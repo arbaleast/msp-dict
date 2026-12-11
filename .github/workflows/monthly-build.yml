@@ -274,7 +274,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release list --limit 100 --json tagName,createdAt \
+          gh release list --limit 1000 --json tagName,createdAt \
             --jq 'sort_by(.createdAt) | reverse | [.[] | select(.tagName | test("^v[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}$"))][3:] | .[].tagName' > old_releases.txt
           if [ -s old_releases.txt ]; then
             while read -r tag; do

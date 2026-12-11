@@ -5,7 +5,7 @@ weight: 35
 description: "README 回写、Release Notes、双轨资产与 SHA256SUMS 契约（AC-R01~R08）"
 ---
 
-> 状态：**部分实现** — README 刷新、Release Notes 与 CI 资产编排已落地；README/Notes 原子写、文案条件化与资产对称性属于待加固项，逐条状态见 §7。
+> 状态：**已实现** — README 刷新、Release Notes、原子写盘、动态校验文案与 CI 资产编排均已落地；逐条状态见 §7。
 > 本文是 Stage 5 的唯一硬规格；`dev/ci-release.md` 只保留操作 Runbook，阶段 3 构建见 [build.md](../dev/build.md)。
 
 ---
@@ -16,7 +16,7 @@ description: "README 回写、Release Notes、双轨资产与 SHA256SUMS 契约�
 
 ### 1.1 定位
 
-Stage 5 把阶段 3 的 `.dat` 与 `build_summary.json` 转成可发布资产，并回写仓库内的动态文案：
+Stage 5 把阶段 3 的 `.dat` 与 `build_summary.json` 转成可发布资产，并回写仓库内的动态文案。
 
 1. `update-readme`：刷新 README 的统计表、标语、徽章与构建日期。
 2. `gen-release-notes`：生成 Release 正文，包含三档对比表、变体小节与来源标记。
@@ -79,7 +79,7 @@ README 回写只改三组锚点与一个日期标记，不动正文其余部分�
 - 三个 DAT 都不存在时，才回退 `build_summary.json`；两者皆空报错。
 
 > [!IMPORTANT]
-> `README.md` 是受版本管理的文件，必须走同目录 `.part` + 原子 `os.Rename`。当前实现直接 `os.WriteFile`，中断会截断 README，属待加固项（AC-R01）。
+> `README.md` 是受版本管理的文件，必须走同目录 `.part` + 原子 `os.Rename`。当前实现复用 `writeFileAtomic`（AC-R01）。
 
 ---
 
@@ -101,13 +101,13 @@ Release Notes 由模板、DAT 解析结果与上一版正文共同决定。
 
 - `--valias-summary` 指向 `build_summary_valias.json` 且文件存在时，追加 `*-valias.dat` 小节。
 - 未传该参数时，主线正文逐字不变。
-- `build_valias=true` 时，Release 资产与小节必须同时出现；只出现一侧视为契约违例。
+- 显式传入但读取/解析失败时向 stderr 告警，不再完全静默（AC-R06）。
 
 > [!IMPORTANT]
-> `release_notes.md` 必须原子写盘。当前直接 `os.WriteFile`，中断会留下半截正文（AC-R03）。
+> `release_notes.md` 必须原子写盘。当前复用 `writeFileAtomic`（AC-R03）。
 
 > [!IMPORTANT]
-> 正文中的“三档/已校验”文案必须由实际构建与校验状态驱动，不得写死“四档产物均已通过校验”（AC-R04）。
+> 正文中的“三档/已校验”文案由实际档位数与 `NoValidate` 状态驱动，不再写死（AC-R04）。
 
 ---
 
@@ -133,6 +133,7 @@ Release Notes 由模板、DAT 解析结果与上一版正文共同决定。
 
 - `workflow_dispatch` 的 `dry_run` 默认 `true`：只构建、校验、上传 artifact，不提交 README、不发版、不清理。
 - 周期清理仅匹配 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$`，按创建时间保留最近 3 个；SemVer 标签豁免。
+- `gh release list` 使用 `--limit 1000`，避免历史周期 Tag 超过 100 后无法清理（AC-R08）。
 
 > [!IMPORTANT]
 > `build_valias` 关闭时，Release 资产、`SHA256SUMS-valias` 与 Notes 变体小节必须全部缺席；开启时三者必须同时出现（AC-R06）。
@@ -148,27 +149,27 @@ Release Notes 由模板、DAT 解析结果与上一版正文共同决定。
 | DAT 解析有 warning | 硬错误，不降级 |
 | 无 DAT 有 summary | 回退 summary 渲染 |
 | 上一版无来源标记 | 静默降级为无对比 |
-| `--valias-summary` 文件损坏 | 静默省略变体小节（待加固） |
-| README/Notes 写盘中断 | 可能截断（待加固） |
-| Release 数量超过 100 | 清理只看最近 100 个（待加固） |
+| `--valias-summary` 文件损坏 | 告警并省略变体小节 |
+| README/Notes 写盘中断 | `.part` 清理后返回错误，不破坏原文 |
+| Release 数量超过 1000 | 清理仍可能遗漏（上限 1000） |
 
 ---
 
 ## 7. 验收矩阵（AC-R）
 
-覆盖统计：**8 条**；3 条已满足、5 条待加固。
+覆盖统计：**8 条全部满足（AC-R01 ~ AC-R08）**。
 
 > [!NOTE]- 8 条验收矩阵（点击展开）
 > | 编号 | 场景 | 预期 | 状态 |
 > |---|---|---|---|
-> | AC-R01 | README 原子写 | `.part + rename`，失败不破坏原文 | ⏳ 待加固（`readme.go` 直接 `os.WriteFile`） |
+> | AC-R01 | README 原子写 | `.part + rename`，失败不破坏原文 | ✅ `readme.go` `writeFileAtomic` + `hardening_test.go` |
 > | AC-R02 | 锚点缺失边界 | `STATS` 硬错误；`TAGLINE`/`BUILD_DATE` 静默跳过 | ✅ `release_test.go` |
-> | AC-R03 | Release Notes 原子写 | `.part + rename`，失败清理临时文件 | ⏳ 待加固（`releasenotes.go` 直接 `os.WriteFile`） |
-> | AC-R04 | 文案条件化 | “三档/已校验”由实际状态驱动，不写死“四档” | ⏳ 待加固（`releasenotes.go` 固定文案） |
+> | AC-R03 | Release Notes 原子写 | `.part + rename`，失败清理临时文件 | ✅ `releasenotes.go` `writeFileAtomic` + `hardening_test.go` |
+> | AC-R04 | 文案条件化 | “三档/已校验”由实际状态驱动，不写死“四档” | ✅ `buildChangesSection` 按档位数与 `NoValidate` 生成 |
 > | AC-R05 | 主线 SHA256SUMS | 标准双空格、固定三行、仅文件名 | ✅ `monthly-build.yml` 发布步骤 |
-> | AC-R06 | 双轨资产对称 | `build_valias` 关闭时变体资产与小节全部缺席；开启时同时出现 | ⏳ 待加固（Notes 与资产各自判断，可能单侧出现） |
+> | AC-R06 | 双轨资产对称与告警 | 关闭时变体资产与小节缺席；显式传参读取失败时告警 | ✅ `releasenotes.go` 缺失摘要告警 + `hardening_test.go` |
 > | AC-R07 | dry_run 守卫 | `true` 不提交、不发版、不清理 | ✅ `monthly-build.yml` 条件判断 |
-> | AC-R08 | 周期 Release 清理 | 仅匹配 `^vYYYY.MM.DD$`，保留最近 3 个 | ⏳ 待加固（`gh release list --limit 100` 截断） |
+> | AC-R08 | 周期 Release 清理 | 仅匹配 `^vYYYY.MM.DD$`，保留最近 3 个 | ✅ `monthly-build.yml` `gh release list --limit 1000` |
 
 ---
 

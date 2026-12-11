@@ -77,7 +77,7 @@ func UpdateReadme(rootDir, readmePath string) error {
 	today := time.Now().Format("2006-01-02")
 	updated = buildDateRe.ReplaceAllString(updated, fmt.Sprintf("<!-- BUILD_DATE: %s -->", today))
 
-	return os.WriteFile(readmePath, []byte(updated), 0o644)
+	return writeFileAtomic(readmePath, []byte(updated), 0o644)
 }
 
 func replaceBetween(text, startMark, endMark, replacement string) (string, bool) {
@@ -110,11 +110,18 @@ func loadDatStats(rootDir string) (map[string]datStat, error) {
 			continue
 		}
 		sort.Slice(candidates, func(i, j int) bool {
-			i1, _ := os.Stat(candidates[i])
-			i2, _ := os.Stat(candidates[j])
+			i1, err1 := os.Stat(candidates[i])
+			i2, err2 := os.Stat(candidates[j])
+			if err1 != nil || err2 != nil {
+				return err2 == nil
+			}
 			return i1.ModTime().After(i2.ModTime())
 		})
 		latest := candidates[0]
+		info, err := os.Stat(latest)
+		if err != nil {
+			return nil, fmt.Errorf("%s 读取失败: %w", latest, err)
+		}
 		p := mschxudp.NewParser()
 		count, err := p.Load(latest, false)
 		if err != nil {
@@ -126,7 +133,6 @@ func loadDatStats(rootDir string) (map[string]datStat, error) {
 		if len(p.Warnings) > 0 {
 			return nil, fmt.Errorf("%s 结构告警: %s", name, p.Warnings[0])
 		}
-		info, _ := os.Stat(latest)
 		out[name] = datStat{Count: count, Size: info.Size(), Source: latest}
 	}
 	return out, nil

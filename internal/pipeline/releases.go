@@ -67,6 +67,17 @@ func BuildReleases(opts ReleaseOptions) error {
 	if err := os.MkdirAll(opts.OutputDir, 0o755); err != nil {
 		return err
 	}
+	if err := os.MkdirAll(filepath.Dir(opts.SummaryPath), 0o755); err != nil {
+		return err
+	}
+	// Canary is only defined for lite/standard; full has no cap and no probe reservation.
+	if opts.WithCanary {
+		for _, name := range opts.Profiles {
+			if name == "full" {
+				return fmt.Errorf("full 档不支持 Canary（探针预留依赖档位上限）")
+			}
+		}
+	}
 
 	var records []ReleaseRecord
 	if !opts.CanaryOnly {
@@ -104,7 +115,7 @@ func BuildReleases(opts ReleaseOptions) error {
 		return err
 	}
 	b = append(b, '\n')
-	return os.WriteFile(opts.SummaryPath, b, 0o644)
+	return writeFileAtomic(opts.SummaryPath, b, 0o644)
 }
 
 func buildOneRelease(profileName, source, outputDir string, timestamp int64, validate, vAlias bool, fileSuffix string) (ReleaseRecord, error) {
@@ -144,8 +155,11 @@ func buildOneRelease(profileName, source, outputDir string, timestamp int64, val
 	}
 
 	outPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s%s.dat", prof.Name, fileSuffix))
-	data := b.Build()
-	if err := os.WriteFile(outPath, data, 0o644); err != nil {
+	data, err := b.BuildChecked()
+	if err != nil {
+		return ReleaseRecord{}, err
+	}
+	if err := writeFileAtomic(outPath, data, 0o644); err != nil {
 		return ReleaseRecord{}, err
 	}
 
@@ -154,7 +168,10 @@ func buildOneRelease(profileName, source, outputDir string, timestamp int64, val
 	if err != nil {
 		return ReleaseRecord{}, err
 	}
-	info, _ := os.Stat(outPath)
+	info, err := os.Stat(outPath)
+	if err != nil {
+		return ReleaseRecord{}, err
+	}
 	sizeBytes := info.Size()
 
 	rec := ReleaseRecord{
@@ -240,8 +257,11 @@ func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, 
 
 	datPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s%s_canary.dat", prof.Name, fileSuffix))
 	manifestPath := filepath.Join(outputDir, fmt.Sprintf("msp_%s%s_canary.json", prof.Name, fileSuffix))
-	data := b.Build()
-	if err := os.WriteFile(datPath, data, 0o644); err != nil {
+	data, err := b.BuildChecked()
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(datPath, data, 0o644); err != nil {
 		return err
 	}
 

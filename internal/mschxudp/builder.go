@@ -253,6 +253,7 @@ func (b *Builder) AddFromTextFile(filepath string, opts TextFilterOptions) (int,
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimRight(scanner.Text(), "\r\n")
+		line = strings.TrimPrefix(line, "\ufeff")
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
@@ -433,9 +434,17 @@ func (b *Builder) prepareEntries() []preparedEntry {
 		key := dedupKey{code: code, word: word}
 		if old, exists := best[key]; exists {
 			stats.Note("duplicate", 1)
-			if b.RankMode == RankModeFrequency && w.Rank > old.rank {
-				best[key] = dedupVal{rank: w.Rank, source: old.source}
+			// base wins the source tag regardless of arrival order, so an
+			// extension row seen first cannot mislabel a higher-frequency base row.
+			source := old.source
+			if source != "base" && w.Source == "base" {
+				source = "base"
 			}
+			rank := old.rank
+			if b.RankMode == RankModeFrequency && w.Rank > old.rank {
+				rank = w.Rank
+			}
+			best[key] = dedupVal{rank: rank, source: source}
 			continue
 		}
 		best[key] = dedupVal{rank: w.Rank, source: w.Source}

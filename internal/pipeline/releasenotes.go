@@ -32,6 +32,9 @@ type ReleaseNotesOptions struct {
 	// and the file exists, a *-valias.dat variant section is appended. When
 	// empty, the mainline release notes are byte-for-byte unchanged.
 	VAliasSummary string
+	// NoValidate suppresses the "validated" claim in the changes section when
+	// artifacts were built with validation disabled.
+	NoValidate bool
 }
 
 // GenReleaseNotes renders release_notes.md from parsed DAT files and template placeholders.
@@ -143,7 +146,7 @@ func GenReleaseNotes(opts ReleaseNotesOptions) error {
 		}
 	}
 
-	changes := buildChangesSection(opts.Changelog, counts, prevCounts, compare)
+	changes := buildChangesSection(opts.Changelog, counts, prevCounts, compare, len(counts), !opts.NoValidate)
 	out := tmpl
 	out = strings.Replace(out, "{{TAG}}", opts.Tag, 1)
 	out = strings.Replace(out, "{{CHANGES}}", changes, 1)
@@ -155,10 +158,15 @@ func GenReleaseNotes(opts ReleaseNotesOptions) error {
 	if opts.VAliasSummary != "" {
 		if section, ok := renderVAliasSection(opts.VAliasSummary); ok {
 			out += "\n" + section
+		} else {
+			// The summary was explicitly requested but could not be rendered.
+			// Keep the mainline body unchanged (byte-for-byte), but make the
+			// failure visible so asset/section asymmetry is not silent.
+			warnf("Warning: 变体摘要 %s 读取或解析失败，Release Notes 未包含变体小节\n", opts.VAliasSummary)
 		}
 	}
 
-	return os.WriteFile(opts.Output, []byte(out), 0o644)
+	return writeFileAtomic(opts.Output, []byte(out), 0o644)
 }
 
 // renderVAliasSection renders the *-valias.dat variant section from a
@@ -197,7 +205,7 @@ func renderVAliasSection(path string) (string, bool) {
 	return sb.String(), true
 }
 
-func buildChangesSection(changelogPath string, counts, prevCounts map[string]int, compare bool) string {
+func buildChangesSection(changelogPath string, counts, prevCounts map[string]int, compare bool, tierCount int, validated bool) string {
 	var bullets []string
 	if changelogPath != "" {
 		if b, err := os.ReadFile(changelogPath); err == nil {
@@ -223,6 +231,10 @@ func buildChangesSection(changelogPath string, counts, prevCounts map[string]int
 			}
 		}
 	}
-	bullets = append(bullets, "- 四档产物均已通过 `mschxudp` 结构与内容校验")
+	if validated {
+		bullets = append(bullets, fmt.Sprintf("- %d 档产物均已通过 `mschxudp` 结构与内容校验", tierCount))
+	} else {
+		bullets = append(bullets, "- 本次构建跳过了 `mschxudp` 校验（--no-validate）")
+	}
 	return strings.Join(bullets, "\n")
 }

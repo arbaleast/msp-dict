@@ -26,7 +26,6 @@ func TestBuildReleasesUpdateReadmeReleaseNotesAndSamples(t *testing.T) {
 		OutputDir:   distDir,
 		SummaryPath: summaryPath,
 		Timestamp:   1700000000,
-		WithCanary:  true,
 	}); err != nil {
 		t.Fatalf("BuildReleases failed: %v", err)
 	}

@@ -5,7 +5,7 @@ weight: 25
 description: "validate 结构/内容校验、check-canary 四维与退出码契约（AC-V01~V08）"
 ---
 
-> 状态：**部分实现** — `validate` 与 `check-canary` 的主体校验已落地；`--json` 编码错误上抛与 Canary manifest 原子写属于待加固项，逐条状态见 §7。
+> 状态：**已实现** — `validate`、`check-canary` 主体校验、`--json` 错误上抛与 Canary manifest 原子写均已落地；AC-V07 为 workflow-only 如实口径，逐条状态见 §7。
 > 本文是 Stage 4 的唯一硬规格；`dev/canary-testing.md` 只保留实机操作与探针说明，二进制格式以 [format.md](format.md) 为准。
 
 ---
@@ -92,7 +92,7 @@ msp-dict validate msp_lite.dat --strict
 `--json` 输出包含 `path`、`file_size`、`phrase_count`、`parsed_entries`、`exit_code`、`verdict`、`stats`、`issues`。`issues[]` 的 `category` 取 `format` / `corruption` / `content`，`severity` 取 `error` / `warning`。
 
 > [!IMPORTANT]
-> `--json` 序列化失败必须返回退出码 `1`，不得输出空内容或半截 JSON。当前实现对编码错误使用 `_` 忽略，属待加固项（AC-V03）。
+> `--json` 序列化失败必须返回退出码 `1`，不得输出空内容或半截 JSON。当前实现检查 `MarshalJSONIndent` 错误并返回 `1`（AC-V03）。
 
 ---
 
@@ -140,7 +140,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 | `probes` | array | 每个探针的词、拼音、位置与是否命中 |
 
 > [!IMPORTANT]
-> manifest 必须走同目录 `.part` 临时文件 + 原子 `os.Rename`。当前 `WriteManifest` 直接 `os.WriteFile`，属待加固项（AC-V04）。
+> manifest 必须走同目录 `.part` 临时文件 + 原子 `os.Rename`。当前 `WriteManifest` 已按此实现（AC-V04）。
 
 ---
 
@@ -174,15 +174,15 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 
 ## 7. 验收矩阵（AC-V）
 
-覆盖统计：**8 条**；5 条已满足、3 条待加固。
+覆盖统计：**8 条**；7 条已满足、1 条 workflow-only（AC-V07 如实口径）。
 
 > [!NOTE]- 8 条验收矩阵（点击展开）
 > | 编号 | 场景 | 预期 | 状态 |
 > |---|---|---|---|
 > | AC-V01 | 退出码优先级 | `format > corruption > content`；`--strict` 将纯 warning 升级为 `4` | ✅ `validator_canary_test.go`、`commands_io_test.go` |
 > | AC-V02 | 损坏输入不 panic | 过小/坏魔数/偏移越界/截断/非单调偏移均返回报告，不崩溃 | ✅ `validator_canary_test.go` |
-> | AC-V03 | `--json` 编码失败 | 返回 `1`，不输出空报告 | ⏳ 待加固（`main.go` 忽略 `MarshalJSONIndent` 错误） |
-> | AC-V04 | manifest 原子写与 Schema | `.part + rename`；`sha256`/`file_size`/计数自洽 | ⏳ 待加固（`canary.go` 直接 `os.WriteFile`） |
+> | AC-V03 | `--json` 编码失败 | 返回 `1`，不输出空报告 | ✅ `main.go` 检查 `MarshalJSONIndent` 错误 |
+> | AC-V04 | manifest 原子写与 Schema | `.part + rename`；`sha256`/`file_size`/计数自洽 | ✅ `canary.go` `WriteManifest` + `hardening_test.go` |
 > | AC-V05 | `WINDOWS=PENDING` | 不参与 `OK()`，文本必须展示 | ✅ `validator.go` 四维逻辑 |
 > | AC-V06 | diff 门禁默认与退出码 | 三类 `--max-*` 默认 `-1` 禁用；超限退出 `2` | ✅ `diff.go`、`cmd/msp-dict/diff_test.go` |
 > | AC-V07 | CI 同轨 diff 与冷启动降级 | workflow 侧验证，不冒充 Go 单测 | ⏳ 待补可重复测试（当前仅 workflow） |

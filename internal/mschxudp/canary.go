@@ -229,14 +229,27 @@ func BuildManifest(profileName, datPath string, data []byte, selectedEntryCount 
 	}
 }
 
-// WriteManifest writes manifest as indented UTF-8 JSON.
+// WriteManifest writes manifest as indented UTF-8 JSON through a same-directory
+// .part file and an atomic rename, so an interrupted write never leaves a
+// half-written manifest for check-canary to read.
 func WriteManifest(manifestPath string, manifest CanaryManifest) error {
 	b, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
 		return err
 	}
 	b = append(b, '\n')
-	return os.WriteFile(manifestPath, b, 0o644)
+	if err := os.MkdirAll(filepath.Dir(manifestPath), 0o755); err != nil {
+		return err
+	}
+	part := manifestPath + ".part"
+	if err := os.WriteFile(part, b, 0o644); err != nil {
+		return err
+	}
+	if err := os.Rename(part, manifestPath); err != nil {
+		_ = os.Remove(part)
+		return err
+	}
+	return nil
 }
 
 // ReadManifestRaw parses a manifest JSON file into a generic object for schema validation.

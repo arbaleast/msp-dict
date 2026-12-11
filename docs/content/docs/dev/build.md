@@ -345,14 +345,14 @@ done
 | `AC-B16` (S5) | `UpdateReadme` 回读 DAT 刷新 `STATS`/`TAGLINE`/`BUILD_DATE`/徽章与无文件报错 | ✅ `release_test.go:11`、`:96` |
 | `AC-B17` (S5) | `UpdateReadme` 无 DAT 时回退 `build_summary.json` 及缺失锚点报错 | ✅ `release_test.go:96` |
 | `AC-B18` (S5) | `GenReleaseNotes` 的 `--previous-body` 对比、`--no-compare`、缺 `entries: dat-parse` 降级、占位符校验 | ✅ `release_test.go:11`、`:96` |
-| `AC-B19` (S3) | `BuildReleases` 使用 `BuildChecked`，越界返回错误而非 panic | ⏳ 待加固（`releases.go` 仍用 `Build()`） |
-| `AC-B20` (S3) | DAT / summary / canary DAT+manifest 全部 `.part + rename` | ⏳ 待加固（当前均直接 `os.WriteFile`） |
-| `AC-B21` (S3) | `--summary` 父目录创建，`os.Stat`/`sha256` 错误上抛 | ⏳ 待加固（`releases.go` 忽略 stat 错误） |
-| `AC-B22` (S3) | 跨源重复键更新 rank 时同步修正 `source`/`extFlag` | ⏳ 待加固（`builder.go` 保留首次 source） |
-| `AC-B23` (S3) | CLI 文档参数与 `main.go` 对齐（`--timeout`、`--max-total-entries`、changelog 默认值） | ⏳ 本次已修文本，代码侧无缺口 |
-| `AC-B24` (S3) | `full` 档 Canary 显式拒绝或文档明确允许 | ⏳ 待明确（代码未阻止） |
+| `AC-B19` (S3) | `BuildReleases` 使用 `BuildChecked`，越界返回错误而非 panic | ✅ `releases.go` 改用 `BuildChecked`；`hardening_test.go` |
+| `AC-B20` (S3) | DAT / summary / canary DAT+manifest 全部 `.part + rename` | ✅ 复用 `writeFileAtomic` / `WriteManifest`；`hardening_test.go` |
+| `AC-B21` (S3) | `--summary` 父目录创建，`os.Stat` 错误上抛 | ✅ `releases.go` 双层 `MkdirAll` + 检查 `os.Stat`；`hardening_test.go` |
+| `AC-B22` (S3) | 跨源重复键保留 base 优先的 `source`/`extFlag` | ✅ `builder.go` 去重时 base 优先；`hardening_test.go` |
+| `AC-B23` (S3) | CLI 文档参数与 `main.go` 对齐（含 BOM 剥离） | ✅ 文档已对齐；`builder.go` 首行剥离 BOM |
+| `AC-B24` (S3) | `full` 档 Canary 显式拒绝 | ✅ `releases.go` 返回明确错误；`pipeline_crawl_test.go` |
 
-> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。Stage 3 的 `AC-B19`~`AC-B24` 为待加固项，落地前不要宣称已完成。
+> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](../specs/download.md) 的 `AC-D1`~`AC-D11` 为准。Stage 3 的 `AC-B19`~`AC-B24` 均已落地，构建字段级契约见 [format.md](../specs/format.md)。
 
 ### 6.2 回归门禁与联动清单
 

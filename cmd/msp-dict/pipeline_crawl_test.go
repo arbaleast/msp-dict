@@ -38,8 +38,14 @@ func TestCLIPipelineOfflineEndToEnd(t *testing.T) {
 	}
 	if code, out, _ := captureRun(t, "build-releases",
 		"--input", fullTxt, "--output-dir", distDir,
-		"--profiles", "lite,standard,full", "--timestamp", "1700000000", "--with-canary"); code != 0 || !strings.Contains(out, "三档产物构建完成") {
+		"--profiles", "lite,standard,full", "--timestamp", "1700000000"); code != 0 || !strings.Contains(out, "三档产物构建完成") {
 		t.Fatalf("build-releases failed: code=%d out=%s", code, out)
+	}
+	// AC-B24: full 档不支持 Canary，必须显式拒绝。
+	if code, _, errOut := captureRun(t, "build-releases",
+		"--input", fullTxt, "--output-dir", distDir,
+		"--profiles", "full", "--with-canary"); code != 1 || !strings.Contains(errOut, "full") {
+		t.Fatalf("full canary must be rejected: code=%d err=%s", code, errOut)
 	}
 
 	// 3. make-scale-samples (happy + errors)
