@@ -13,6 +13,11 @@ on:
         description: "Also build opt-in *-valias.dat variants (default false; schedule never builds variants)"
         type: boolean
         default: false
+      tag:
+        description: "Optional custom release tag (e.g. v2026.12.11); defaults to vYYYY.MM.DD on manual dispatch"
+        type: string
+        required: false
+        default: ""
 
 concurrency:
   group: biweekly-build
@@ -48,6 +53,32 @@ jobs:
           echo "=== 合并词库（剔除无拼音的纯词频表） ==="
           mkdir -p .tmp
           ./msp-dict merge --output . --changelog .tmp/merge_changelog.md
+
+      - name: Resolve release tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CUSTOM_TAG: ${{ inputs.tag }}
+        run: |
+          echo "=== 解析 Release 标签 ==="
+          # 时区口径：与原脚本一致，使用 UTC（date -u）。
+          # - schedule：保持原有周期标签 vYYYY.MM.01（不变）
+          # - workflow_dispatch + 自定义 tag：校验格式后直接使用
+          # - workflow_dispatch + 空 tag：默认当天日期 vYYYY.MM.DD
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$CUSTOM_TAG" ]; then
+            if ! printf '%s' "$CUSTOM_TAG" | grep -qE '^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}(-[0-9A-Za-z.-]+)?$'; then
+              echo "::error::自定义 tag 格式非法: $CUSTOM_TAG（要求 ^vYYYY.MM.DD 或 vYYYY.MM.DD-suffix）"
+              exit 1
+            fi
+            TAG="$CUSTOM_TAG"
+            echo "使用自定义 tag: $TAG"
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="v$(date -u +%Y.%m.%d)"
+            echo "手动触发未指定 tag，使用当天日期: $TAG"
+          else
+            TAG="v$(date -u +%Y.%m).01"
+            echo "定时构建使用周期标签: $TAG"
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
 
       - name: Build release DAT files (lite / standard / full + canary)
         run: |
@@ -119,7 +150,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "=== 变体同轨 diff（上一版无变体时降级跳过；diff 非 0 阻断） ==="
-          TAG="v$(date -u +%Y.%m).01"
+          TAG="${TAG:?Resolve release tag 步骤未设置 TAG}"
+          echo "当前 TAG=$TAG（来自 Resolve release tag 步骤）"
           PREV_TAG=$(gh release list --repo ${{ github.repository }} --limit 10 \
             --json tagName --jq "[.[] | select(.tagName != \"$TAG\")][0].tagName" || true)
           if [ -z "$PREV_TAG" ] || [ "$PREV_TAG" = "null" ]; then
@@ -195,8 +227,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUILD_VALIAS: ${{ inputs.build_valias }}
         run: |
-          TAG="v$(date -u +%Y.%m).01"
+          TAG="${TAG:?Resolve release tag 步骤未设置 TAG}"
           TITLE="$TAG"
+          echo "当前 TAG=$TITLE（来自 Resolve release tag 步骤）"
 
           PREV_ARGS=()
           if PREV_TAG=$(gh release list --repo ${{ github.repository }} --limit 10 \
