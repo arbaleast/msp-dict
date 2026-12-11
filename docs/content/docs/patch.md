@@ -1,4 +1,8 @@
-# `msp-dict patch` 规格与使用手册
+---
+title: "`msp-dict patch` 规格与使用手册"
+weight: 50
+description: "在既有词库上叠加个人置顶词与黑名单"
+---
 
 > 状态：已实现 — 对应包 `internal/mschxudp` 与 `cmd/msp-dict`
 

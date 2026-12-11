@@ -1,4 +1,8 @@
-# Canary 探针测试指南
+---
+title: "Canary 探针测试指南"
+weight: 60
+description: "用探针词库验证 Windows 是否真的加载（四维检查）"
+---
 
 > 目标：回答一个静态校验无法回答的问题——**`.dat` 真的被微软拼音加载了吗？**
 > 相关实现：`internal/mschxudp/canary.go`、`internal/mschxudp/validator.go`、`cmd/msp-dict/main.go`（`check-canary`）

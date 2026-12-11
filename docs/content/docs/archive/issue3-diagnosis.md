@@ -1,4 +1,8 @@
-# Issue #3 诊断报告：Win10/11 导入失败与大词库卡死
+---
+title: "Issue #3 诊断报告：Win10/11 导入失败与大词库卡死"
+weight: 10
+description: "历史排障归档：导入失败与大词库卡死的根因分析"
+---
 
 > 对象：`msp-dict` 生成的 `mschxudp` DAT 文件
 > 方法：以 imewlconverter 的现行实现为格式基准，重建旧版产物后全量二进制扫描
@@ -130,7 +134,7 @@ imewlconverter 的导入器对 `codeBytesLen <= 0` 直接判定记录无效；
 **结论**：这是旧版系统设置页的实现缺陷，不是 `.dat` 格式问题，也**不适用于**新版
 「中文输入法」App——2026-12-07 实测新版 App 导入 `msp_full.dat`（2,238,292 条）后
 设置页可正常加载（客户端版本号未记录）。旧版设置页未复测，以下机制按既有证据保留；
-用新版 App 时本节与 [RECOVERY.md](../RECOVERY.md) 的恢复流程都用不上。
+用新版 App 时本节与 [RECOVERY.md](../recovery.md) 的恢复流程都用不上。
 
 
 > **2026-11-21 更正**：本节原先把卡死归因为「词库规模超过 Windows 2 万条导入上限」，
@@ -152,7 +156,7 @@ imewlconverter 的导入器对 `codeBytesLen <= 0` 直接判定记录无效；
 因此：
 
 - `python -m src.cli validate` 通过即代表文件合法，不必重建；
-- 恢复方式为删除 `ChsPinyinEUDPv1.lex`（先备份），见 [RECOVERY.md](../RECOVERY.md)；
+- 恢复方式为删除 `ChsPinyinEUDPv1.lex`（先备份），见 [RECOVERY.md](../recovery.md)；
 - 档位不再按「设置页是否会卡」设计，改为按词汇覆盖面划分，见 `src/profiles.py`。
 
 ### 3.4 时间戳（P1，非阻断）

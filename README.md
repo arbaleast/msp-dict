@@ -152,7 +152,7 @@ certutil -hashfile msp_lite.dat SHA256
 
 </details>
 
-导入失败的其他排查见 [导入失败诊断](docs/archive/ISSUE3_DIAGNOSIS.md)。
+导入失败的其他排查见 [导入失败诊断](docs/content/docs/archive/issue3-diagnosis.md)。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -178,7 +178,7 @@ REM 注销重登后再导入 msp_lite.dat
 ```
 
 只删 `Chs` 目录里的词库文件，**不要删除整个 `InputMethod` 目录**。逐文件处理表、回滚方法、
-自学习数据的影响见 [卡死恢复流程](docs/RECOVERY.md)。
+自学习数据的影响见 [卡死恢复流程](docs/content/docs/recovery.md)。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -231,7 +231,7 @@ msp-dict build-releases                          # 生成三档 .dat 到 .tmp/di
 msp-dict validate .tmp/dist/msp_lite.dat         # 校验产物
 ```
 
-脚本的完整参数说明见 [开发与构建指南](docs/DEVELOPMENT.md)。
+脚本的完整参数说明见 [开发与构建指南](docs/content/docs/development.md)。
 
 ### 导入、导出与采集
 
@@ -250,7 +250,7 @@ msp-dict crawl update --all --mspinyin .tmp/my_words.dat
 ```
 
 补不出拼音的词写入 `unresolved.txt`，**空拼音不会进入词库**。数据源与去重细节见
-[开发与构建指南](docs/DEVELOPMENT.md#爬虫)。
+[开发与构建指南](docs/content/docs/development.md#爬虫)。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 
@@ -265,7 +265,7 @@ msp-dict build-releases --input .tmp/msp_full.txt --profiles lite --with-canary
 msp-dict check-canary .tmp/dist/msp_lite_canary.dat --manifest .tmp/dist/msp_lite_canary.json
 ```
 
-探针原理、四维输出与实机闭环步骤见 [Canary 探针测试](docs/specs/CANARY_TESTING.md)。
+探针原理、四维输出与实机闭环步骤见 [Canary 探针测试](docs/content/docs/canary-testing.md)。
 
 <p align="right">(<a href="#readme-top">返回顶部</a>)</p>
 

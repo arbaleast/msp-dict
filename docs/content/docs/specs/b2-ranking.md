@@ -1,10 +1,14 @@
-# 受控 B2 跨源词频对齐规格（草稿）
+---
+title: "受控 B2 跨源词频对齐规格（草稿）"
+weight: 20
+description: "跨源词频对齐实验通道：算法、实测数据与判定（默认关闭）"
+---
 
 > 状态：**实验通道（默认关闭）** — `--freq-mode=b2` 已实现但**不进入正式产线**；
 > 正式产线维持 A-safe + B1（`--freq-mode=b1`，默认值）。
 > 依据：真实语料回归中 `short_word_flips` 在中位数与 p25 两档倍率下均远超阈值，
 > 且翻位样本以「专名/实体词压口语词」为主，属劣化而非纠偏。完整实测见 §4.4。
-> 现有 B1 行为见 [MERGE.md](MERGE.md) §3.3；本文只在 B1 之上追加一层可选对齐，**默认关闭**。
+> 现有 B1 行为见 [MERGE.md](merge.md) §3.3；本文只在 B1 之上追加一层可选对齐，**默认关闭**。
 
 ---
 
@@ -378,7 +382,7 @@ p25 的 `reading_changes` 仍是同一条：`一撮` 的 `yizuo` 被 `yicuo` 取
 
 | 文档 | 负责内容 | 本文关系 |
 |---|---|---|
-| [MERGE.md](MERGE.md) | 阶段 2 现有合并规则（词级 max、B1、A-safe） | B2 在其「B1 之后、MergeBase 之前」插入，不改变既有规则 |
-| [FORMAT.md](FORMAT.md) | 二进制布局、Profile、候选位分配 | B2 只改频次数值，不动格式与 Rank 算法 |
-| [BUILD.md](../BUILD.md) | 五阶段总纲与 Runbook | B2 上线后需在阶段 2 摘要加一行开关说明 |
-| [DIFF.md](DIFF.md) | 两版对比与门禁阈值 | §4.3 的回归红线全部由 `diff` 的 `--max-*` 门禁执行 |
+| [MERGE.md](merge.md) | 阶段 2 现有合并规则（词级 max、B1、A-safe） | B2 在其「B1 之后、MergeBase 之前」插入，不改变既有规则 |
+| [FORMAT.md](../format.md) | 二进制布局、Profile、候选位分配 | B2 只改频次数值，不动格式与 Rank 算法 |
+| [BUILD.md](../build.md) | 五阶段总纲与 Runbook | B2 上线后需在阶段 2 摘要加一行开关说明 |
+| [DIFF.md](../diff.md) | 两版对比与门禁阈值 | §4.3 的回归红线全部由 `diff` 的 `--max-*` 门禁执行 |

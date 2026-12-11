@@ -1,18 +1,18 @@
 # msp-dict Agent 入口
 
-> 作用域：本仓库。本文件是**仓库宪法与路由**，长文规格在 `docs/`，细分规范在 `.trellis/spec/`。
+> 作用域：本仓库。本文件是**仓库宪法与路由**，长文规格在 `docs/content/docs/`（Hugo 站点源），细分规范在 `.trellis/spec/`。
 > 首次接触先读 `README.md`（项目定位、三档产物、Windows 导入限制）。
 
 ## 核心原则
 
 - **先读再改**：动 `cmd/`、`internal/`、`scripts/` 前先读对应规范或规格；格式问题先看诊断报告。
-- **文档驱动契约（Doc-First）**：新增 CLI 子命令或修改 flag、退出码、二进制/JSON 契约前，必须先更新对应 `docs/*.md`（写清 Non-Goals、接口契约、公式边界与验收矩阵），确认后再编码；未实现能力必须显式标注状态，严禁先改代码后补文档或夸大未验证能力。
+- **文档驱动契约（Doc-First）**：新增 CLI 子命令或修改 flag、退出码、二进制/JSON 契约前，必须先更新对应 `docs/content/docs/*.md`（写清 Non-Goals、接口契约、公式边界与验收矩阵），确认后再编码；未实现能力必须显式标注状态，严禁先改代码后补文档或夸大未验证能力。
 - **二进制向后兼容**：`mschxudp` 头部与记录布局不可随手改；任何字段/语义变更必须同步 parser、validator 与测试。
 - **证据驱动与档位划分**：修复先用真实词库或测试复现，禁止凭猜测改码；三档为 `lite`（20 万）/ `standard`（80 万）/ `full`（全量存档）。
 
 ## 文档所有权与过程隔离
 
-- **唯一职责**：`README.md`（终端用户）、`docs/*.md`（长期架构/规格/手册；硬规格在 `docs/specs/`）、`CHANGELOG.md`（发版记录）、`docs/archive/ISSUE3_DIAGNOSIS.md`（历史归档只读）。
+- **唯一职责**：`README.md`（终端用户）、`docs/content/docs/*.md`（长期架构/规格/手册；硬规格在 `docs/content/docs/specs/`）、`CHANGELOG.md`（发版记录）、`docs/content/docs/archive/issue3-diagnosis.md`（历史归档只读）。
 - **过程隔离**：严禁向仓库提交一次性调研草稿、阶段计划或 AI 工作日志；临时产物与验收报告一律隔离在 `.tmp/` 或 `.dsh-reports/`。
 
 ## Git 内容与大文件红线
@@ -32,16 +32,16 @@
 |---|---|---|
 | 改构建器 / 解析器 / 编辑器 / 校验器 | `.trellis/spec/src/index.md` | 动手前 |
 | 改合并 / 三档构建 / CI 发布 | `.trellis/spec/scripts/index.md` | 动手前 |
-| 词库构建五阶段流水线与 Schema | `docs/BUILD.md` | 改动或排查构建前 |
-| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/specs/FORMAT.md` | 改编解码、Profile 或格式校验前 |
-| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/specs/MERGE.md` | 改合并流水线或扩展源规则前 |
-| 跨源词频对齐（B2，**实验通道，默认关闭**） | `docs/specs/B2_RANKING.md` | 改对齐算法或调参前 |
+| 词库构建五阶段流水线与 Schema | `docs/content/docs/build.md` | 改动或排查构建前 |
+| `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/content/docs/format.md` | 改编解码、Profile 或格式校验前 |
+| 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/content/docs/specs/merge.md` | 改合并流水线或扩展源规则前 |
+| 跨源词频对齐（B2，**实验通道，默认关闭**） | `docs/content/docs/specs/b2-ranking.md` | 改对齐算法或调参前 |
 | 新增或修改测试 | `.trellis/spec/tests/index.md` | 动手前 |
 | 提交信息、命名、错误处理 | `.trellis/spec/guides/conventions.md` | 提交前 |
-| 语义对比（`diff`）规格与验收 | `docs/specs/DIFF.md` | 实施或改动前 |
-| 定制补丁（`patch`）规格与验收 | `docs/specs/PATCH.md` | 实施或改动前 |
-| 排查导入失败 / 格式根因 | `docs/archive/ISSUE3_DIAGNOSIS.md` | 处理 Issue #3 类问题 |
-| 验证词库是否真被 Windows 加载 | `docs/specs/CANARY_TESTING.md` | 跑探针 / 解读 check-canary |
+| 语义对比（`diff`）规格与验收 | `docs/content/docs/diff.md` | 实施或改动前 |
+| 定制补丁（`patch`）规格与验收 | `docs/content/docs/patch.md` | 实施或改动前 |
+| 排查导入失败 / 格式根因 | `docs/content/docs/archive/issue3-diagnosis.md` | 处理 Issue #3 类问题 |
+| 验证词库是否真被 Windows 加载 | `docs/content/docs/canary-testing.md` | 跑探针 / 解读 check-canary |
 
 ## 常驻规则与 Canary
 
@@ -53,7 +53,7 @@
 
 1. 用户当前明确指令
 2. 本文件（`AGENTS.md`）
-3. `docs/*.md` 与 `.trellis/spec/`
+3. `docs/content/docs/*.md` 与 `.trellis/spec/`
 4. `README.md`
 
 ## 交付前闭环门禁（必做）

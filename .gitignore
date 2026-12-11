@@ -43,3 +43,11 @@ scale_samples/
 # 工程闭环本地验收报告与测试日志（临时产物，不提交）
 .dsh-reports/
 .dsh-zhuli/
+
+# OINK / Hugo 文档构建产物与本地缓存
+docs/public/
+docs/resources/
+docs/.hugo_build.lock
+docs/.hugo_cache/
+go.work
+go.work.sum

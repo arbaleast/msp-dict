@@ -1,7 +1,11 @@
-# 开发与构建指南
+---
+title: "开发与构建指南"
+weight: 10
+description: "构建、测试、爬虫与目录结构：本地开发入口"
+---
 
 面向需要自己构建词库、改代码或跑爬虫的人。只想用词库的话，看
-[README](../README.md) 就够了。
+[README](https://github.com/arbaleast/msp-dict/blob/main/README.md) 就够了。
 
 ## 构建与安装
 
@@ -191,7 +195,7 @@ Fetcher 抓取纯词条
 | 300,000 | 外推 ≈ 700 s | **0.855 s** | 2.842 s |
 
 外推按 O(N²) 从 8,000 条的 0.497 s 计算；新实现 20 万条导入 0.55 s、含保存 1.86 s。
-复现方法与原始取证记录见 [Issue #3 诊断报告](archive/ISSUE3_DIAGNOSIS.md)。
+复现方法与原始取证记录见 [Issue #3 诊断报告](archive/issue3-diagnosis.md)。
 
 ## 格式规范
 
@@ -225,16 +229,16 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 词频合并与数据溯源（摘要）
 
-词频合并清洗、B1/A-safe 的权威定义在 **[docs/specs/MERGE.md](specs/MERGE.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/specs/FORMAT.md](specs/FORMAT.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](BUILD.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
+词频合并清洗、B1/A-safe 的权威定义在 **[docs/content/docs/specs/merge.md](specs/merge.md)**；`mschxudp` 字节布局与 Profile 参数在 **[docs/content/docs/format.md](format.md)**；五阶段总览、元数据 Schema 与 Runbook 在 [BUILD.md](build.md)。改 `internal/pipeline/` 先读 MERGE.md，改 `internal/profile/` 或编解码先读 FORMAT.md：
 
 - **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
 - **基础源读音权威（A-safe）**：仅以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音（计入 `merge_stats.dropped_ext_bad_reading`），同时保护纯词频词条与 OOV 词条。
-- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`/`sha256`/`size` 与全局 `updated_at`（已存在且非空文件跳过下载且不写入 manifest）；`msp_full.meta.json`、`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [BUILD.md 第 4 节](BUILD.md#4-产物元数据-schema-与锚点契约)。
+- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`/`sha256`/`size` 与全局 `updated_at`（已存在且非空文件跳过下载且不写入 manifest）；`msp_full.meta.json`、`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [BUILD.md 第 4 节](build.md#4-产物元数据-schema-与锚点契约)。
 
 ## 自动更新流程
 
-GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron（为兼容历史 Actions URL，工作流文件沿用 `.github/workflows/biweekly-build.yml` 命名）；手动触发 `workflow_dispatch` 时默认 `dry_run: true`。详细阶段与本地 Runbook 见 [BUILD.md 第 5 节](BUILD.md#5-本地-15-全链路-runbook-与-ci-映射)：
+GitHub Actions **每月 1 日 04:17 UTC（北京时间 12:17）跑一次**，单条 cron（为兼容历史 Actions URL，工作流文件沿用 `.github/workflows/biweekly-build.yml` 命名）；手动触发 `workflow_dispatch` 时默认 `dry_run: true`。详细阶段与本地 Runbook 见 [BUILD.md 第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)：
 
 ```text
 msp-dict download（33 个词源：31 必选基础源 + 2 扩展源，约 140MB；三镜像回退）
@@ -292,11 +296,11 @@ msp-dict/
 
 ## 相关文档
 
-- [词库构建五阶段流水线规格（状态：已实现）](BUILD.md)
-- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](specs/FORMAT.md)
-- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](specs/MERGE.md)
-- [msp-dict diff 语义对比规格（状态：已实现）](specs/DIFF.md)
-- [msp-dict patch 定制补丁规格（状态：已实现）](specs/PATCH.md)
-- [卡死恢复流程](RECOVERY.md)
-- [Canary 探针测试](specs/CANARY_TESTING.md)
-- [Issue #3 诊断报告](archive/ISSUE3_DIAGNOSIS.md)
+- [词库构建五阶段流水线规格（状态：已实现）](build.md)
+- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01~F21）](format.md)
+- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01~M19）](specs/merge.md)
+- [msp-dict diff 语义对比规格（状态：已实现）](diff.md)
+- [msp-dict patch 定制补丁规格（状态：已实现）](patch.md)
+- [卡死恢复流程](recovery.md)
+- [Canary 探针测试](canary-testing.md)
+- [Issue #3 诊断报告](archive/issue3-diagnosis.md)
