@@ -35,6 +35,7 @@
 | 词库构建五阶段流水线与 Schema | `docs/BUILD.md` | 改动或排查构建前 |
 | `mschxudp` 二进制格式 / Profile / 校验器契约（AC-F01~F21） | `docs/specs/FORMAT.md` | 改编解码、Profile 或格式校验前 |
 | 词源合并 / B1 降级 / A-safe 规则（AC-M01~M19） | `docs/specs/MERGE.md` | 改合并流水线或扩展源规则前 |
+| 跨源词频对齐（B2，**实验通道，默认关闭**） | `docs/specs/B2_RANKING.md` | 改对齐算法或调参前 |
 | 新增或修改测试 | `.trellis/spec/tests/index.md` | 动手前 |
 | 提交信息、命名、错误处理 | `.trellis/spec/guides/conventions.md` | 提交前 |
 | 语义对比（`diff`）规格与验收 | `docs/specs/DIFF.md` | 实施或改动前 |
