@@ -3,74 +3,92 @@
 sections:
   - hero
   - cards
-  - markdown
+  - steps
   - cta
 
 hero:
-  eyebrow: Windows 10/11 微软拼音 · 纯 Go 离线确定性词库
+  eyebrow: Windows 10/11 微软拼音 · 开源扩展词库
   title_lines:
-    - 微软拼音开源词库
-    - 三档与简拼双轨，下载即导入
-  desc: msp-dict 把公开词库清洗为 `mschxudp` 词库，提供 `lite` / `standard` / `full` 三档与 `*-valias.dat` 简拼双轨。构建全程使用 Go 标准库，零运行时机器学习依赖，相同输入逐字节可复现。
-  note: 用户入口直达下载与导入；开发者入口直达五阶段流水线与架构决策。选档口径以 README 为准。
+    - 微软拼音扩展词库
+    - 三档与 V 码别名版，下载即导入
+  desc: >-
+    把公开中文词库整理成微软拼音可直接导入的词库，提供 Lite / Standard / Full 三档及对应的 V 码别名版。
+    Windows 10/11 下载后，用系统「添加或编辑自定义短语」导入即可，不需要安装任何软件。
+  note: 不知道选哪个？先用 Lite。导入会覆盖现有自定义短语，操作前先备份。
   actions:
-    - label: 用户：下载与导入
+    - label: 下载最新词库
+      url: https://github.com/arbaleast/msp-dict/releases/latest
+      icon: fa-solid fa-download
+      style: primary
+    - label: 查看安装教程
       url: docs/guide/quickstart/
       icon: fa-solid fa-book-open
-      style: primary
-    - label: 开发者：构建与架构
-      url: docs/dev/build/
-      icon: fa-solid fa-code
+      style: ghost
+    - label: GitHub 项目
+      url: https://github.com/arbaleast/msp-dict
+      icon: fa-brands fa-github
       style: ghost
 
 cards:
-  eyebrow: 按目的进入
-  title: 用户与开发者，三条直达路径
-  desc: 首屏先按受众分流，再进入硬规格与历史取证。
-  columns: 4
-  link_label: 阅读
+  eyebrow: 先选一个档位
+  title: 三档词库，按输入法环境选
+  desc: 三档只是覆盖面不同，不是版本新旧；不知道选哪个，先选 Lite。
+  columns: 3
+  link_label: 查看教程
   items:
-    - name: 用起来
-      icon: fa-solid fa-circle-play
-      meta: Windows 用户
-      desc: 下载选档、导入微软拼音、确认生效；卡住时看卡死恢复。
+    - name: Lite · 精简稳妥
+      meta: 系统自带微软拼音（传统设置页）
+      desc: >-
+        兼顾日常词条与兼容性。传统设置页会把全部短语一次性展开成列表，Lite 条数少，导入更不容易卡住。
       url: docs/guide/quickstart/
-    - name: 个人词库叠加
-      icon: fa-solid fa-layer-group
-      meta: Windows 用户
-      desc: 用 `msp-dict patch` 把自己的高频词置顶、按黑名单剔除噪音词条。
-      url: docs/guide/custom-patch/
-    - name: 五阶段流水线与 ADR
-      icon: fa-solid fa-screwdriver-wrench
-      meta: 开发者
-      desc: 下载、合并、构建、校验、发布五阶段契约；含纯 Go 零 ML 与逐字节确定性的架构决策。
-      url: docs/dev/decisions/
-    - name: Canary 排序门禁
-      icon: fa-solid fa-shield-halved
-      meta: 开发者
-      desc: Canary 排序量化指标、锚点回归红线与 `*-valias.dat` 双轨验活。
-      url: docs/dev/validate/
+    - name: Standard · 覆盖更广
+      meta: 微软商店新版「中文输入法」App
+      desc: >-
+        覆盖更广并含单字，专业词汇更多；适合不做全量物化的商店新版 App。
+      url: docs/guide/quickstart/
+    - name: Full · 尽可能完整
+      meta: 全量使用 / 存档 / 转换
+      desc: >-
+        尽可能完整收录，适合全量使用、存档或转成其他输入法。
+        **不要在传统设置页导入 Full**，页面可能长时间无响应；卡住时看[故障恢复](/docs/guide/recovery/)。
+      url: docs/guide/recovery/
 
-markdown:
-  eyebrow: 三档与双轨
-  title: 选档口径
-  body: |
-    - `lite`：核心主力档，适合系统自带微软拼音旧版设置页。
-    - `standard`：全能进阶档，覆盖更广，适合商店新版中文输入法应用。
-    - `full`：全量档，供存档或转其他输入法使用。
-    - `*-valias.dat`：简拼双轨变体，在 `ju/qu/xu/yu` 词上派生 `jv/qv/xv/yv` 别名，仅在需要该别名匹配时选用。
-
-    具体词条数与体积以 [README 版本选择](https://github.com/arbaleast/msp-dict#版本选择) 为准，本页只写稳定契约、不写易变数字。
+steps:
+  eyebrow: 上手只要三步
+  title: 下载、导入、确认生效
+  desc: 全程不用命令行，只需要一个 .dat 文件和能打开设置的 Windows。
+  items:
+    - title: 第一步：下载 .dat
+      icon: fa-solid fa-download
+      desc: >-
+        从 [GitHub Releases](https://github.com/arbaleast/msp-dict/releases/latest) 下载一个档位的 .dat 文件，
+        用附件里的 SHA256SUMS 核对文件完整性。
+    - title: 第二步：导入（先备份）
+      icon: fa-solid fa-file-import
+      desc: >-
+        导入会覆盖现有自定义短语，先在输入法设置里备份。
+        认准「添加或编辑自定义短语 → 导入」；不要点「导入自学习词汇」，那要的是另一种格式，会报「文件格式错误或已损坏」。
+        完整路径见[快速上手](/docs/guide/quickstart/)。
+    - title: 第三步：确认生效
+      icon: fa-solid fa-check
+      desc: >-
+        打开记事本切到微软拼音盲打验证。官方 Canary 探针词是 cikutanzhen（出「词库探针已生效」）与
+        zuiweitan（出「词库尾部已生效」）；探针写在独立的 Canary 验证词库里，正式三档不含探针，
+        获取与判读流程见[校验与 Canary](/docs/dev/validate/)。
 
 cta:
-  title: 从第一步开始
-  desc: 用户按快速上手三步完成下载、导入与确认生效；开发者从开发指南进入五阶段流水线。
+  title: 从下载开始
+  desc: 普通用户按上面三步走；想叠加个人词库或自己构建、校验词库的维护者，从下面的入口进入。
   actions:
+    - label: 下载最新词库
+      url: https://github.com/arbaleast/msp-dict/releases/latest
+      icon: fa-solid fa-download
+      style: primary
     - label: 快速上手
       url: docs/guide/quickstart/
       icon: fa-solid fa-book-open
-      style: primary
-    - label: 开发指南
-      url: docs/dev/development/
+      style: ghost
+    - label: 开发与技术
+      url: docs/dev/
       icon: fa-solid fa-code
       style: ghost

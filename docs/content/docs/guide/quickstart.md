@@ -27,7 +27,7 @@ description: 三档词库怎么选、Windows 11/10 怎么导入、怎么确认�
 - 从微软商店装过独立的「中文输入法」App，可以用 `msp_standard.dat` 或 `msp_full.dat`。
 
 > [!NOTE]
-> 随 Release 还发布 `*-valias.dat` 双轨变体（`jv/qv/xv/yv` 别名编码，已转正）。它和上面三档的选法相同，只在你需要这类别名匹配时才用，规则见[格式规格 §3.5](../dev/format.md)。
+> 随 Release 还发布 V 码别名版（`msp_*-valias.dat`）：在 `ju/qu/xu/yu` 编码上派生 `jv/qv/xv/yv` 写法，兼容用 `v` 代 `ü` 的习惯，不是首字母简拼。它和上面三档的选法相同，只在你需要这类 `v` 编码时才选，规则见[格式规格 §3.5](../dev/format.md)。
 
 下载后可以用附件里的 `SHA256SUMS` 校验文件完整性。在文件所在目录打开 PowerShell：
 

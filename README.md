@@ -7,7 +7,7 @@
 **微软拼音开源词库**：把公开词库清洗成 Windows 10/11 微软拼音「用户自定义短语」可直接导入的 `mschxudp` 词库。全程 Go 标准库、零运行时机器学习依赖，相同输入逐字节可复现。
 
 <!-- TAGLINE:START -->
-<p><strong>三档可选</strong> · 简拼双轨 · 下载即导入</p>
+<p><strong>三档可选</strong> · V 码别名版 · 下载即导入</p>
 <!-- TAGLINE:END -->
 
 📥 [下载最新词库](https://github.com/arbaleast/msp-dict/releases/latest) · [快速上手](https://arbaleast.github.io/msp-dict/docs/guide/quickstart/) · [卡死恢复](https://arbaleast.github.io/msp-dict/docs/guide/recovery/) · [开发与技术](https://arbaleast.github.io/msp-dict/docs/dev/) · [反馈问题](https://github.com/arbaleast/msp-dict/issues/new/choose)
@@ -44,7 +44,7 @@
 | `full`（`msp_full.dat`） | 全量档 | 全量存档、转其他输入法 |
 <!-- STATS:END -->
 
-三档各有随 Release 发布的 `*-valias.dat` 简拼双轨变体：在 `ju/qu/xu/yu` 词上额外派生 `jv/qv/xv/yv` 别名，仅在需要该别名匹配时选用；选档口径与上表相同。规则见[格式规格](https://arbaleast.github.io/msp-dict/docs/dev/format/)。
+三档各有随 Release 发布的 V 码别名版（`msp_*-valias.dat`）：把词里 `ju/qu/xu/yu` 的编码派生一份 `jv/qv/xv/yv` 写法，兼容用 `v` 代 `ü` 的输入习惯；这不是首字母简拼，选档口径与上表相同，仅在需要这类 `v` 编码时选用。规则见[格式规格](https://arbaleast.github.io/msp-dict/docs/dev/format/)。
 
 ### 快速开始
 
