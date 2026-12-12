@@ -16,9 +16,28 @@ description: 用自己的词表给官方词库加置顶词、删噪音词，并�
 
 | 需要什么 | 说明 |
 |---|---|
-| 一份官方 `.dat` | 从 Releases 下载，如 `msp_lite.dat`。周期自动发版只包含 `.dat` 与 `SHA256SUMS`，不含 Windows 可执行程序；需从手动发布的版本下载 `msp-dict.exe`，或按 [开发与构建指南](../dev/development.md) 自行编译 |
-| `msp-dict` 可执行文件 | 从手动发布的 Releases 下载 Windows 版 `msp-dict.exe`；或按 [开发与构建指南](../dev/development.md) 用 Go 自行编译 |
+| 一份官方 `.dat` | 从 [Releases](https://github.com/arbaleast/msp-dict/releases/latest) 下载，如 `msp_lite.dat`。周期自动发版只包含 `.dat` 与 `SHA256SUMS` |
+| `msp-dict` 命令 | 从 Go 源码安装或本地编译获得，见下方说明 |
 | 个人词表 | 纯文本，UTF-8 编码，Tab 分隔，见下 |
+
+GitHub Releases 仅分发 `.dat` 词库与 `SHA256SUMS` 校验文件，**不提供预编译的 `msp-dict.exe`**。请从 Go 源码获取命令（`go.mod` 要求 Go 1.26 及以上）：
+
+- **方式一（推荐，`go install`）**：安装 Go 后运行下面的命令，`msp-dict` 会被装到 Go 的 `bin` 目录（确保它已加入 PATH）：
+
+  ```powershell
+  go install github.com/arbaleast/msp-dict/cmd/msp-dict@latest
+  ```
+
+- **方式二（源码编译）**：克隆仓库后本地编译，或用 `go run` 直接运行：
+
+  ```powershell
+  git clone https://github.com/arbaleast/msp-dict.git
+  cd msp-dict
+  go build -o msp-dict.exe ./cmd/msp-dict
+  # 或直接运行：go run ./cmd/msp-dict <子命令>
+  ```
+
+两种方式得到的命令用法相同。下文示例用 `msp-dict` 表示命令；Windows 下若用方式二且未把当前目录加入 PATH，把命令中的 `msp-dict` 换成 `.\msp-dict.exe` 即可。更多构建细节见[开发与构建指南](../dev/development.md)。
 
 ## 第一步：写个人词表
 
@@ -73,13 +92,13 @@ afanggong	阿房宫
 在 PowerShell 里执行（把文件名换成你自己的）：
 
 ```powershell
-.\msp-dict.exe patch .\msp_lite.dat -o .\msp_lite_custom.dat --add .\my_pins.txt
+msp-dict patch .\msp_lite.dat -o .\msp_lite_custom.dat --add .\my_pins.txt
 ```
 
 同时加词和删词：
 
 ```powershell
-.\msp-dict.exe patch .\msp_lite.dat -o .\msp_lite_custom.dat `
+msp-dict patch .\msp_lite.dat -o .\msp_lite_custom.dat `
   --add .\my_pins.txt --add .\my_names.txt --drop .\my_block.txt
 ```
 
@@ -99,7 +118,7 @@ afanggong	阿房宫
 先干跑看一眼：
 
 ```powershell
-.\msp-dict.exe patch .\msp_lite.dat -o .\msp_lite_custom.dat --add .\my_pins.txt --dry-run
+msp-dict patch .\msp_lite.dat -o .\msp_lite_custom.dat --add .\my_pins.txt --dry-run
 ```
 
 ## 第三步：校验产物
@@ -107,7 +126,7 @@ afanggong	阿房宫
 合成完务必跑一次校验，退出码 `0` 才是合法词库：
 
 ```powershell
-.\msp-dict.exe validate .\msp_lite_custom.dat
+msp-dict validate .\msp_lite_custom.dat
 ```
 
 退出码含义如下，想看具体问题加 `--json`：
@@ -127,23 +146,23 @@ afanggong	阿房宫
 
 ```powershell
 # 1) 下载新版 msp_lite.dat，直接对新的基准库重跑同一条 patch 命令
-.\msp-dict.exe patch .\msp_lite.dat -o .\msp_lite_custom.dat --add .\my_pins.txt
+msp-dict patch .\msp_lite.dat -o .\msp_lite_custom.dat --add .\my_pins.txt
 
 # 2) 确认定制真的生效：基准库 vs 定制库的差异
-.\msp-dict.exe diff .\msp_lite.dat .\msp_lite_custom.dat --top 10
+msp-dict diff .\msp_lite.dat .\msp_lite_custom.dat --top 10
 ```
 
 想确认「新版本相比旧版本到底动了哪些词」，就用 `diff` 比两个官方版本：
 
 ```powershell
-.\msp-dict.exe diff .\msp_lite_old.dat .\msp_lite.dat --top 10
+msp-dict diff .\msp_lite_old.dat .\msp_lite.dat --top 10
 ```
 
 输出会给出换血率（`churn_pct`）、同音首位漂移（`rank1_flips`）与前若干条增删样例。
 如果你只想确认「我的定制没被冲掉」，可以加门禁参数让它变成 CI 式的硬检查：
 
 ```powershell
-.\msp-dict.exe diff .\msp_lite_old.dat .\msp_lite.dat --max-churn-pct 5.0
+msp-dict diff .\msp_lite_old.dat .\msp_lite.dat --max-churn-pct 5.0
 ```
 
 超阈值时退出码为 `2`（报告仍会打印），适合放进脚本里当回归闸门。
