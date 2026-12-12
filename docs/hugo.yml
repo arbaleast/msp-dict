@@ -23,6 +23,12 @@ markup:
       attribute:
         block: true
       wrapStandAloneImageWithinParagraph: false
+    extensions:
+      passthrough:
+        enable: true
+        delimiters:
+          block: [['\[', '\]']]
+          inline: [['\(', '\)']]
   highlight:
     noClasses: false
 
