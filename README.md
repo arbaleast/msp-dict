@@ -47,9 +47,9 @@
 
 ## 快速安装（三步）
 
-1. **下载**：从 [Releases](https://github.com/arbaleast/msp-dict/releases/latest) 取一个档位的 `.dat`，用附件里的 `SHA256SUMS` 核对完整性。
+1. **下载**：从 [Releases](https://github.com/arbaleast/msp-dict/releases/latest) 取一个档位的 `.dat`。（可选：用附件里的 `SHA256SUMS` 核对完整性，需要命令行。）
 2. **导入**：先备份现有自定义短语（导入会覆盖），再到微软拼音「词库和自学习 → 添加或编辑自定义短语 → 导入」。别点「导入自学习词汇」——那是另一种格式，会报「文件格式错误或文件已损坏」。
-3. **确认生效**：用官方 Canary 探针验证——盲打 `cikutanzhen` 应出「词库探针已生效」、`zuiweitan` 应出「词库尾部已生效」。探针写在独立的 Canary 验证词库里，正式三档不含探针，获取与判读见[校验与 Canary](https://arbaleast.github.io/msp-dict/docs/dev/validate/)。
+3. **确认生效**：打开记事本切到微软拼音，先关掉云计算候选，盲打 `guipaiqigongbo` 应出「龟派气功波」、`kaiduohaizeituan` 应出「凯多海贼团」——这两词三档共有。若怀疑导入未生效，可改用独立 Canary 验证词库排查，见[校验与 Canary](https://arbaleast.github.io/msp-dict/docs/dev/validate/)。
 
 完整步骤与常见问题见[快速上手](https://arbaleast.github.io/msp-dict/docs/guide/quickstart/)；导入报错、设置页转圈或想撤掉词库，见[导入异常与卡死恢复](https://arbaleast.github.io/msp-dict/docs/guide/recovery/)。哈希校验命令与逐条排障都收在那两页，本页不再重复。
 

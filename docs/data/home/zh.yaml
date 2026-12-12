@@ -1,86 +1,146 @@
 # 文档站首页（OINK v1.9.0 原生 data/home 布局）。
-# sections 是区块出场顺序；只放稳定口径，动态词条数/版本/日期由 README 自动回写维护。
+# sections 是区块出场顺序；面向 Windows 用户，只放稳定口径，
+# 具体版本限制、文件体积及下载入口以「快速上手」为准。
 sections:
   - hero
+  - key: scope
+    type: principles
   - cards
   - steps
+  - key: advanced
+    type: cards
+  - key: trust
+    type: principles
   - cta
 
 hero:
-  eyebrow: Windows 10/11 微软拼音 · 开源扩展词库
+  eyebrow: Windows 10 / 11 · 微软拼音本地词库
   title_lines:
-    - 微软拼音扩展词库
-    - 三档与 V 码别名版，下载即导入
+    - 让微软拼音拥有
+    - 更丰富的本地词库
   desc: >-
-    把公开中文词库整理成微软拼音可直接导入的词库，提供 Lite / Standard / Full 三档及对应的 V 码别名版。
-    Windows 10/11 下载后，用系统「添加或编辑自定义短语」导入即可，不需要安装任何软件。
-  note: 不知道选哪个？先用 Lite。导入会覆盖现有自定义短语，操作前先备份。
+    整合多个公开中文词库，扩展专业词汇、专有名词和长尾词汇覆盖。
+    提供多档词库，支持离线使用与个人定制。
+  note: Windows 10 / 11 · 无需安装额外程序 · 导入后离线使用
   actions:
-    - label: 下载最新词库
+    - label: 下载词库
       url: https://github.com/arbaleast/msp-dict/releases/latest
       icon: fa-solid fa-download
       style: primary
-    - label: 查看安装教程
+    - label: 快速上手
       url: docs/guide/quickstart/
       icon: fa-solid fa-book-open
       style: ghost
-    - label: GitHub 项目
-      url: https://github.com/arbaleast/msp-dict
-      icon: fa-brands fa-github
-      style: ghost
+
+scope:
+  eyebrow: 项目能做什么
+  title: 扩展本地词汇覆盖
+  desc: 把公开中文词库整理成微软拼音能直接用的本地词库，补上日常输入里覆盖不到的部分。
+  columns: 4
+  items:
+    - title: 专业词汇
+      desc: 计算机、财经、科技等领域的术语与表达。
+    - title: 专有名词
+      desc: 人名、地名、作品与角色名称。
+    - title: 长尾词汇
+      desc: 日常系统词库不一定覆盖的词。
+    - title: 个人定制
+      desc: 叠加自己的词条与排序规则。
 
 cards:
-  eyebrow: 先选一个档位
+  eyebrow: 选择版本
   title: 三档词库，按输入法环境选
-  desc: 三档只是覆盖面不同，不是版本新旧；不知道选哪个，先选 Lite。
+  desc: >-
+    三档只是覆盖面不同，不是版本新旧；不知道选哪个，先选 Lite。
+    具体版本限制、文件体积及下载入口以[快速上手](/docs/guide/quickstart/)为准。
   columns: 3
-  link_label: 查看教程
+  link_label: 查看适用环境
   items:
-    - name: Lite · 精简稳妥
-      meta: 系统自带微软拼音（传统设置页）
+    - name: Lite · 推荐首选（约 20 万）
+      meta: 系统自带微软拼音（旧版设置页）
       desc: >-
-        兼顾日常词条与兼容性。传统设置页会把全部短语一次性展开成列表，Lite 条数少，导入更不容易卡住。
+        适合旧版设置页（≤20 万条），日常打字最稳。传统设置页会把全部短语一次性展开成列表，Lite 条数少，导入更不容易卡住。
       url: docs/guide/quickstart/
-    - name: Standard · 覆盖更广
+    - name: Standard（约 79 万）
       meta: 微软商店新版「中文输入法」App
       desc: >-
-        覆盖更广并含单字，专业词汇更多；适合不做全量物化的商店新版 App。
+        覆盖更广并含单字，专业词汇更多；适合商店新版 App。
       url: docs/guide/quickstart/
-    - name: Full · 尽可能完整
+    - name: Full（约 224 万）
       meta: 全量使用 / 存档 / 转换
       desc: >-
-        尽可能完整收录，适合全量使用、存档或转成其他输入法。
-        **不要在传统设置页导入 Full**，页面可能长时间无响应；卡住时看[故障恢复](/docs/guide/recovery/)。
+        全量词库，适合商店新版 App、全量存档或转成其他输入法。
+        **不要在旧版设置页导入 Full**，页面可能长时间无响应；卡住时看[故障恢复](/docs/guide/recovery/)。
       url: docs/guide/recovery/
 
 steps:
   eyebrow: 上手只要三步
-  title: 下载、导入、确认生效
+  title: 下载、导入、验证
   desc: 全程不用命令行，只需要一个 .dat 文件和能打开设置的 Windows。
   items:
     - title: 第一步：下载 .dat
       icon: fa-solid fa-download
       desc: >-
-        从 [GitHub Releases](https://github.com/arbaleast/msp-dict/releases/latest) 下载一个档位的 .dat 文件，
-        用附件里的 SHA256SUMS 核对文件完整性。
+        从 [GitHub Releases](https://github.com/arbaleast/msp-dict/releases/latest) 下载适合自己档位的 .dat 文件。
+        （可选：用附件里的 SHA256SUMS 核对完整性，需要命令行。）
     - title: 第二步：导入（先备份）
       icon: fa-solid fa-file-import
       desc: >-
         导入会覆盖现有自定义短语，先在输入法设置里备份。
-        认准「添加或编辑自定义短语 → 导入」；不要点「导入自学习词汇」，那要的是另一种格式，会报「文件格式错误或已损坏」。
+        在微软拼音的「用户定义的短语」里点「导入」；不要点「导入自学习词汇」，那要的是另一种格式，会报「文件格式错误或已损坏」。
         完整路径见[快速上手](/docs/guide/quickstart/)。
-    - title: 第三步：确认生效
+    - title: 第三步：验证
       icon: fa-solid fa-check
       desc: >-
-        打开记事本切到微软拼音盲打验证。官方 Canary 探针词是 cikutanzhen（出「词库探针已生效」）与
-        zuiweitan（出「词库尾部已生效」）；探针写在独立的 Canary 验证词库里，正式三档不含探针，
-        获取与判读流程见[校验与 Canary](/docs/dev/validate/)。
+        打开记事本切到微软拼音，先关掉云计算候选，盲打 guipaiqigongbo 应出「龟派气功波」、
+        kaiduohaizeituan 应出「凯多海贼团」，两词三档共有。若怀疑导入没生效，可改用
+        独立 Canary 验证词库排查，见[校验与 Canary](/docs/dev/validate/)。
+
+advanced:
+  eyebrow: 不止于下载
+  title: 进阶功能
+  desc: 需要更贴合自己的输入习惯时，再往下看。
+  columns: 3
+  link_label: 了解详情
+  items:
+    - name: V 码别名版
+      meta: msp_*-valias.dat
+      desc: >-
+        在 ju/qu/xu/yu 编码上派生 jv/qv/xv/yv 写法，兼容用 v 代 ü 的习惯；不是首字母简拼。
+      url: docs/dev/format/
+    - name: 个人词库
+      meta: msp-dict patch
+      desc: >-
+        用自己的词条置顶高频词、按黑名单剔除噪音，不改动官方词库。
+      url: docs/guide/custom-patch/
+    - name: 开发者入口
+      meta: 文档区 dev/
+      desc: >-
+        数据来源、构建流水线、校验、ADR 与发布，都在独立文档区。
+      url: docs/dev/
+
+trust:
+  eyebrow: 公开 · 自动 · 可验证
+  title: 透明与可信
+  desc: >-
+    构建代码开源、词库来源与授权公开、词库与发布文件都可校验。
+    技术实现与开发文档位于独立的文档区，不占首页主路径。
+  columns: 4
+  items:
+    - title: 开源构建代码
+      desc: 构建与词库处理代码公开，可自行复现。
+    - title: 公开来源与授权
+      desc: 词库来源清单与授权说明逐项列明。
+    - title: 词库格式校验
+      desc: 每份 .dat 都经过格式与内容校验。
+    - title: 发布文件校验和
+      desc: 每个版本附 SHA256SUMS，可核对下载完整性。
 
 cta:
   title: 从下载开始
-  desc: 普通用户按上面三步走；想叠加个人词库或自己构建、校验词库的维护者，从下面的入口进入。
+  desc: 普通用户按上面三步走；想叠加个人词库或自己构建、校验词库的维护者，从文档区进入。
   actions:
-    - label: 下载最新词库
+    - label: 下载词库
       url: https://github.com/arbaleast/msp-dict/releases/latest
       icon: fa-solid fa-download
       style: primary

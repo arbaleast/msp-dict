@@ -69,8 +69,9 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 
 ## 第三步：确认是否生效
 
-打开记事本，切换到微软拼音，输入 `chuyinweilai`——候选里出现「初音未来」就说明
-词库已经加载。再打一个 `zhongguo`，看看候选位里有没有本项目带进来的词。
+打开记事本切到微软拼音，先关掉云计算候选，盲打 `guipaiqigongbo` 应出「龟派气功波」、
+`kaiduohaizeituan` 应出「凯多海贼团」——这两个长尾专名三档共有，出现即说明词库已加载。
+若怀疑导入未生效，改用独立 Canary 验证词库排查（正式三档不含探针），见 [Canary 探针测试](../dev/validate.md#7-操作手册与排障)。
 
 ### 导入时界面短暂无响应是正常的
 
@@ -84,7 +85,7 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 
 > [!NOTE]- 常见问题折叠
 > **Q：导入后打字没反应？** 确认导入走的是「添加或编辑自定义短语 → 导入」，不是「导入自学习词汇」。后者要的是另一种格式，必然报「文件格式错误或文件已损坏」。
-> **Q：`chuyinweilai` 打不出「初音未来」？** 检查候选页是否翻页——自定义词可能被排在后面；也可换 `zhongguo` 等词确认词库整体是否生效。
+> **Q：`guipaiqigongbo` 打不出「龟派气功波」？** 检查候选页是否翻页——自定义词可能被排在后面；也可换 `kaiduohaizeituan`（凯多海贼团）等三档共有的长尾词确认词库整体是否生效。
 > **Q：能同时导入多个档位吗？** 不建议。三档是同一批词的不同覆盖面，重复导入只会制造重复候选，选一个即可。
 
 ## 接着往下读
