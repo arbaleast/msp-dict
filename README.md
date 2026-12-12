@@ -82,7 +82,7 @@
 
 这些是流水线自动下载并启用的上游；搜狗细胞词库不是自动上游，只有用户自行放入 `.cache/scel/` 时才会被合并阶段读取。
 
-工具代码采用 [MIT 协议](LICENSE)；上游词库各自遵循原作者的协议与再分发条件，本项目只做形态转换、清洗与排序，不改变归属。源清单、镜像回退与合并口径见[词源下载规格](https://arbaleast.github.io/msp-dict/docs/dev/download/)与[合并与排序](https://arbaleast.github.io/msp-dict/docs/dev/merge/)。
+工具代码采用 [MIT 协议](LICENSE)；上游词库各自遵循[原作者的协议与再分发条件](https://arbaleast.github.io/msp-dict/docs/dev/download/#34-许可证与再分发说明)，本项目只做形态转换、清洗与排序，不改变归属。源清单、镜像回退与合并口径见[词源下载规格](https://arbaleast.github.io/msp-dict/docs/dev/download/)与[合并与排序](https://arbaleast.github.io/msp-dict/docs/dev/merge/)。
 
 ---
 

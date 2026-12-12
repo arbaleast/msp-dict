@@ -421,6 +421,29 @@ msp-dict build-releases --with-canary --canary-only
 | `1` | 触发至少一条高频锚点回归红线，失败明细输出至标准错误 |
 | `2` | 参数非法、样本集 Schema 校验失败，或 `.dat` 读取与解析失败 |
 
+### 8.6 排序门禁与 canary-eval
+
+`canary-eval` 是独立评测命令，用示例样本集量化候选 `.dat` 的排序质量，并按高频锚点红线给出门禁结论。指标定义见[评估指标与回归红线](#82-评估指标与回归红线)，退出码见[退出码契约](#85-退出码契约)。
+
+编译后运行，参数如下。
+
+```bash
+go build -o .tmp/canary-eval ./cmd/canary-eval
+.tmp/canary-eval --cand .tmp/dist/msp_standard.dat \
+  --base .tmp/dist_prev/msp_standard.dat --cases testdata/canary_ranking.json
+```
+
+| 参数 | 默认 | 语义 |
+|---|---|---|
+| `--cand` | 必填 | 候选 `.dat` 路径，缺失即以退出码 `2` 中止 |
+| `--base` | 空 | 基线 `.dat` 路径；给出时进入双产物对比，输出 Win/Loss/Tie/Net |
+| `--cases` | `testdata/canary_ranking.json` | 样本集 JSON，Schema 见[样本集 JSON Schema](#83-样本集-json-schema) |
+
+单产物评估省略 `--base`，只输出总体与分组的 Top-1/Top-3/MRR；红线明细逐条写到标准错误，前缀 `[RED-LINE]`，触发任一即退出码 `1`。样本集仓库示例在 `testdata/canary_ranking.json`，后续候选方案的实证对照见 [b2-ranking.md](b2-ranking.md)。
+
+> [!NOTE]
+> `canary-eval` 只评估 `.dat` 的候选位次，不验证 Windows 是否真正加载；实机验活仍走[操作手册](#7-操作手册与排障)的 Canary 闭环。
+
 ---
 
 ## 9. 验收矩阵（AC-V）

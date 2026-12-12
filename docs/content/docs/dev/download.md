@@ -113,6 +113,22 @@ flowchart TD
 | `ext-moegirl.dict.yaml` | `outloudvi/mw2fcitx` | 文件名等于 `moegirl.dict.yaml` | `releases/download/20261024/moegirl.dict.yaml` |
 | `ext-zhwiki.dict.yaml` | `felixonmars/fcitx5-pinyin-zhwiki` | 前缀 `zhwiki-`、后缀 `.dict.yaml` | `releases/download/0.3.1/zhwiki-20261018.dict.yaml` |
 
+### 3.4 许可证与再分发说明
+
+4 个自动上游各自的协议如下，均按上游仓库声明核对，不替上游推断未声明的授权。
+
+| 自动上游 | 协议 | 再分发边界 |
+|---|---|---|
+| [Rime-Frost（白霜拼音）](https://github.com/gaboolic/rime-frost) | GPL-3.0 | 遵循上游 GPL-3.0 条款再分发 |
+| [Rime-Ice（雾凇拼音）](https://github.com/iDvel/rime-ice) | GPL-3.0 | 遵循上游 GPL-3.0 条款再分发 |
+| [mw2fcitx](https://github.com/outloudvi/mw2fcitx) | MIT | 保留上游版权与许可声明 |
+| [fcitx5-pinyin-zhwiki](https://github.com/felixonmars/fcitx5-pinyin-zhwiki) | The Unlicense | 上游已贡献至公有领域，无强制保留条款 |
+
+> [!IMPORTANT]
+> 本项目的 [MIT 协议](https://github.com/arbaleast/msp-dict/blob/main/LICENSE) 只覆盖构建工具代码，不改变上游词库内容的版权归属。词库以形态转换与清洗排序后的形态随 Release 分发，具体授权与再分发条件以上游仓库声明为准；升级上游或新增来源前先核对协议。
+
+搜狗细胞词库不在此表——它不是自动上游，仅在用户自行放入 `.cache/scel/` 时由合并阶段读取，协议遵循该词库来源声明。
+
 ---
 
 ## 4. 镜像回退与重试契约
