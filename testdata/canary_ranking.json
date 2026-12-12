@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "cases": [
+    {"id": "anc-001", "category": "anchor", "pinyin": "zhidao", "expected": "知道", "max_rank": 1},
+    {"id": "anc-002", "category": "anchor", "pinyin": "zhongguo", "expected": "中国"},
+    {"id": "anc-003", "category": "anchor", "pinyin": "yinhang", "expected": "银行", "max_rank": 2},
+    {"id": "adv-001", "category": "adversarial", "pinyin": "moegirl", "expected": "萌娘百科"},
+    {"id": "adv-002", "category": "adversarial", "pinyin": "zhwiki", "expected": "中文维基"},
+    {"id": "adv-003", "category": "adversarial", "pinyin": "tencent", "expected": "腾讯"},
+    {"id": "hic-001", "category": "high_conflict", "pinyin": "jiayi", "expected": "甲乙"},
+    {"id": "hic-002", "category": "high_conflict", "pinyin": "yiyi", "expected": "意义"},
+    {"id": "bnd-001", "category": "boundary", "pinyin": "yinxing", "expected": "银行", "max_rank": 2},
+    {"id": "bnd-002", "category": "boundary", "pinyin": "changsan", "expected": "长三角"}
+  ]
+}

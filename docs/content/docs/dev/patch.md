@@ -15,7 +15,7 @@ aliases: ["/docs/specs/patch/"]
 ### 1.1 定位
 `msp-dict patch` 面向终端用户与自动化流水线，在官方发布的标准 `.dat` 词库（`msp_lite.dat` / `msp_standard.dat` / `msp_full.dat`）之上，以声明式规则叠加**个人置顶词条（Rank 1）**与**黑名单剔除**，生成可直接在 Windows 10/11 微软拼音导入的定制 `.dat` 文件。
 
-典型场景：月度或周期更新官方 Release 后，一条命令无损保留个人高频专有名词、人名地名，并批量剔除抢占候选位的噪音词条或错误多音字读音。
+典型场景：月度或周期更新官方 Release 后，一条命令无损保留个人高频专有名词、人名地名，并批量剔除抢占候选位的噪音词条或错误多音字读音。除个人词库外，`patch` 也天然承接离线生成的**静态冲突覆盖表**（如高频同音冲突桶的离线重排结果），其契约与[后续候选方案与转正门槛](b2-ranking.md)呼应：覆盖表作为叠加输入层，与基础词库的优先级为「drop 先于 add、add 优先级更高、同词同音后写覆盖」，并通过第 3 节的执行流水线保证确定性；该机制与[合并与排序](merge.md)正交解耦，不改变基础词库构建契约，也不向 `merge` 阶段引入新 flag 或外部依赖。
 
 ### 1.2 明确非目标（Non-Goals）
 - **不做汉字自动注音（无内置 G2P）**：`--add` 规则必须显式提供目标拼音，不引入拼音库或外部字典依赖。
@@ -194,7 +194,7 @@ Patch: msp_standard.dat -> msp_standard_patched.dat
 
 ## 5. 性能与内存约束
 
-- **时间复杂度 $O(N + M)$**：其中 $N$ 为基准 `.dat` 词条数（最高约 224 万），$M$ 为 `--add` 与 `--drop` 规则总数。构建 `globalDropSet`（`map[string]struct{}`）、`exactDropSet`（`map[entryKey]struct{}`）、`addMap`（`map[entryKey]addRule`）及 `affectedPinyins`（`map[string]struct{}`）后，仅需对基准切片做单次线性过滤与受影响拼音组的局部重排。
+- **时间复杂度 \(O(N + M)\)**：其中 \(N\) 为基准 `.dat` 词条数（最高约 224 万），\(M\) 为 `--add` 与 `--drop` 规则总数。构建 `globalDropSet`（`map[string]struct{}`）、`exactDropSet`（`map[entryKey]struct{}`）、`addMap`（`map[entryKey]addRule`）及 `affectedPinyins`（`map[string]struct{}`）后，仅需对基准切片做单次线性过滤与受影响拼音组的局部重排。
 - **确定性保证**：所有规则加载、去重、受影响拼音重排及 JSON 输出顺序完全确定，不依赖 Go `map` 随机迭代顺序；同一组输入多次执行产出的 `.dat` 二进制文件与 JSON 报告必须逐字节一致。
 
 ---
