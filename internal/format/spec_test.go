@@ -104,6 +104,9 @@ func TestNormalizeAndValidatePinyinTable(t *testing.T) {
 	}{
 		{"plain", "zhongguo", "zhongguo", true},
 		{"spaces_and_upper", "  Zhong Guo ", "zhongguo", true},
+		{"consecutive_ascii_spaces", "zhong   guo", "zhongguo", true},
+		{"tab_separator_not_folded", "zhong\tguo", "zhong\tguo", false},
+		{"fullwidth_latin_rejected", "ｚｈｏｎｇ", "ｚｈｏｎｇ", false},
 		{"tones_all", "zhōng guó lǚ yóu dà", "zhongguolvyouda", true},
 		{"umlaut_tones", "ǖǘǚǜü", "vvvvv", true},
 		{"apostrophe_separator", "xi'an", "xi'an", true},

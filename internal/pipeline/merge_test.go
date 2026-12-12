@@ -3,6 +3,7 @@ package pipeline
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -563,4 +564,67 @@ func TestAC_M23_ExistingWritableOnlyAndExtWarning(t *testing.T) {
 			t.Fatalf("missing extended YAML must warn, got %q", got)
 		}
 	})
+}
+
+// TestMergeBaseZeroFreqDoesNotOverride locks the strict '>' comparison:
+// Freq=0 from any source must never overwrite an existing positive-frequency
+// record for the same (word, normalized pinyin).
+func TestMergeBaseZeroFreqDoesNotOverride(t *testing.T) {
+	t.Run("zero_then_positive", func(t *testing.T) {
+		merged := MergeBase([][]RawEntry{
+			{{Word: "中国", Pinyin: "zhong guo", Freq: 0}},
+			{{Word: "中国", Pinyin: "zhongguo", Freq: 500}},
+		})
+		if len(merged) != 1 || merged[0].Freq != 500 {
+			t.Fatalf("positive freq must replace leading zero: %+v", merged)
+		}
+	})
+	t.Run("positive_then_zero", func(t *testing.T) {
+		merged := MergeBase([][]RawEntry{
+			{{Word: "中国", Pinyin: "zhong guo", Freq: 500}},
+			{{Word: "中国", Pinyin: "zhongguo", Freq: 0}},
+		})
+		if len(merged) != 1 || merged[0].Freq != 500 {
+			t.Fatalf("later zero must not overwrite positive freq: %+v", merged)
+		}
+	})
+}
+
+// TestMergeBaseAllZeroDeterministicOrder checks that multiple all-zero entries
+// keep a stable order across repeated runs (no Go map iteration randomness),
+// and that the write phase filters Freq<1 while meta counts stay consistent.
+func TestMergeBaseAllZeroDeterministicOrder(t *testing.T) {
+	input := [][]RawEntry{{
+		{Word: "甲词", Pinyin: "jia", Freq: 0},
+		{Word: "乙词", Pinyin: "yi", Freq: 0},
+		{Word: "丙词", Pinyin: "bing", Freq: 0},
+		{Word: "丁词", Pinyin: "ding", Freq: 0},
+	}}
+	var first string
+	for i := 0; i < 20; i++ {
+		merged := MergeBase(input)
+		var b strings.Builder
+		for _, e := range merged {
+			fmt.Fprintf(&b, "%s|%s|%d\n", e.Word, e.Pinyin, e.Freq)
+		}
+		if i == 0 {
+			first = b.String()
+		} else if b.String() != first {
+			t.Fatalf("run %d order differs:\n%s\nwant:\n%s", i, b.String(), first)
+		}
+	}
+	// Write phase: all-zero rows are filtered from msp_full.txt. Test the
+	// writer directly (RunMerge would apply B1 constant-source downgrade first).
+	outDir := t.TempDir()
+	usable, err := writeFullTextAtomic(filepath.Join(outDir, "msp_full.txt"), MergeBase(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if usable != 0 {
+		t.Fatalf("usable=%d, want 0 (all Freq<1)", usable)
+	}
+	raw, _ := os.ReadFile(filepath.Join(outDir, "msp_full.txt"))
+	if strings.Contains(string(raw), "词") {
+		t.Fatalf("zero-freq row leaked into output: %s", raw)
+	}
 }

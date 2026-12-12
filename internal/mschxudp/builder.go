@@ -264,7 +264,9 @@ func (b *Builder) AddFromTextFile(filepath string, opts TextFilterOptions) (int,
 		}
 		pinyin := ""
 		if len(parts) >= 2 {
-			pinyin = strings.ReplaceAll(strings.TrimSpace(parts[1]), " ", "")
+			// Single normalization entry point: lowercase, strip spaces/tones,
+			// and map ü -> v here; prepareEntries normalizes again (idempotent).
+			pinyin = format.NormalizePinyin(parts[1])
 		}
 		freq := 1
 		if len(parts) >= 3 {

@@ -191,6 +191,41 @@ func TestAddFromTextFileQuotasAndFilters(t *testing.T) {
 	}
 }
 
+// TestAddFromTextFileOverlongPinyin verifies the TSV ingestion path normalizes
+// pinyin and drops syllables longer than MaxCodeUnits with an exact counter.
+func TestAddFromTextFileOverlongPinyin(t *testing.T) {
+	dir := t.TempDir()
+	txt := filepath.Join(dir, "in.txt")
+	content := strings.Join([]string{
+		"长音节\t" + strings.Repeat("a", 33) + "\t100\tbase",
+		"正常词\tzhongguo\t100\tbase",
+	}, "\n")
+	if err := os.WriteFile(txt, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := NewBuilder(1700000000, RankModeFrequency)
+	n, err := b.AddFromTextFile(txt, TextFilterOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Selection keeps both rows; overlong pinyin is dropped later in prepareEntries.
+	if n != 2 {
+		t.Fatalf("selected=%d, want 2", n)
+	}
+	// TSV ingestion now uses the single normalization entry point.
+	if len(b.Words) != 2 || b.Words[0].Pinyin != strings.Repeat("a", 33) || b.Words[1].Pinyin != "zhongguo" {
+		t.Fatalf("unexpected words after normalization: %+v", b.Words)
+	}
+	// Build applies the MaxCodeUnits guard: the overlong syllable is dropped.
+	b.Build()
+	if got := b.Stats.Reasons["code_too_long"]; got != 1 {
+		t.Fatalf("code_too_long=%d, want 1", got)
+	}
+	if b.Stats.Accepted != 1 {
+		t.Fatalf("Accepted=%d, want 1", b.Stats.Accepted)
+	}
+}
+
 func TestParserMalformedInputsNoPanic(t *testing.T) {
 	b, _ := NewBuilder(1700000000, RankModeFrequency)
 	b.AddWord("中国", "zhongguo", 1, "base")
