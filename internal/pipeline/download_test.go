@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -168,7 +169,7 @@ func TestDownloadRetryClassification(t *testing.T) {
 			defer srv.Close()
 			var sleeps atomic.Int32
 			dst := filepath.Join(t.TempDir(), "f.txt")
-			err := downloadWithMirrors(srv.Client(), []string{srv.URL + tc.path}, dst, 3, 1<<20, func(time.Duration) { sleeps.Add(1) })
+			_, _, err := downloadWithMirrors(context.Background(), srv.Client(), []string{srv.URL + tc.path}, dst, 3, 1<<20, 30*time.Second, func(time.Duration) { sleeps.Add(1) })
 			if tc.wantErr != (err != nil) {
 				t.Fatalf("err = %v, wantErr=%v", err, tc.wantErr)
 			}
@@ -196,7 +197,7 @@ func TestDownloadRetryClassification(t *testing.T) {
 		}))
 		defer srv.Close()
 		dst := filepath.Join(t.TempDir(), "f.txt")
-		err := downloadWithMirrors(srv.Client(), []string{srv.URL + "/f"}, dst, 3, 1<<20, noSleep)
+		_, _, err := downloadWithMirrors(context.Background(), srv.Client(), []string{srv.URL + "/f"}, dst, 3, 1<<20, 30*time.Second, noSleep)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -218,7 +219,7 @@ func TestDownloadTimeoutRetries(t *testing.T) {
 
 	client := &http.Client{Timeout: 40 * time.Millisecond}
 	dst := filepath.Join(t.TempDir(), "f.txt")
-	err := downloadWithMirrors(client, []string{srv.URL + "/slow"}, dst, 2, 1<<20, noSleep)
+	_, _, err := downloadWithMirrors(context.Background(), client, []string{srv.URL + "/slow"}, dst, 2, 1<<20, 30*time.Second, noSleep)
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
@@ -235,7 +236,7 @@ func TestDownloadMaxBytes(t *testing.T) {
 		}))
 		defer srv.Close()
 		dst := filepath.Join(t.TempDir(), "f.txt")
-		err := downloadAtomic(srv.Client(), srv.URL+"/big", dst, 16)
+		_, _, err := downloadAtomic(context.Background(), srv.Client(), srv.URL+"/big", dst, 16, 30*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "上限") {
 			t.Fatalf("expected size-limit error, got %v", err)
 		}
@@ -255,7 +256,7 @@ func TestDownloadMaxBytes(t *testing.T) {
 		}))
 		defer srv.Close()
 		dst := filepath.Join(t.TempDir(), "f.txt")
-		err := downloadAtomic(srv.Client(), srv.URL+"/chunked", dst, 16)
+		_, _, err := downloadAtomic(context.Background(), srv.Client(), srv.URL+"/chunked", dst, 16, 30*time.Second)
 		if err == nil || !strings.Contains(err.Error(), "超过上限") {
 			t.Fatalf("expected size-limit error, got %v", err)
 		}
@@ -273,7 +274,7 @@ func TestEmptyResponseBodyRejectedAndPartRemoved(t *testing.T) {
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(nil))}, nil
 		}),
 	}
-	if err := downloadAtomic(client, "https://example.com/empty", dst, 1<<20); err == nil {
+	if _, _, err := downloadAtomic(context.Background(), client, "https://example.com/empty", dst, 1<<20, 30*time.Second); err == nil {
 		t.Fatal("expected error for empty body")
 	}
 	if _, err := os.Stat(dst + ".part"); !os.IsNotExist(err) {
@@ -295,7 +296,7 @@ func TestCacheSHA256HitTamperAndMissingRecord(t *testing.T) {
 	client := rewriteClient(srv, 5*time.Second)
 	opts := DownloadOptions{CacheDir: cacheDir, Retries: 1, Client: client, MaxBytes: 1 << 20, Sleep: noSleep}
 
-	if err := DownloadSources(opts); err != nil {
+	if err := DownloadSources(context.Background(), opts); err != nil {
 		t.Fatalf("cold download failed: %v", err)
 	}
 	if calls.Load() == 0 {
@@ -320,7 +321,7 @@ func TestCacheSHA256HitTamperAndMissingRecord(t *testing.T) {
 
 	// Warm cache: SHA matches, zero HTTP calls.
 	calls.Store(0)
-	if err := DownloadSources(opts); err != nil {
+	if err := DownloadSources(context.Background(), opts); err != nil {
 		t.Fatalf("warm run failed: %v", err)
 	}
 	if calls.Load() != 0 {
@@ -331,7 +332,7 @@ func TestCacheSHA256HitTamperAndMissingRecord(t *testing.T) {
 	forced := opts
 	forced.Force = true
 	calls.Store(0)
-	if err := DownloadSources(forced); err != nil {
+	if err := DownloadSources(context.Background(), forced); err != nil {
 		t.Fatalf("force run failed: %v", err)
 	}
 	if calls.Load() == 0 {
@@ -345,7 +346,7 @@ func TestCacheSHA256HitTamperAndMissingRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls.Store(0)
-	if err := DownloadSources(opts); err != nil {
+	if err := DownloadSources(context.Background(), opts); err != nil {
 		t.Fatalf("tamper run failed: %v", err)
 	}
 	if calls.Load() != 1 {
@@ -366,7 +367,7 @@ func TestCacheSHA256HitTamperAndMissingRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls.Store(0)
-	if err := DownloadSources(opts); err != nil {
+	if err := DownloadSources(context.Background(), opts); err != nil {
 		t.Fatalf("missing-record run failed: %v", err)
 	}
 	if calls.Load() != 1 {
@@ -396,7 +397,7 @@ func TestManifestPartialOnBaseFailure(t *testing.T) {
 		MaxBytes: 1 << 20,
 		Sleep:    noSleep,
 	}
-	err := DownloadSources(opts)
+	err := DownloadSources(context.Background(), opts)
 	if err == nil || !strings.Contains(err.Error(), "基础源下载失败") {
 		t.Fatalf("expected base failure, got %v", err)
 	}
@@ -447,10 +448,10 @@ func TestStrictExtVsNonStrictExt(t *testing.T) {
 			Sleep:     noSleep,
 		}
 	}
-	if err := DownloadSources(newOpts(false)); err != nil {
+	if err := DownloadSources(context.Background(), newOpts(false)); err != nil {
 		t.Fatalf("non-strict ext failure must not fail: %v", err)
 	}
-	if err := DownloadSources(newOpts(true)); err == nil {
+	if err := DownloadSources(context.Background(), newOpts(true)); err == nil {
 		t.Fatal("strict-ext must fail")
 	}
 }
@@ -491,7 +492,7 @@ func TestResolveExtendedURLTokenAndRateLimit(t *testing.T) {
 	t.Run("GITHUB_TOKEN", func(t *testing.T) {
 		t.Setenv("GITHUB_TOKEN", "tok-a")
 		t.Setenv("GH_TOKEN", "")
-		if got := resolveExtendedURL(srv.Client(), ext, noSleep); got != srv.URL+"/asset" {
+		if got := resolveExtendedURL(context.Background(), srv.Client(), ext, noSleep); got != srv.URL+"/asset" {
 			t.Fatalf("resolved = %q", got)
 		}
 		if got, _ := auth.Load().(string); got != "Bearer tok-a" {
@@ -502,7 +503,7 @@ func TestResolveExtendedURLTokenAndRateLimit(t *testing.T) {
 	t.Run("GH_TOKEN_fallback", func(t *testing.T) {
 		t.Setenv("GITHUB_TOKEN", "")
 		t.Setenv("GH_TOKEN", "tok-b")
-		_ = resolveExtendedURL(srv.Client(), ext, noSleep)
+		_ = resolveExtendedURL(context.Background(), srv.Client(), ext, noSleep)
 		if got, _ := auth.Load().(string); got != "Bearer tok-b" {
 			t.Fatalf("Authorization = %q", got)
 		}
@@ -512,7 +513,7 @@ func TestResolveExtendedURLTokenAndRateLimit(t *testing.T) {
 		rateLimited.Store(true)
 		rateCall.Store(0)
 		var slept atomic.Int64
-		got := resolveExtendedURL(srv.Client(), ext, func(d time.Duration) {
+		got := resolveExtendedURL(context.Background(), srv.Client(), ext, func(d time.Duration) {
 			rateCall.Add(1)
 			slept.Store(int64(d))
 		})
@@ -544,7 +545,7 @@ func TestDownloadSourcesMirrorFallbackAndNoPart(t *testing.T) {
 	defer srv.Close()
 
 	cacheDir := t.TempDir()
-	err := DownloadSources(DownloadOptions{
+	err := DownloadSources(context.Background(), DownloadOptions{
 		CacheDir: cacheDir,
 		Retries:  1,
 		Client:   rewriteClient(srv, 5*time.Second),

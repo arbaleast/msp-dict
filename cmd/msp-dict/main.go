@@ -3,12 +3,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -857,16 +860,30 @@ func cmdDownload(args []string) int {
 	force := fs.Bool("force", false, "强制重新下载")
 	retries := fs.Int("retries", 3, "重试次数")
 	strictExt := fs.Bool("strict-ext", false, "扩展源失败也视为错误")
-	timeout := fs.Duration("timeout", 60*time.Second, "单请求总超时")
+	timeout := fs.Duration("timeout", 5*time.Minute, "单请求总超时")
+	idleTimeout := fs.Duration("idle-timeout", 30*time.Second, "响应体读取空闲超时")
+	concurrency := fs.Int("concurrency", 4, "进程内下载并发度（<=0 非法，1 等价串行）")
 	if err := parseMixedFlags(fs, args); err != nil {
 		return 2
 	}
-	if err := pipeline.DownloadSources(pipeline.DownloadOptions{
-		CacheDir:  *cacheDir,
-		Force:     *force,
-		Retries:   *retries,
-		StrictExt: *strictExt,
-		Timeout:   *timeout,
+	if *concurrency <= 0 {
+		fmt.Fprintf(os.Stderr, "--concurrency 必须大于 0，实际为 %d\n", *concurrency)
+		return 2
+	}
+	if *idleTimeout <= 0 {
+		fmt.Fprintf(os.Stderr, "--idle-timeout 必须大于 0，实际为 %v\n", *idleTimeout)
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := pipeline.DownloadSources(ctx, pipeline.DownloadOptions{
+		CacheDir:    *cacheDir,
+		Force:       *force,
+		Retries:     *retries,
+		StrictExt:   *strictExt,
+		Timeout:     *timeout,
+		IdleTimeout: *idleTimeout,
+		Concurrency: *concurrency,
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "下载失败: %v\n", err)
 		return 1

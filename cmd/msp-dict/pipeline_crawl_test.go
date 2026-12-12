@@ -111,6 +111,13 @@ func TestCLIDownloadAndCrawlOfflineBranches(t *testing.T) {
 	if code, _, _ := captureRun(t, "download", "--bad-flag"); code != 2 {
 		t.Errorf("download bad flag = %d, want 2", code)
 	}
+	// AC-D13: --idle-timeout <= 0 and --concurrency <= 0 -> exit 2
+	if code, _, errOut := captureRun(t, "download", "--idle-timeout=0"); code != 2 || !strings.Contains(errOut, "idle-timeout") {
+		t.Errorf("download --idle-timeout=0: code=%d err=%s", code, errOut)
+	}
+	if code, _, errOut := captureRun(t, "download", "--concurrency=0"); code != 2 || !strings.Contains(errOut, "concurrency") {
+		t.Errorf("download --concurrency=0: code=%d err=%s", code, errOut)
+	}
 
 	// crawl top-level help & unknown subcommand
 	if code, out, _ := captureRun(t, "crawl"); code != 0 || !strings.Contains(out, "子命令:") {

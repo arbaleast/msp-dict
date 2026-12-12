@@ -3,6 +3,7 @@
 package pipeline
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,11 +13,13 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -90,11 +93,14 @@ var ExtendedSources = []ExtendedSource{
 }
 
 const (
-	defaultTimeout  = 60 * time.Second
-	defaultRetries  = 3
-	defaultMaxBytes = int64(128 << 20)
-	maxRedirects    = 5
-	manifestFormat  = "msp-dict-cache-manifest/1"
+	defaultTimeout          = 5 * time.Minute
+	defaultIdleTimeout      = 30 * time.Second
+	defaultRetries          = 3
+	defaultConcurrency      = 4
+	defaultDegradeThreshold = 2
+	defaultMaxBytes         = int64(128 << 20)
+	maxRedirects            = 5
+	manifestFormat          = "msp-dict-cache-manifest/1"
 )
 
 // githubAPIBase is a variable so offline tests can point it at httptest.Server.
@@ -103,7 +109,12 @@ var githubAPIBase = "https://api.github.com"
 // warnWriter is swapped in tests to keep warning output out of test logs.
 var warnWriter io.Writer = os.Stderr
 
+// warnMu serializes concurrent warning lines so goroutines cannot interleave them.
+var warnMu sync.Mutex
+
 func warnf(format string, args ...any) {
+	warnMu.Lock()
+	defer warnMu.Unlock()
 	fmt.Fprintf(warnWriter, format, args...)
 }
 
@@ -161,19 +172,50 @@ type cacheManifest struct {
 
 // DownloadOptions configures DownloadSources.
 type DownloadOptions struct {
-	CacheDir  string
-	Force     bool
-	Retries   int
-	StrictExt bool
-	Timeout   time.Duration
-	MaxBytes  int64
-	Client    *http.Client
+	CacheDir    string
+	Force       bool
+	Retries     int
+	StrictExt   bool
+	Timeout     time.Duration
+	IdleTimeout time.Duration
+	MaxBytes    int64
+	Concurrency int
+	Client      *http.Client
 	// Sleep is injectable so tests never wait on real backoff.
 	Sleep func(time.Duration)
+
+	// Test seams: nil means use the package-level source lists. These let
+	// offline tests drive a custom source set without touching production data.
+	testBaseFiles  []SourceFile
+	testBaseChains [][]string
+}
+
+// sourceResult is the preallocated slot for one source task. A worker writes
+// only its own slot; the main goroutine aggregates slots in original order.
+type sourceResult struct {
+	filename string
+	url      string
+	rec      manifestFile
+	ok       bool
+	failed   bool
+	errText  string
+}
+
+type sourceTask struct {
+	filename string
+	primary  string
+	urls     []string
+	isExt    bool
+	ext      *ExtendedSource // non-nil only for extended sources; API resolved lazily
 }
 
 // DownloadSources fetches base and extended sources into opts.CacheDir with atomic .part writes.
-func DownloadSources(opts DownloadOptions) error {
+// ctx cancels all in-flight requests on interrupt; cancellation is never treated
+// as a mirror failure and never produces an incomplete manifest.
+func DownloadSources(ctx context.Context, opts DownloadOptions) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if opts.CacheDir == "" {
 		opts.CacheDir = ".cache"
 	}
@@ -182,6 +224,9 @@ func DownloadSources(opts DownloadOptions) error {
 	}
 	if opts.Timeout <= 0 {
 		opts.Timeout = defaultTimeout
+	}
+	if opts.IdleTimeout <= 0 {
+		opts.IdleTimeout = defaultIdleTimeout
 	}
 	if opts.MaxBytes <= 0 {
 		opts.MaxBytes = defaultMaxBytes
@@ -192,6 +237,12 @@ func DownloadSources(opts DownloadOptions) error {
 	if opts.Client == nil {
 		opts.Client = newHTTPClient(opts.Timeout)
 	}
+	if opts.Concurrency == 0 {
+		opts.Concurrency = defaultConcurrency
+	}
+	if opts.Concurrency < 0 {
+		return fmt.Errorf("--concurrency 必须大于 0，实际为 %d", opts.Concurrency)
+	}
 	if err := os.MkdirAll(opts.CacheDir, 0o755); err != nil {
 		return err
 	}
@@ -201,50 +252,57 @@ func DownloadSources(opts DownloadOptions) error {
 		manifest.Files = make(map[string]manifestFile)
 	}
 
-	var baseFailures, extFailures []string
-	downloaded := 0
-
-	for _, sf := range BaseFiles {
-		dst := filepath.Join(opts.CacheDir, sf.Filename)
-		if !opts.Force {
-			if rec, ok := manifest.Files[sf.Filename]; ok && cacheMatches(dst, sf.Filename, rec) {
-				continue
-			}
+	tasks := buildSourceTasks(opts)
+	results := make([]sourceResult, len(tasks))
+	health := newMirrorHealth(defaultDegradeThreshold)
+	sem := make(chan struct{}, opts.Concurrency)
+	var wg sync.WaitGroup
+	// Large files are dispatched first to avoid tail-end single-file idling;
+	// each task keeps its original index so results[] and the aggregated
+	// manifest/error list stay in original source order.
+	for _, idx := range dispatchOrder(tasks) {
+		if ctx.Err() != nil {
+			break
 		}
-		if err := downloadWithMirrors(opts.Client, MirrorURLs(sf.URL), dst, opts.Retries, opts.MaxBytes, opts.Sleep); err != nil {
-			baseFailures = append(baseFailures, fmt.Sprintf("%s: %v", sf.Filename, err))
-			continue
-		}
-		if rec, err := digestRecord(dst, sf.URL, ""); err == nil {
-			manifest.Files[sf.Filename] = rec
-			downloaded++
-		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func(i int, task sourceTask) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			results[i] = fetchSource(ctx, task, opts, manifest, health)
+		}(idx, tasks[idx])
+	}
+	wg.Wait()
+	if ctx.Err() != nil {
+		// Cancellation must not produce an incomplete manifest, and cancelled
+		// workers never count as mirror failures.
+		return ctx.Err()
 	}
 
-	for _, ext := range ExtendedSources {
-		dst := filepath.Join(opts.CacheDir, ext.Filename)
-		if !opts.Force {
-			if rec, ok := manifest.Files[ext.Filename]; ok && cacheMatches(dst, ext.Filename, rec) {
-				continue
-			}
-		}
-		url := resolveExtendedURL(opts.Client, ext, opts.Sleep)
-		chain := []string{url}
-		if url != ext.FallbackURL {
-			chain = append(chain, ext.FallbackURL)
-		}
-		if err := downloadWithMirrors(opts.Client, chain, dst, opts.Retries, opts.MaxBytes, opts.Sleep); err != nil {
-			if opts.StrictExt {
-				extFailures = append(extFailures, fmt.Sprintf("%s: %v", ext.Filename, err))
-				continue
-			}
-			warnf("Warning: 扩展源 %s 下载失败（已降级跳过）: %v\n", ext.Filename, err)
+	// Aggregate strictly in original source order: deterministic manifest entries
+	// and error text, with no lock on the shared manifest during downloads.
+	var baseFailures, extFailures []string
+	downloaded := 0
+	for i, task := range tasks {
+		r := results[i]
+		if r.ok {
+			manifest.Files[r.filename] = r.rec
+			downloaded++
 			continue
 		}
-		if rec, err := digestRecord(dst, url, "extended"); err == nil {
-			manifest.Files[ext.Filename] = rec
-			downloaded++
+		if !r.failed {
+			continue
 		}
+		line := fmt.Sprintf("%s: %s", r.filename, r.errText)
+		if task.isExt {
+			if opts.StrictExt {
+				extFailures = append(extFailures, line)
+			} else {
+				warnf("Warning: 扩展源 %s 下载失败（已降级跳过）: %s\n", r.filename, r.errText)
+			}
+			continue
+		}
+		baseFailures = append(baseFailures, line)
 	}
 
 	if downloaded > 0 {
@@ -256,6 +314,9 @@ func DownloadSources(opts DownloadOptions) error {
 		}
 	}
 
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if len(baseFailures) > 0 {
 		return fmt.Errorf("基础源下载失败 (%d 个):\n  %s", len(baseFailures), strings.Join(baseFailures, "\n  "))
 	}
@@ -263,6 +324,92 @@ func DownloadSources(opts DownloadOptions) error {
 		return fmt.Errorf("扩展源下载失败（--strict-ext）: %s", strings.Join(extFailures, "\n  "))
 	}
 	return nil
+}
+
+// buildSourceTasks resolves the primary URL for each source up front and keeps
+// the original ordering, which is the contract for result aggregation.
+func buildSourceTasks(opts DownloadOptions) []sourceTask {
+	baseFiles := opts.testBaseFiles
+	if baseFiles == nil {
+		baseFiles = BaseFiles
+	}
+	tasks := make([]sourceTask, 0, len(baseFiles)+len(ExtendedSources))
+	for i, sf := range baseFiles {
+		chain := MirrorURLs(sf.URL)
+		if opts.testBaseChains != nil && i < len(opts.testBaseChains) && len(opts.testBaseChains[i]) > 0 {
+			chain = opts.testBaseChains[i]
+		}
+		tasks = append(tasks, sourceTask{filename: sf.Filename, primary: sf.URL, urls: chain})
+	}
+	for i := range ExtendedSources {
+		ext := &ExtendedSources[i]
+		// The GitHub API lookup is deferred to fetchSource so a warm cache hit
+		// makes zero network calls (preserves the AC-D5 warm-cache contract).
+		tasks = append(tasks, sourceTask{filename: ext.Filename, primary: ext.FallbackURL, isExt: true, ext: ext})
+	}
+	return tasks
+}
+
+// largeFiles are started first so the slowest downloads overlap with the rest.
+var largeFiles = map[string]bool{
+	"ext-zhwiki.dict.yaml": true,
+	"rime-ice_tencent.txt": true,
+	"rime-ice_base.txt":    true,
+}
+
+// dispatchOrder returns task indices with known large files first, preserving
+// the original relative order inside both groups.
+func dispatchOrder(tasks []sourceTask) []int {
+	order := make([]int, 0, len(tasks))
+	for i, t := range tasks {
+		if largeFiles[t.filename] {
+			order = append(order, i)
+		}
+	}
+	for i, t := range tasks {
+		if !largeFiles[t.filename] {
+			order = append(order, i)
+		}
+	}
+	return order
+}
+
+// fetchSource downloads (or cache-hits) one source and writes only its result slot.
+func fetchSource(ctx context.Context, task sourceTask, opts DownloadOptions, manifest cacheManifest, health *MirrorHealth) sourceResult {
+	dst := filepath.Join(opts.CacheDir, task.filename)
+	if !opts.Force {
+		if rec, ok := manifest.Files[task.filename]; ok && cacheMatches(dst, task.filename, rec) {
+			return sourceResult{filename: task.filename}
+		}
+	}
+	urls := task.urls
+	primary := task.primary
+	if task.isExt && task.ext != nil {
+		primary = resolveExtendedURL(ctx, opts.Client, *task.ext, opts.Sleep)
+		urls = []string{primary}
+		if primary != task.ext.FallbackURL {
+			urls = append(urls, task.ext.FallbackURL)
+		}
+	}
+	if ctx.Err() != nil {
+		return sourceResult{filename: task.filename, failed: true, errText: ctx.Err().Error()}
+	}
+	size, sha, err := downloadWithMirrors(ctx, opts.Client, urls, dst, opts.Retries, opts.MaxBytes, opts.IdleTimeout, opts.Sleep, health)
+	if err != nil {
+		if ctx.Err() != nil {
+			return sourceResult{filename: task.filename, failed: true, errText: ctx.Err().Error()}
+		}
+		return sourceResult{filename: task.filename, failed: true, errText: err.Error()}
+	}
+	kind := ""
+	if task.isExt {
+		kind = "extended"
+	}
+	return sourceResult{
+		filename: task.filename,
+		ok:       true,
+		rec:      manifestFile{URL: primary, SHA256: sha, Size: size, Kind: kind},
+	}
 }
 
 // newHTTPClient builds an explicit client with per-phase timeouts and a redirect cap.
@@ -294,12 +441,12 @@ func newHTTPClient(timeout time.Duration) *http.Client {
 	}
 }
 
-func resolveExtendedURL(client *http.Client, ext ExtendedSource, sleep func(time.Duration)) string {
+func resolveExtendedURL(ctx context.Context, client *http.Client, ext ExtendedSource, sleep func(time.Duration)) string {
 	if sleep == nil {
 		sleep = time.Sleep
 	}
 	api := strings.TrimRight(githubAPIBase, "/") + "/repos/" + ext.Repo + "/releases/latest"
-	req, err := http.NewRequest(http.MethodGet, api, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, api, nil)
 	if err != nil {
 		return ext.FallbackURL
 	}
@@ -356,11 +503,12 @@ func githubToken() string {
 
 // fetchError classifies one URL attempt so the retry loop can stop retrying deterministic failures.
 type fetchError struct {
-	url       string
-	status    int
-	message   string
-	err       error
-	retryable bool
+	url         string
+	status      int
+	message     string
+	err         error
+	retryable   bool
+	rateLimited bool
 }
 
 func (e *fetchError) Error() string {
@@ -386,9 +534,111 @@ func shouldRetry(err error) bool {
 	return false
 }
 
-func downloadWithMirrors(client *http.Client, urls []string, dst string, retries int, maxBytes int64, sleep func(time.Duration)) error {
+// MirrorHealth tracks consecutive failures per mirror Host across sources.
+// A degraded Host is moved to the tail of a mirror chain, never removed.
+type MirrorHealth struct {
+	mu        sync.Mutex
+	fails     map[string]int
+	threshold int
+}
+
+func newMirrorHealth(threshold int) *MirrorHealth {
+	if threshold <= 0 {
+		threshold = defaultDegradeThreshold
+	}
+	return &MirrorHealth{fails: make(map[string]int), threshold: threshold}
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return raw
+	}
+	return u.Host
+}
+
+// order stably reorders a mirror chain: healthy hosts first, degraded hosts
+// appended to the tail as a fallback. The relative order inside each group is
+// preserved, so the original chain stays deterministic.
+func (h *MirrorHealth) order(urls []string) []string {
+	if h == nil || len(urls) < 2 {
+		return urls
+	}
+	h.mu.Lock()
+	healthy := make([]string, 0, len(urls))
+	degraded := make([]string, 0, len(urls))
+	for _, u := range urls {
+		if h.fails[hostOf(u)] >= h.threshold {
+			degraded = append(degraded, u)
+		} else {
+			healthy = append(healthy, u)
+		}
+	}
+	h.mu.Unlock()
+	if len(degraded) == 0 {
+		return urls
+	}
+	out := make([]string, 0, len(urls))
+	out = append(out, healthy...)
+	out = append(out, degraded...)
+	return out
+}
+
+// noteFailure increments a Host's consecutive failure count only for errors
+// that indicate a sick mirror. Deterministic 4xx never damages a Host's rank.
+func (h *MirrorHealth) noteFailure(u string, err error) {
+	if h == nil {
+		return
+	}
+	var fe *fetchError
+	if !errors.As(err, &fe) || !countsForHostDegrade(fe) {
+		return
+	}
+	host := hostOf(u)
+	h.mu.Lock()
+	h.fails[host]++
+	h.mu.Unlock()
+}
+
+// noteSuccess clears a Host's failure count on any 2xx response.
+func (h *MirrorHealth) noteSuccess(u string) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	delete(h.fails, hostOf(u))
+	h.mu.Unlock()
+}
+
+func (h *MirrorHealth) failureCount(host string) int {
+	if h == nil {
+		return 0
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.fails[host]
+}
+
+func countsForHostDegrade(fe *fetchError) bool {
+	if fe.status != 0 {
+		return fe.status >= 500 || fe.status == http.StatusTooManyRequests ||
+			(fe.status == http.StatusForbidden && fe.rateLimited)
+	}
+	return fe.err != nil && fe.retryable
+}
+
+// downloadWithMirrors tries each mirror across retries. On success it returns
+// the byte count and streaming SHA-256 hex produced while writing the .part.
+func downloadWithMirrors(ctx context.Context, client *http.Client, urls []string, dst string, retries int, maxBytes int64, idleTimeout time.Duration, sleep func(time.Duration), healths ...*MirrorHealth) (int64, string, error) {
+	var health *MirrorHealth
+	if len(healths) > 0 {
+		health = healths[0]
+	}
 	if retries <= 0 {
 		retries = defaultRetries
+	}
+	if idleTimeout <= 0 {
+		idleTimeout = defaultIdleTimeout
 	}
 	if sleep == nil {
 		sleep = time.Sleep
@@ -398,8 +648,15 @@ func downloadWithMirrors(client *http.Client, urls []string, dst string, retries
 	order := make([]string, 0, len(urls))
 
 	for round := 1; round <= retries; round++ {
+		if ctx.Err() != nil {
+			return 0, "", ctx.Err()
+		}
+		chain := health.order(urls)
 		attempted := false
-		for _, u := range urls {
+		for _, u := range chain {
+			if ctx.Err() != nil {
+				return 0, "", ctx.Err()
+			}
 			if u == "" || dead[u] {
 				continue
 			}
@@ -407,12 +664,18 @@ func downloadWithMirrors(client *http.Client, urls []string, dst string, retries
 			if _, ok := last[u]; !ok {
 				order = append(order, u)
 			}
-			err := downloadAtomic(client, u, dst, maxBytes)
+			size, sha, err := downloadAtomic(ctx, client, u, dst, maxBytes, idleTimeout)
 			if err == nil {
-				return nil
+				health.noteSuccess(u)
+				return size, sha, nil
+			}
+			if ctx.Err() != nil {
+				// Cancellation is not a mirror failure: no health penalty, no retry.
+				return 0, "", ctx.Err()
 			}
 			last[u] = err
 			warnf("Warning: %s 镜像失败 %s — %v\n", filepath.Base(dst), u, err)
+			health.noteFailure(u, err)
 			if !shouldRetry(err) {
 				dead[u] = true
 			}
@@ -431,7 +694,12 @@ func downloadWithMirrors(client *http.Client, urls []string, dst string, retries
 			break
 		}
 		if round < retries {
-			sleep(backoffDelay(round))
+			select {
+			case <-ctx.Done():
+				return 0, "", ctx.Err()
+			default:
+				sleep(backoffDelay(round))
+			}
 		}
 	}
 
@@ -439,7 +707,7 @@ func downloadWithMirrors(client *http.Client, urls []string, dst string, retries
 	for _, u := range order {
 		parts = append(parts, fmt.Sprintf("%s: %v", u, last[u]))
 	}
-	return fmt.Errorf("全部镜像失败: %s", strings.Join(parts, "; "))
+	return 0, "", fmt.Errorf("全部镜像失败: %s", strings.Join(parts, "; "))
 }
 
 // backoffDelay returns exponential backoff (1s, 2s, 4s...) capped at 30s with ±20% jitter.
@@ -458,60 +726,110 @@ func backoffDelay(round int) time.Duration {
 	return time.Duration(float64(delay) * jitter)
 }
 
-func downloadAtomic(client *http.Client, url, dst string, maxBytes int64) error {
+// downloadAtomic streams a response into a same-directory .part file while
+// computing SHA-256 in the same pass. It returns (size, sha256Hex, error) so the
+// caller does not need a second os.Open after rename.
+func downloadAtomic(ctx context.Context, client *http.Client, url, dst string, maxBytes int64, idleTimeout time.Duration) (int64, string, error) {
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxBytes
 	}
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if idleTimeout <= 0 {
+		idleTimeout = defaultIdleTimeout
+	}
+	// A per-request derived context drives the idle timeout; cancelling it only
+	// aborts this body read (and its .part), never the shared resp.Body close.
+	reqCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, url, nil)
 	if err != nil {
-		return &fetchError{url: url, err: err, retryable: false}
+		return 0, "", &fetchError{url: url, err: err, retryable: false}
 	}
 	req.Header.Set("User-Agent", "msp-dict-build")
 	resp, err := client.Do(req)
 	if err != nil {
-		return &fetchError{url: url, err: err, retryable: !isRedirectError(err)}
+		if ctx.Err() != nil {
+			return 0, "", ctx.Err()
+		}
+		return 0, "", &fetchError{url: url, err: err, retryable: !isRedirectError(err)}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		status := resp.StatusCode
-		return &fetchError{
-			url:       url,
-			status:    status,
-			retryable: status == http.StatusTooManyRequests || status >= 500,
+		rateLimited := false
+		if status == http.StatusForbidden || status == http.StatusTooManyRequests {
+			rateLimited = strings.TrimSpace(resp.Header.Get("Retry-After")) != "" ||
+				strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining")) == "0"
+		}
+		return 0, "", &fetchError{
+			url:         url,
+			status:      status,
+			rateLimited: rateLimited,
+			retryable:   status >= 500 || status == http.StatusTooManyRequests || (status == http.StatusForbidden && rateLimited),
 		}
 	}
 	if resp.ContentLength > maxBytes {
-		return &fetchError{url: url, message: fmt.Sprintf("响应体 %d 字节超过上限 %d", resp.ContentLength, maxBytes), retryable: false}
+		return 0, "", &fetchError{url: url, message: fmt.Sprintf("响应体 %d 字节超过上限 %d", resp.ContentLength, maxBytes), retryable: false}
 	}
 
 	part := dst + ".part"
 	f, err := os.Create(part)
 	if err != nil {
-		return err
+		return 0, "", err
 	}
-	n, copyErr := io.Copy(f, io.LimitReader(resp.Body, maxBytes+1))
+	h := sha256.New()
+	// idleReader resets a timer on every successful Read; if no byte arrives
+	// within idleTimeout it cancels reqCtx, which aborts the in-flight body read.
+	timer := time.AfterFunc(idleTimeout, cancel)
+	lr := &idleReader{ctx: reqCtx, r: io.LimitReader(resp.Body, maxBytes+1), timer: timer, timeout: idleTimeout}
+	n, copyErr := io.Copy(io.MultiWriter(f, h), lr)
+	timer.Stop()
 	closeErr := f.Close()
 	if copyErr != nil {
 		_ = os.Remove(part)
-		return &fetchError{url: url, err: copyErr, retryable: true}
+		if ctx.Err() != nil {
+			return 0, "", ctx.Err()
+		}
+		if reqCtx.Err() != nil {
+			// The idle timer cancelled this request's context.
+			return 0, "", &fetchError{url: url, message: "响应体读取空闲超时", retryable: true}
+		}
+		return 0, "", &fetchError{url: url, err: copyErr, retryable: true}
 	}
 	if closeErr != nil {
 		_ = os.Remove(part)
-		return &fetchError{url: url, err: closeErr, retryable: false}
+		return 0, "", &fetchError{url: url, err: closeErr, retryable: false}
 	}
 	if n > maxBytes {
 		_ = os.Remove(part)
-		return &fetchError{url: url, message: fmt.Sprintf("响应体超过上限 %d 字节", maxBytes), retryable: false}
+		return 0, "", &fetchError{url: url, message: fmt.Sprintf("响应体超过上限 %d 字节", maxBytes), retryable: false}
 	}
 	if n == 0 {
 		_ = os.Remove(part)
-		return &fetchError{url: url, message: "empty response", retryable: true}
+		return 0, "", &fetchError{url: url, message: "empty response", retryable: true}
 	}
 	if err := os.Rename(part, dst); err != nil {
 		_ = os.Remove(part)
-		return &fetchError{url: url, err: err, retryable: false}
+		return 0, "", &fetchError{url: url, err: err, retryable: false}
 	}
-	return nil
+	return n, hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// idleReader wraps a reader with an idle timeout. Every successful read that
+// returns bytes resets the timer; if no byte arrives within the timeout the
+// supplied context is cancelled, which aborts the in-flight body read.
+type idleReader struct {
+	ctx     context.Context
+	r       io.Reader
+	timer   *time.Timer
+	timeout time.Duration
+}
+
+func (ir *idleReader) Read(p []byte) (int, error) {
+	n, err := ir.r.Read(p)
+	if n > 0 {
+		ir.timer.Reset(ir.timeout)
+	}
+	return n, err
 }
 
 func isRedirectError(err error) bool {

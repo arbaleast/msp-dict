@@ -45,7 +45,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 | 子命令 | 完整 Flag 与默认值 | 退出码约定 |
 |---|---|---|
-| `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false`、`--timeout 60s` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误 |
+| `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false`、`--timeout 5m`、`--idle-timeout 30s`、`--concurrency 4` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误（含 `--concurrency <= 0`、`--idle-timeout <= 0`） |
 | `merge` | `--cache .cache`、`--output .tmp`、`--changelog .tmp/merge_changelog.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [B2 频次对齐实验](b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
 | `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false`、`--v-alias=false`、`--file-suffix ""` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误；`--file-suffix` 用于变体产物命名（如 `-valias`） |
 | `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`）、`--v-alias=false`、`--max-total-entries -1` | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
@@ -352,7 +352,7 @@ done
 | `AC-B23` (S3) | CLI 文档参数与 `main.go` 对齐（含 BOM 剥离） | ✅ 文档已对齐；`builder.go` 首行剥离 BOM |
 | `AC-B24` (S3) | `full` 档 Canary 显式拒绝 | ✅ `releases.go` 返回明确错误；`pipeline_crawl_test.go` |
 
-> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；目标契约与完整验收矩阵以 [阶段 1 下载规格](download.md) 的 `AC-D1`~`AC-D11` 为准。阶段 3 的 `AC-B19`~`AC-B24` 均已落地，构建字段级契约见 [format.md](format.md)。
+> 阶段 1 的 `AC-B01`~`AC-B04` 锁定现行实现行为；完整验收矩阵以 [阶段 1 下载规格](download.md) 的 `AC-D1`~`AC-D13` 为准；阶段 3 的 `AC-B19`~`AC-B24` 均已落地，构建字段级契约见 [format.md](format.md)。
 
 ### 6.2 回归门禁与联动清单
 

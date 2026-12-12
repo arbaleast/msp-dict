@@ -2,12 +2,12 @@
 title: "词源下载规格"
 linkTitle: "词源下载"
 weight: 50
-description: "源清单、镜像回退、HTTP 健壮性、缓存校验与原子写盘契约（AC-D1~D11）"
+description: "源清单、镜像回退、HTTP 健壮性、缓存校验、原子写盘、并发池与调度超时契约（AC-D1~D13）"
 aliases: ["/docs/specs/download/"]
 ---
 
-> 状态：**已实现** — `internal/pipeline/download.go` 覆盖 33 个配置源、三镜像回退、显式 Transport 与 `--timeout`、响应体上限、重试分类与逐镜像告警、GitHub Token/限流处理、SHA256 缓存校验、`.part` 与清单原子写、`partial` 标记；AC-D1~D11 全部满足，测试见 `download_test.go`。
-> 本文是阶段 1 的唯一硬规格，[build.md](../dev/build.md) 只保留摘要。
+> 状态：**AC-D1~D13 全部满足** — `internal/pipeline/download.go` 覆盖 33 个配置源、三镜像回退、显式 Transport 与 `--timeout`、响应体上限、重试分类与逐镜像告警、GitHub Token/限流处理、流式 SHA256 与缓存校验、`.part` 与清单原子写、`partial` 标记，以及进程内并发池（`--concurrency`）与 Host 级软降级；测试见 `download_test.go` 与 `download_ac12_test.go`。大文件优先调度、空闲超时与信号优雅取消（AC-D13）均已落地；测试见 `download_test.go`、`download_ac12_test.go` 与 `download_ac13_test.go`。
+> 本文是阶段 1 的唯一硬规格，[构建五阶段](build.md) 只保留摘要。
 
 ---
 
@@ -41,19 +41,23 @@ aliases: ["/docs/specs/download/"]
 | `.cache/<filename>.part` | 临时文件 | 单次下载；成功 `rename`、失败删除 |
 | `.cache/manifest.json` | 唯一权威清单 | 持久；每次实际下载后原子重写 |
 
+**进程内并发模型（AC-D12）**：`DownloadSources` 用容量为 `--concurrency`（默认 `4`）的 `chan struct{}` 作信号量限流，配合 `sync.WaitGroup` 等待全部任务；**不使用遇错取消的 `errgroup`**。每个源在原始列表中的下标对应一个预分配结果槽 `results[i]`，工作协程只写自己下标对应的槽、绝不写共享的 `manifest.json` 或错误切片，因此汇聚前零锁且无数据竞争；`wg.Wait()` 后主协程按 `BaseFiles` / `ExtendedSources` 的原始顺序串行遍历 `results[i]`，依次写入 `manifest.json` 的 `files` 条目与错误汇总，顺序确定，并维持 AC-D9「单源失败不中止、最后统一汇总」的语义。共享的 `stderr` 逐镜像告警用 `sync.Mutex` 保护，防止并发输出交错。33 源文件名互异，因此 `.part` 不会冲突；跨进程并发仍维持未定义（见 §6.2）。
+
+**大文件优先调度（AC-D13）**：派发任务时，把已知大文件 `ext-zhwiki.dict.yaml`、`rime-ice_tencent.txt`、`rime-ice_base.txt` 排在任务列表最前，优先推入信号量队列，使耗时最长的下载尽早开始，消除尾部单文件空转。这只是**派发顺序**的调整：每个任务仍持有它在原始 `BaseFiles` / `ExtendedSources` 列表中的下标，结果一律写回 `results[i]`，主协程按原始下标顺序汇聚清单与错误，因此输出与 AC-D9 的错误顺序保持 100% 确定，与派发顺序无关。
+
 ```mermaid
 flowchart TD
   A[DownloadSources] --> B{缓存可信且未 --force}
   B -- 是 --> C[跳过并保留清单记录]
   B -- 否 --> D[按镜像链逐个尝试]
   D --> E{HTTP 结果}
-  E -- 2xx --> F[写入 .part 并卡响应体上限]
+  E -- 2xx --> F[写入 .part 卡上限并流式计算 SHA256]
   F --> G[原子 rename 落盘]
   E -- 可重试错误 --> H{还有镜像或轮次}
   E -- 不可重试 4xx --> I[放弃该源并记录失败]
   H -- 是 --> D
   H -- 否 --> I
-  G --> J[计算 SHA256 写入清单]
+  G --> J[按原始顺序汇聚并写入清单]
   I --> K[汇总全部失败]
   J --> K
   K --> L{存在基础源失败}
@@ -131,8 +135,8 @@ flowchart TD
 
 | 项 | 契约 |
 |---|---|
-| 可重试 | 连接超时、DNS 临时失败、连接重置、`5xx`、`429`、空响应体 |
-| 不可重试 | 除 `429` 外的 `4xx`（含 `404`、`401`、`403` 中非限流场景） |
+| 可重试 | 连接超时、DNS 临时失败、连接重置、`5xx`、`429`、`403（限流）`、空响应体 |
+| 不可重试 | 除 `429` 与限流 `403` 外的 `4xx`（含 `404`、`401`、非限流 `403`） |
 | 退避 | 指数退避，基准 1s、倍率 2、上限 30s，叠加 ±20% jitter |
 | 告警 | 每个镜像失败即向 `stderr` 输出 URL、状态码或错误原因 |
 
@@ -154,6 +158,19 @@ Error: 基础源下载失败 (2 个):
 
 网络全链失败时，即使 `.cache/<filename>` 存在且非空，也不得直接复用为兜底。原因是旧词库会在无任何差异提示的情况下进入月度发布，破坏「本月词库」的语义。唯一例外是缓存已通过 §6.1 的完整性校验且本次未加 `--force`，此时属于正常命中，不是失败回退。
 
+### 4.5 Host 级软降级（AC-D12）
+
+跨源镜像按 `url.Host` 维护一份进程内连续失败计数，默认阈值 `2`，达到阈值即把该 Host 标记为「降级」。
+
+| 项 | 契约 |
+|---|---|
+| 故障判定 | 仅连接错误、超时、`5xx`、`429`、`403（限流）` 计入；`404`、`401`、非限流 `403` 绝不计入，避免确定性失败污染镜像信誉 |
+| 重排 | 每个源尝试前，对 §4.1 的三镜像链做稳定重排：健康镜像在前、降级镜像移至队尾兜底（不删除，仍可重试） |
+| 恢复 | 任一 `2xx` 立即把该 Host 的连续失败计数清零并解除降级 |
+| 范围 | 仅作用于基础源三镜像链；扩展源 API 与 `FallbackURL` 不参与重排 |
+
+软降级与 §4.2 的重试互补：重试处理单次源内的瞬时失败，Host 级降级处理跨源维度的持续故障镜像，两者都不改变「镜像全失败才计入该源失败」的汇总语义。
+
 ---
 
 ## 5. HTTP 与网络健壮性红线
@@ -166,15 +183,19 @@ Error: 基础源下载失败 (2 个):
 | `DialContext` 超时 | 10s | 建连阶段 |
 | `TLSHandshakeTimeout` | 10s | 握手阶段 |
 | `ResponseHeaderTimeout` | 30s | 首字节前 |
-| 总超时 | 60s（`--timeout` 可配） | 覆盖整个请求与响应体读取 |
+| 总超时 | 5m（`--timeout` 可配） | 单请求总耗时硬上限，放宽后覆盖 57 MiB 大文件在弱网下的慢速传输，不再误杀活连接 |
+| 响应体空闲超时 | 30s（`--idle-timeout` 可配） | 每次 `Read` 成功读到字节即重置计时器；连接卡死超过该值立即中止并清理 `.part` |
 | `CheckRedirect` | 最多 5 次 | 超出返回错误 |
 | `MaxIdleConns` / 每主机 | 16 / 8 | 控制连接复用 |
 | 单文件响应体上限 | 128 MiB | `MaxBytesReader` 硬卡，超限中止并清理 `.part` |
 
 - **代理**：沿用标准库行为，继承 `HTTPS_PROXY` 与 `HTTP_PROXY`，大小写均可。
 - **GitHub API 鉴权**：读取 `GITHUB_TOKEN`，其次 `GH_TOKEN`，注入 `Authorization: Bearer <token>` 与 `Accept: application/vnd.github+json`。
-- **限流处理**：`403` 与 `429` 先读 `X-RateLimit-Remaining` 与 `Retry-After`。确认限流时打印告警并按 `Retry-After` 等待，无该头则回退 `FallbackURL`。
+- **限流处理（扩展源 API）**：`releases/latest` 返回 `403` / `429` 时打印告警并读 `Retry-After`，有该头则按秒等待；**无 `Retry-After` 时直接回退 `FallbackURL`**，不在 API 上重试。
+- **限流处理（基础源镜像）**：三镜像链上的 `403（限流）` / `429` 计入可重试，按 §4.2 退避等待或切换到下一镜像；达到 Host 级阈值（§4.5）时该 Host 被软降级并在后续源重排到队尾。
 - **令牌不落盘**：Token 只存在于进程环境，严禁写入清单、日志或错误消息。
+- **并发度约束（AC-D12）**：`--concurrency` 只控制 §2 的信号量宽度，不改变 §4 的重试、退避与 §6 的原子写语义；告警输出需互斥，汇聚顺序需与原始源列表一致。
+- **空闲超时与总上限（AC-D13）**：`--idle-timeout`（默认 `30s`，`<= 0` 返回退出码 `2`）只掐断「无字节进展」的卡死连接，不限制慢速但持续推进的传输；`--timeout`（放宽至 `5m`）仍是整条请求的总硬上限，两者任一触发都按失败处理、清理 `.part` 并交由 §4 的重试逻辑决定下一步。
 
 ---
 
@@ -190,18 +211,19 @@ Error: 基础源下载失败 (2 个):
 - **首次迁移**：历史缓存只有 `sources_metadata.json` 而无 `manifest.json`，升级后首轮会把全部源判为不可信并重下一次，属预期行为。
 - **`--force`**：跳过命中判断，强制重下并重算哈希。
 - **过期策略**：不做时间过期。上游更新通过 `--force` 或清空缓存触发，月度 CI 使用全新 runner 天然冷启动。
-- **清单不参与命中时**：热跳过不重算哈希、不重写 `files` 条目，`updated_at` 保持上次实际下载时间。
+- **热跳过行为**：校验通过触发热跳过时，不重新下载、不重写 `manifest.json` 与 `files` 条目，`updated_at` 保持上次实际下载时间。
 
 ### 6.2 原子写盘
 
 所有源文件统一走临时文件加原子 `rename`。
 
 1. 在目标同目录创建 `<filename>.part`，保证 `rename` 不跨文件系统。
-2. 流式写入并累计字节数，超过 §5 上限立即中止。
+2. 用 `io.MultiWriter(partFile, sha256.New())` 流式写入：同一遍写完 `.part`、累计字节数并计算 SHA256，超过 §5 上限立即中止；`rename` 成功后直接返回 `(size, sha256Hex)`，不再二次 `os.Open` 读盘算哈希。
 3. 写入或 `Close` 失败时删除 `.part` 并返回错误。
 4. 空响应体（0 字节）同样删除 `.part` 并返回错误。
 5. 全部成功后才 `os.Rename(part, dst)`，目标文件不会出现半截状态。
-6. 并发保护不在本阶段范围：两个 `download` 进程同时运行会争用同名 `.part`，调用方需自行串行化。
+6. 进程内并发（AC-D12）为每个源分配互异文件名，`.part` 不冲突；但两个 `download` 进程同时运行仍会争用同名 `.part`，跨进程并发不在本阶段范围，调用方需自行串行化。
+7. 信号优雅取消（AC-D13）：`cmdDownload` 用 `signal.NotifyContext` 监听 `SIGINT` / `SIGTERM`，把 `ctx` 透传到所有 HTTP 请求。收到中断时立即取消全部在途请求，工作协程在写盘路径上感知取消并清理各自未完成的 `.part`；主协程不写不完整的 `manifest.json`（已落盘的目标文件保留，未完成的丢弃），随后退出。
 
 ### 6.3 唯一权威清单
 
@@ -212,6 +234,7 @@ Error: 基础源下载失败 (2 个):
 | 写盘方式 | 临时文件 + 原子 `rename`，与源文件同策略 |
 | 错误处理 | 序列化失败与写盘失败都必须返回错误，严禁 `_ =` 吞掉 |
 | 部分成功 | 存在基础源失败时仍写入已成功文件的条目，并置 `"partial": true` |
+| 哈希来源 | 下载成功的文件用写 `.part` 时流式计算的 SHA256；缓存命中校验仍由 `fileDigest` 读盘核验 |
 | 热跳过 | 不重写清单，保留上次内容 |
 | 字段 | `format`、`updated_at`、`partial`、`files` |
 
@@ -251,16 +274,20 @@ Error: 基础源下载失败 (2 个):
 | `--force` | `false` | 忽略缓存命中，强制重下 |
 | `--retries` | `3` | 镜像链最大轮数 |
 | `--strict-ext` | `false` | 扩展源失败升级为错误 |
-| `--timeout` | `60s` | 单请求总超时 |
+| `--timeout` | `5m` | 单请求总耗时硬上限 |
+| `--idle-timeout` | `30s` | 响应体读取空闲超时，`<= 0` 返回退出码 `2` |
+| `--concurrency` | `4` | 进程内下载并发度（AC-D12）；`<= 0` 返回退出码 `2`，`1` 等价串行 |
+| 信号 | `SIGINT` / `SIGTERM` | 通过 `signal.NotifyContext` 取消全部在途请求并清理 `.part` |
 
 | 退出码 | 含义 |
 |---:|---|
 | `0` | 全部基础源成功，扩展源成功或已按默认降级 |
 | `1` | 任一基础源失败，或 `--strict-ext` 下扩展源失败 |
-| `2` | 参数解析错误 |
+| `2` | 参数解析错误（含 `--concurrency <= 0`、`--idle-timeout <= 0`） |
 
 - **单源失败语义**：继续下载其余源，最后汇总全部失败的文件名、URL 与原因，一次性返回。
 - **部分成功**：已成功文件仍写入清单并标记 `partial`，失败文件不产生条目。
+- **信号中断语义（AC-D13）**：收到 `SIGINT` / `SIGTERM` 时立即取消在途请求、清理未完成 `.part`，不写不完整清单，按非零退出码结束。
 - **CI 契约**：`monthly-build.yml` 以 `--retries 5` 调用，未开启 `--force` 与 `--strict-ext`，runner 每次全新，等价冷启动。
 
 本地调试命令独立执行。
@@ -291,15 +318,19 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 | 磁盘写满 | 返回错误并清理 `.part` |
 | 清单损坏或缺失 | 全部缓存判为不可信，重下并重建 |
 | 扩展源 API 无匹配资产 | 回退 `FallbackURL` 并告警 |
+| 进程内并发（`--concurrency`） | AC-D12 已满足：`chan struct{}` 信号量 + `results[i]` 结果槽 + 主协程按原始顺序串行汇聚，告警由 `sync.Mutex` 保护；`1` 等价串行 |
+| 响应体读取卡死（AC-D13） | 空闲超过 `--idle-timeout`（默认 30s）即中止、清理 `.part`；持续慢速传输不受影响 |
+| 总耗时超过 `--timeout`（AC-D13） | 放宽到 5m 后仍为硬上限，超时中止并清理 `.part` |
+| `SIGINT` / `SIGTERM`（AC-D13） | 取消全部在途请求、清理未完成 `.part`、不写不完整清单，按非零码退出 |
 | 两个进程并发下载 | 未定义，调用方需串行化 |
 
 ---
 
 ## 9. 验收矩阵（AC-D）
 
-覆盖统计：**11 条全部满足（AC-D1 ~ AC-D11）**，测试见 `internal/pipeline/download_test.go`。
+覆盖统计：**AC-D1 ~ AC-D13 全部满足**。测试见 `internal/pipeline/download_test.go`、`internal/pipeline/download_ac12_test.go` 与 `internal/pipeline/download_ac13_test.go`。
 
-> [!NOTE]- 11 条验收矩阵（点击展开）
+> [!NOTE]- 13 条验收矩阵（点击展开）
 > | 编号 | 场景 | 预期 | 状态 |
 > |---|---|---|---|
 > | AC-D1 | 源枚举与 floating 声明 | 31 基础 + 2 扩展 = 33 源；不含 `rime-frost_composite.txt`；基础源 URL 指向 `main`/`master`；清单记录 `url`/`sha256`/`size`/`updated_at` | ✅ 现行（`download.go` `BaseFiles` / `ExtendedSources`） |
@@ -312,4 +343,6 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 > | AC-D8 | 扩展源降级与 strict-ext | API 失败回退固定 tag 并告警；默认跳过，`--strict-ext` 返回错误 | ✅ 已满足（`resolveExtendedURL` / `DownloadSources`） |
 > | AC-D9 | 多源汇总与退出码 | 单源失败不中止，汇总全部失败后返回；退出码 `0`/`1`/`2` 与 §7 一致 | ✅ 已满足（`cmdDownload`） |
 > | AC-D10 | 离线异常测试 | 用 `httptest.Server` 或可注入 `http.Client` 覆盖超时、`404`/`403`/`429`/`500`、空体、超大体、镜像回退、损坏缓存、`--force`、写盘中断 | ✅ 已满足（`httptest.Server` 覆盖超时、404/429/500、Token、重定向、超大体、SHA 篡改、partial） |
-> | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与[构建五阶段](build.md)的源数量、默认值与退出码一致 | ✅ 本次收敛后成立 |
+> | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与[构建五阶段](build.md)的源数量、默认值与退出码一致 | ✅ 已满足 |
+> | AC-D12 | 进程内并发池与 Host 级软降级 | `--concurrency` 默认 `4`、`<=0` 退出 `2`、`1` 等价串行；`chan struct{}` 信号量限流 + 预分配 `results[i]` 结果槽 + 主协程按 `BaseFiles`/`ExtendedSources` 原始顺序串行汇聚 `manifest.json` 与错误（汇聚段零锁、顺序确定、无数据竞争），`stderr` 告警由 `sync.Mutex` 保护；按 `url.Host` 统计连续失败，阈值 `2` 触发三镜像链稳定重排（降级镜像移至队尾兜底、不删除），任一 `2xx` 清零恢复；仅连接错误/超时/`5xx`/`429`/限流 `403` 计入，`404`/`401`/非限流 `403` 绝不计入；扩展源 API 与 `FallbackURL` 不参与重排 | ✅ 已满足（`TestAC_D12_ConcurrencyDeterministicAggregation`、`TestAC_D12_HostDegradeSkipsSickMirror`、`TestAC_D12_404DoesNotDegrade`、`TestAC_D12_SuccessResetsDegrade`、`TestAC_D12_StreamingSHA256`） |
+> | AC-D13 | 大文件优先调度、空闲超时与信号取消 | 派发时把 `ext-zhwiki.dict.yaml`、`rime-ice_tencent.txt`、`rime-ice_base.txt` 优先推入信号量，结果仍写回原始下标 `results[i]`，清单与错误汇总顺序 100% 确定；`--idle-timeout` 默认 `30s`、`<=0` 退出 `2`，每次成功读到字节重置计时器，卡死即中止并清理 `.part`，慢速但持续传输不受影响；`--timeout` 放宽至 `5m` 作为总硬上限；`signal.NotifyContext` 监听 `SIGINT`/`SIGTERM` 并把 `ctx` 透传到 HTTP 请求，取消时在途请求立即中止、清理未完成 `.part`、不写不完整清单 | ✅ 已满足（`TestAC_D13_IdleTimeoutSlowStream`、`TestAC_D13_IdleTimeoutStalledStream`、`TestAC_D13_ContextCancelCleansPart`、`TestAC_D13_LargeFilesDispatchedFirst`） |
