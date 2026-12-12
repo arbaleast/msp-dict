@@ -7,63 +7,70 @@ sections:
   - cta
 
 hero:
-  eyebrow: Windows 10/11 微软拼音 · 离线词库构建与定制
+  eyebrow: Windows 10/11 微软拼音 · 纯 Go 离线确定性词库
   title_lines:
     - 微软拼音开源词库
-    - 三档词库下载即导入
-  desc: msp-dict 基于微软拼音开源词库，自动构建 `lite` / `standard` / `full` 三档 `mschxudp` 词库，下载 `.dat` 即可导入。另提供纯 Go CLI 的格式校验、两版对比与个人词条叠加能力，离线可用、无需 Python。
-  note: 三档按覆盖面区分，另有 `*-valias.dat` 双轨变体；选档口径以 README 为准。
+    - 三档与简拼双轨，下载即导入
+  desc: msp-dict 把公开词库清洗为 `mschxudp` 词库，提供 `lite` / `standard` / `full` 三档与 `*-valias.dat` 简拼双轨。构建全程使用 Go 标准库，零运行时机器学习依赖，相同输入逐字节可复现。
+  note: 用户入口直达下载与导入；开发者入口直达五阶段流水线与架构决策。选档口径以 README 为准。
   actions:
-    - label: 快速上手
+    - label: 用户：下载与导入
       url: docs/guide/quickstart/
       icon: fa-solid fa-book-open
       style: primary
-    - label: 开发与技术
-      url: docs/dev/development/
+    - label: 开发者：构建与架构
+      url: docs/dev/build/
       icon: fa-solid fa-code
       style: ghost
 
 cards:
-  eyebrow: 文档导航
-  title: 按目的进入
-  desc: 三类文档各司其职，从上手到硬规格逐层深入。
+  eyebrow: 按目的进入
+  title: 用户与开发者，三条直达路径
+  desc: 首屏先按受众分流，再进入硬规格与历史取证。
   columns: 4
   link_label: 阅读
   items:
-    - name: 使用指南
+    - name: 用起来
       icon: fa-solid fa-circle-play
-      meta: 终端用户
-      desc: 下载选档、导入与确认生效；卡住时看卡死恢复。
+      meta: Windows 用户
+      desc: 下载选档、导入微软拼音、确认生效；卡住时看卡死恢复。
       url: docs/guide/quickstart/
-    - name: 开发与构建
+    - name: 个人词库叠加
+      icon: fa-solid fa-layer-group
+      meta: Windows 用户
+      desc: 用 `msp-dict patch` 把自己的高频词置顶、按黑名单剔除噪音词条。
+      url: docs/guide/custom-patch/
+    - name: 五阶段流水线与 ADR
       icon: fa-solid fa-screwdriver-wrench
-      meta: 维护者
-      desc: CI 校验、双轨发版、五阶段构建与写作规范。
-      url: docs/dev/
-    - name: 技术规格
-      icon: fa-solid fa-file-code
-      meta: 契约
-      desc: 二进制格式、合并规则、diff 与 patch 的验收矩阵。
-      url: docs/dev/format/
-    - name: 历史归档
-      icon: fa-solid fa-archive
-      meta: 只读取证
-      desc: 已结案问题的根因分析与原始证据链。
-      url: docs/archive/
+      meta: 开发者
+      desc: 下载、合并、构建、校验、发布五阶段契约；含纯 Go 零 ML 与逐字节确定性的架构决策。
+      url: docs/dev/decisions/
+    - name: Canary 排序门禁
+      icon: fa-solid fa-shield-halved
+      meta: 开发者
+      desc: Canary 排序量化指标、锚点回归红线与 `*-valias.dat` 双轨验活。
+      url: docs/dev/validate/
 
 markdown:
   eyebrow: 三档与双轨
   title: 选档口径
   body: |
-    - `msp_lite.dat`：系统自带微软拼音的旧版设置页（约 20 万条）。
-    - `msp_standard.dat` / `msp_full.dat`：商店新版「中文输入法」App 可用。
-    - `*-valias.dat`：`jv/qv/xv/yv` 别名双轨变体，仅在需要别名匹配时选用。
+    - `lite`：核心主力档，适合系统自带微软拼音旧版设置页。
+    - `standard`：全能进阶档，覆盖更广，适合商店新版中文输入法应用。
+    - `full`：全量档，供存档或转其他输入法使用。
+    - `*-valias.dat`：简拼双轨变体，在 `ju/qu/xu/yu` 词上派生 `jv/qv/xv/yv` 别名，仅在需要该别名匹配时选用。
 
-    具体词条数与体积以 [README 版本选择](https://github.com/arbaleast/msp-dict#版本选择) 为准，本站不重复维护动态数字。
+    具体词条数与体积以 [README 版本选择](https://github.com/arbaleast/msp-dict#版本选择) 为准，本页只写稳定契约、不写易变数字。
 
 cta:
   title: 从第一步开始
-  desc: 三步完成下载、导入与确认生效。
-  label: 打开快速上手
-  url: docs/guide/quickstart/
-  style: primary
+  desc: 用户按快速上手三步完成下载、导入与确认生效；开发者从开发指南进入五阶段流水线。
+  actions:
+    - label: 快速上手
+      url: docs/guide/quickstart/
+      icon: fa-solid fa-book-open
+      style: primary
+    - label: 开发指南
+      url: docs/dev/development/
+      icon: fa-solid fa-code
+      style: ghost
