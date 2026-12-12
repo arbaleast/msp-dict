@@ -23,6 +23,7 @@ type Case struct {
 	Pinyin   string `json:"pinyin"`
 	Expected string `json:"expected"`
 	MaxRank  int    `json:"max_rank,omitempty"`
+	Note     string `json:"note,omitempty"`
 }
 
 // CaseSet is the top-level sample-set document.
@@ -40,7 +41,20 @@ type result struct {
 	redLineMsg string
 }
 
-// metrics aggregates the evaluation, matching dev/validate.md §8.2.
+var categoryOrder = []string{"anchor", "adversarial", "high_conflict", "boundary"}
+
+// categoryMetrics holds aggregated counts and MRR for a group of cases.
+type categoryMetrics struct {
+	total int
+	top1  int
+	top3  int
+	mrr   float64
+	win   int
+	loss  int
+	tie   int
+}
+
+// metrics aggregates the evaluation, matching dev/validate.md §8.2 and §8.4.
 type metrics struct {
 	results []result
 	top1    int
@@ -50,6 +64,7 @@ type metrics struct {
 	loss    int
 	tie     int
 	hasBase bool
+	byCat   map[string]categoryMetrics
 }
 
 // loadCases reads and validates the sample set.
@@ -68,7 +83,15 @@ func loadCases(path string) (CaseSet, error) {
 	if len(cs.Cases) == 0 {
 		return cs, fmt.Errorf("样本集为空")
 	}
+	seen := make(map[string]struct{}, len(cs.Cases))
 	for _, c := range cs.Cases {
+		if strings.TrimSpace(c.ID) == "" {
+			return cs, fmt.Errorf("样本 id 不能为空")
+		}
+		if _, dup := seen[c.ID]; dup {
+			return cs, fmt.Errorf("样本 id 重复: %s", c.ID)
+		}
+		seen[c.ID] = struct{}{}
 		switch c.Category {
 		case "anchor", "adversarial", "high_conflict", "boundary":
 		default:
@@ -131,13 +154,45 @@ func rankOf(bucket []string, word string) int {
 	return 0
 }
 
+// recordRank updates a categoryMetrics bucket with one case's ranks.
+func recordRank(cm *categoryMetrics, candRank, baseRank int, hasBase bool) {
+	cm.total++
+	if candRank == 1 {
+		cm.top1++
+	}
+	if candRank > 0 && candRank <= 3 {
+		cm.top3++
+	}
+	if candRank > 0 {
+		cm.mrr += 1.0 / float64(candRank)
+	}
+	if hasBase {
+		switch {
+		case baseRank == 0 && candRank > 0:
+			cm.win++ // from absent to present
+		case baseRank > 0 && candRank == 0:
+			cm.loss++ // from present to absent
+		case candRank > 0 && baseRank > 0 && candRank < baseRank:
+			cm.win++
+		case candRank > 0 && baseRank > 0 && candRank > baseRank:
+			cm.loss++
+		default:
+			cm.tie++
+		}
+	}
+}
+
 // evaluate computes all metrics and red-line violations. hasBase enables
 // Win/Loss/Tie and the relative-regression red line.
 func evaluate(cs CaseSet, cand, base map[string][]string, hasBase bool) metrics {
-	m := metrics{hasBase: hasBase}
+	m := metrics{
+		hasBase: hasBase,
+		byCat:   make(map[string]categoryMetrics, len(categoryOrder)),
+	}
 	if len(cs.Cases) == 0 {
 		return m
 	}
+	var overall categoryMetrics
 	for _, c := range cs.Cases {
 		r := result{c: c}
 		r.candRank = rankOf(cand[mschxudpParserNormalize(c.Pinyin)], c.Expected)
@@ -148,31 +203,10 @@ func evaluate(cs CaseSet, cand, base map[string][]string, hasBase bool) metrics 
 		if c.Category == "anchor" && r.limit <= 0 {
 			r.limit = 3
 		}
-		// Top-1 / Top-3 / MRR are over the candidate ranks only.
-		if r.candRank == 1 {
-			m.top1++
-		}
-		if r.candRank > 0 && r.candRank <= 3 {
-			m.top3++
-		}
-		if r.candRank > 0 {
-			m.mrr += 1.0 / float64(r.candRank)
-		}
-		// Win/Loss/Tie compares base and candidate ranks.
-		if hasBase {
-			switch {
-			case r.baseRank == 0 && r.candRank > 0:
-				m.win++ // from absent to present
-			case r.baseRank > 0 && r.candRank == 0:
-				m.loss++ // from present to absent
-			case r.candRank > 0 && r.baseRank > 0 && r.candRank < r.baseRank:
-				m.win++
-			case r.candRank > 0 && r.baseRank > 0 && r.candRank > r.baseRank:
-				m.loss++
-			default:
-				m.tie++
-			}
-		}
+		recordRank(&overall, r.candRank, r.baseRank, hasBase)
+		cm := m.byCat[c.Category]
+		recordRank(&cm, r.candRank, r.baseRank, hasBase)
+		m.byCat[c.Category] = cm
 		// High-frequency anchor red lines only.
 		if c.Category == "anchor" {
 			if r.candRank == 0 || r.candRank > r.limit {
@@ -183,7 +217,18 @@ func evaluate(cs CaseSet, cand, base map[string][]string, hasBase bool) metrics 
 		}
 		m.results = append(m.results, r)
 	}
-	m.mrr /= float64(len(cs.Cases))
+	m.top1 = overall.top1
+	m.top3 = overall.top3
+	m.mrr = overall.mrr / float64(len(cs.Cases))
+	m.win = overall.win
+	m.loss = overall.loss
+	m.tie = overall.tie
+	for cat, cm := range m.byCat {
+		if cm.total > 0 {
+			cm.mrr /= float64(cm.total)
+			m.byCat[cat] = cm
+		}
+	}
 	return m
 }
 
@@ -197,6 +242,32 @@ func printReport(w io.Writer, m metrics, total int) {
 	fmt.Fprintf(w, "MRR: %.4f\n", m.mrr)
 	if m.hasBase {
 		fmt.Fprintf(w, "Win: %d\nLoss: %d\nTie: %d\nNet (Win-Loss): %d\n", m.win, m.loss, m.tie, m.win-m.loss)
+	}
+	hasCats := false
+	for _, cat := range categoryOrder {
+		if m.byCat[cat].total > 0 {
+			hasCats = true
+			break
+		}
+	}
+	if !hasCats {
+		return
+	}
+	fmt.Fprintln(w, "By Category:")
+	for _, cat := range categoryOrder {
+		cm := m.byCat[cat]
+		if cm.total == 0 {
+			continue
+		}
+		top1Pct := 100 * float64(cm.top1) / float64(cm.total)
+		top3Pct := 100 * float64(cm.top3) / float64(cm.total)
+		if m.hasBase {
+			fmt.Fprintf(w, "  %-14s Total: %d  Top-1: %.2f%% (%d/%d)  Top-3: %.2f%% (%d/%d)  MRR: %.4f  Win: %d  Loss: %d  Tie: %d  Net: %d\n",
+				cat, cm.total, top1Pct, cm.top1, cm.total, top3Pct, cm.top3, cm.total, cm.mrr, cm.win, cm.loss, cm.tie, cm.win-cm.loss)
+		} else {
+			fmt.Fprintf(w, "  %-14s Total: %d  Top-1: %.2f%% (%d/%d)  Top-3: %.2f%% (%d/%d)  MRR: %.4f\n",
+				cat, cm.total, top1Pct, cm.top1, cm.total, top3Pct, cm.top3, cm.total, cm.mrr)
+		}
 	}
 }
 

@@ -53,8 +53,17 @@ const (
 	FreqModeB1 = "b1"
 	// FreqModeB2 开启中位数锚点对齐。
 	FreqModeB2 = "b2"
+	// FreqModeRRF 开启倒数排名融合（实验通道，契约见 dev/b2-ranking.md §6）。
+	FreqModeRRF = "rrf"
 	// DefaultMergeChangelogPath 是 merge 的默认统计输出路径，避免覆盖仓库根 CHANGELOG.md。
 	DefaultMergeChangelogPath = ".tmp/merge_changelog.md"
+
+	// RRF 融合常量（dev/b2-ranking.md §6）：基准源锚定 1.0，扩展源 < 1.0。
+	rrfK                = 60.0
+	rrfBaseWeight       = 1.0
+	rrfExtMoegirlWeight = 0.25
+	rrfExtWikiWeight    = 0.25
+	rrfExtScelWeight    = 0.25
 )
 
 // NormalizeFreqMode 校验并归一化 --freq-mode 取值；空串等同 b1。
@@ -64,8 +73,10 @@ func NormalizeFreqMode(mode string) (string, error) {
 		return FreqModeB1, nil
 	case FreqModeB2:
 		return FreqModeB2, nil
+	case FreqModeRRF:
+		return FreqModeRRF, nil
 	default:
-		return "", fmt.Errorf("未知的 freq-mode: %q（可选: b1, b2）", mode)
+		return "", fmt.Errorf("未知的 freq-mode: %q（可选: b1, b2, rrf）", mode)
 	}
 }
 
@@ -705,6 +716,262 @@ func alignBaseFrequencies(entriesList [][]RawEntry, files []string) (*FreqAlignm
 	}, nil
 }
 
+// ------------------------------------------------------------------
+// RRF：倒数排名融合（确定性、无参数词频竞争，契约见 dev/b2-ranking.md §6）
+// ------------------------------------------------------------------
+
+type rrfSource struct {
+	weight  float64
+	entries []RawEntry
+	isBase  bool
+}
+
+func extendedSourceWeight(source string) float64 {
+	switch source {
+	case "moegirl":
+		return rrfExtMoegirlWeight
+	case "wiki":
+		return rrfExtWikiWeight
+	case "sogou":
+		return rrfExtScelWeight
+	default:
+		return rrfExtMoegirlWeight
+	}
+}
+
+func loadExtendedSourcesForRRF(opts MergeOptions, baseReadings map[string]map[string]struct{}) ([]rrfSource, []string, int, error) {
+	var sources []rrfSource
+	var usedExt []string
+	droppedBad := 0
+
+	for _, spec := range MergeExtendedFiles {
+		p := filepath.Join(opts.CacheDir, spec.Filename)
+		data, err := os.ReadFile(p)
+		if err != nil || len(data) == 0 {
+			if opts.StrictExt {
+				return nil, nil, 0, fmt.Errorf("缺少扩展源 %s", spec.Filename)
+			}
+			warnf("Warning: 扩展源 %s 缺失或为空（已跳过）\n", spec.Filename)
+			continue
+		}
+		parsedExt, parseErr := ParseExtendedDict(string(data))
+		if parseErr != nil {
+			if opts.StrictExt {
+				return nil, nil, 0, fmt.Errorf("%s: %w", spec.Filename, parseErr)
+			}
+			fmt.Fprintf(os.Stderr, "Warning: 解析扩展源 %s 失败（已跳过）: %v\n", spec.Filename, parseErr)
+			continue
+		}
+		usedExt = append(usedExt, spec.Filename)
+		var cleaned []RawEntry
+		for _, e := range parsedExt {
+			if code, ok := CleanExtended(e.Word, e.Pinyin); ok {
+				if ConflictsWithBaseReading(e.Word, code, baseReadings) {
+					droppedBad++
+					continue
+				}
+				e.Pinyin = code
+				e.Source = spec.Source
+				cleaned = append(cleaned, e)
+			}
+		}
+		if len(cleaned) > 0 {
+			sources = append(sources, rrfSource{
+				weight:  extendedSourceWeight(spec.Source),
+				entries: cleaned,
+				isBase:  false,
+			})
+		}
+	}
+
+	scelMatches, globErr := filepath.Glob(filepath.Join(opts.CacheDir, "scel", "*.scel"))
+	if globErr != nil {
+		return nil, nil, 0, fmt.Errorf("扫描 SCEL 目录失败: %w", globErr)
+	}
+	sort.Strings(scelMatches)
+	for _, scelPath := range scelMatches {
+		sp := crawler.NewScelParser()
+		if _, err := sp.Load(scelPath); err != nil {
+			if opts.StrictExt {
+				return nil, nil, 0, fmt.Errorf("解析 SCEL %s 失败: %w", filepath.Base(scelPath), err)
+			}
+			warnf("Warning: 跳过损坏 SCEL %s: %v\n", filepath.Base(scelPath), err)
+			continue
+		}
+		rel, _ := filepath.Rel(opts.CacheDir, scelPath)
+		usedExt = append(usedExt, filepath.ToSlash(rel))
+		var cleaned []RawEntry
+		for _, se := range sp.Entries {
+			if code, ok := CleanExtended(se.Word, se.Pinyin); ok {
+				if ConflictsWithBaseReading(se.Word, code, baseReadings) {
+					droppedBad++
+					continue
+				}
+				cleaned = append(cleaned, RawEntry{
+					Word:   se.Word,
+					Pinyin: code,
+					Freq:   se.Freq,
+					Source: "sogou",
+				})
+			}
+		}
+		if len(cleaned) > 0 {
+			sources = append(sources, rrfSource{
+				weight:  extendedSourceWeight("sogou"),
+				entries: cleaned,
+				isBase:  false,
+			})
+		}
+	}
+
+	return sources, usedExt, droppedBad, nil
+}
+
+// mergeRRF computes deterministic Reciprocal Rank Fusion scores across sources
+// in fixed order, breaking ties by valid source count, normalized pinyin, and
+// UTF-8 word order, then maps each homophone bucket to monotonic positive Freq.
+func mergeRRF(sources []rrfSource) []RawEntry {
+	type pairKey struct {
+		word string
+		py   string
+	}
+	type srcRow struct {
+		word   string
+		py     string
+		freq   int
+		source string
+	}
+	type aggEntry struct {
+		word         string
+		py           string
+		source       string
+		score        float64
+		validSources int
+	}
+
+	aggIdx := make(map[pairKey]int)
+	var items []aggEntry
+
+	ensureAgg := func(pk pairKey, srcLabel string, isBase bool) int {
+		if idx, ok := aggIdx[pk]; ok {
+			if isBase {
+				items[idx].source = "base"
+			} else if items[idx].source == "" {
+				items[idx].source = srcLabel
+			}
+			return idx
+		}
+		label := srcLabel
+		if isBase {
+			label = "base"
+		}
+		idx := len(items)
+		aggIdx[pk] = idx
+		items = append(items, aggEntry{
+			word:   pk.word,
+			py:     pk.py,
+			source: label,
+		})
+		return idx
+	}
+
+	for _, src := range sources {
+		if len(src.entries) == 0 {
+			continue
+		}
+		perSrc := make(map[pairKey]int, len(src.entries))
+		perSrcLabel := make(map[pairKey]string, len(src.entries))
+		for _, e := range src.entries {
+			py := format.NormalizePinyin(e.Pinyin)
+			if py == "" {
+				continue
+			}
+			pk := pairKey{word: e.Word, py: py}
+			if e.Freq <= 0 {
+				ensureAgg(pk, e.Source, src.isBase)
+				continue
+			}
+			if prev, ok := perSrc[pk]; !ok || e.Freq > prev {
+				perSrc[pk] = e.Freq
+				perSrcLabel[pk] = e.Source
+			}
+		}
+		if len(perSrc) == 0 {
+			continue
+		}
+		posRows := make([]srcRow, 0, len(perSrc))
+		for pk, freq := range perSrc {
+			posRows = append(posRows, srcRow{
+				word:   pk.word,
+				py:     pk.py,
+				freq:   freq,
+				source: perSrcLabel[pk],
+			})
+		}
+		// Sort by normalized pinyin asc, freq desc; competition rank only depends on freq.
+		sort.Slice(posRows, func(i, j int) bool {
+			if posRows[i].py != posRows[j].py {
+				return posRows[i].py < posRows[j].py
+			}
+			if posRows[i].freq != posRows[j].freq {
+				return posRows[i].freq > posRows[j].freq
+			}
+			return posRows[i].word < posRows[j].word
+		})
+
+		groupStart := 0
+		rank := 1
+		for i, row := range posRows {
+			if i == 0 || row.py != posRows[i-1].py {
+				groupStart = i
+				rank = 1
+			} else if row.freq < posRows[i-1].freq {
+				rank = (i - groupStart) + 1
+			}
+			idx := ensureAgg(pairKey{word: row.word, py: row.py}, row.source, src.isBase)
+			items[idx].score += src.weight / (rrfK + float64(rank))
+			items[idx].validSources++
+		}
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		if a.score != b.score {
+			return a.score > b.score
+		}
+		if a.validSources != b.validSources {
+			return a.validSources > b.validSources
+		}
+		if a.py != b.py {
+			return a.py < b.py
+		}
+		return a.word < b.word
+	})
+
+	bucketRem := make(map[string]int)
+	for _, it := range items {
+		if it.validSources > 0 {
+			bucketRem[it.py]++
+		}
+	}
+
+	out := make([]RawEntry, len(items))
+	for i, it := range items {
+		freq := 0
+		if it.validSources > 0 {
+			freq = bucketRem[it.py]
+			bucketRem[it.py]--
+		}
+		out[i] = RawEntry{
+			Word:   it.word,
+			Pinyin: it.py,
+			Freq:   freq,
+			Source: it.source,
+		}
+	}
+	return out
+}
+
 // MergeOptions configures RunMerge.
 type MergeOptions struct {
 	CacheDir      string
@@ -712,7 +979,7 @@ type MergeOptions struct {
 	ChangelogPath string
 	NoExtended    bool
 	StrictExt     bool
-	// FreqMode 为 "" 或 "b1" 时保持 B1 行为；"b2" 开启跨源词频对齐。
+	// FreqMode 为 "" 或 "b1" 时保持 B1 行为；"b2" 开启跨源词频对齐；"rrf" 开启倒数排名融合。
 	FreqMode string
 }
 
@@ -760,86 +1027,116 @@ func RunMerge(opts MergeOptions) (int, error) {
 	}
 
 	var alignment *FreqAlignment
-	if freqMode == FreqModeB2 {
-		alignment, err = alignBaseFrequencies(entriesList, usedBase)
-		if err != nil {
-			return 0, err
-		}
-	}
-
-	baseMerged := MergeBase(entriesList)
-	charWeight := BuildCharWeight(entriesList)
-	bigram := NewBigramModel()
-	for _, e := range baseMerged {
-		if e.Freq >= WritableMinFreq {
-			bigram.AddWord(e.Word)
-		}
-	}
-
+	var merged []RawEntry
 	mergeStats := make(map[string]int)
 	var usedExt []string
-	merged := baseMerged
 
-	if !opts.NoExtended {
-		var extEntries []RawEntry
-		for _, spec := range MergeExtendedFiles {
-			p := filepath.Join(opts.CacheDir, spec.Filename)
-			data, err := os.ReadFile(p)
-			if err != nil || len(data) == 0 {
-				if opts.StrictExt {
-					return 0, fmt.Errorf("缺少扩展源 %s", spec.Filename)
-				}
-				warnf("Warning: 扩展源 %s 缺失或为空（已跳过）\n", spec.Filename)
-				continue
+	if freqMode == FreqModeRRF {
+		baseMerged := MergeBase(entriesList)
+		baseReadings := BuildBaseReadings(baseMerged)
+
+		var rrfSources []rrfSource
+		for _, entries := range entriesList {
+			rrfSources = append(rrfSources, rrfSource{
+				weight:  rrfBaseWeight,
+				entries: entries,
+				isBase:  true,
+			})
+		}
+
+		if !opts.NoExtended {
+			extSrcs, extUsed, droppedBad, err := loadExtendedSourcesForRRF(opts, baseReadings)
+			if err != nil {
+				return 0, err
 			}
-			parsedExt, parseErr := ParseExtendedDict(string(data))
-			if parseErr != nil {
-				if opts.StrictExt {
-					return 0, fmt.Errorf("%s: %w", spec.Filename, parseErr)
-				}
-				fmt.Fprintf(os.Stderr, "Warning: 解析扩展源 %s 失败（已跳过）: %v\n", spec.Filename, parseErr)
-				continue
+			usedExt = extUsed
+			if droppedBad > 0 {
+				mergeStats["dropped_ext_bad_reading"] += droppedBad
 			}
-			usedExt = append(usedExt, spec.Filename)
-			for _, e := range parsedExt {
-				if code, ok := CleanExtended(e.Word, e.Pinyin); ok {
-					e.Pinyin = code
-					e.Source = spec.Source
-					extEntries = append(extEntries, e)
-				}
+			rrfSources = append(rrfSources, extSrcs...)
+		}
+
+		merged = mergeRRF(rrfSources)
+	} else {
+		if freqMode == FreqModeB2 {
+			alignment, err = alignBaseFrequencies(entriesList, usedBase)
+			if err != nil {
+				return 0, err
 			}
 		}
 
-		scelMatches, globErr := filepath.Glob(filepath.Join(opts.CacheDir, "scel", "*.scel"))
-		if globErr != nil {
-			return 0, fmt.Errorf("扫描 SCEL 目录失败: %w", globErr)
-		}
-		for _, scelPath := range scelMatches {
-			sp := crawler.NewScelParser()
-			if _, err := sp.Load(scelPath); err != nil {
-				if opts.StrictExt {
-					return 0, fmt.Errorf("解析 SCEL %s 失败: %w", filepath.Base(scelPath), err)
-				}
-				warnf("Warning: 跳过损坏 SCEL %s: %v\n", filepath.Base(scelPath), err)
-				continue
-			}
-			rel, _ := filepath.Rel(opts.CacheDir, scelPath)
-			usedExt = append(usedExt, filepath.ToSlash(rel))
-			for _, se := range sp.Entries {
-				if code, ok := CleanExtended(se.Word, se.Pinyin); ok {
-					extEntries = append(extEntries, RawEntry{
-						Word:   se.Word,
-						Pinyin: code,
-						Freq:   se.Freq,
-						Source: "sogou",
-					})
-				}
+		baseMerged := MergeBase(entriesList)
+		charWeight := BuildCharWeight(entriesList)
+		bigram := NewBigramModel()
+		for _, e := range baseMerged {
+			if e.Freq >= WritableMinFreq {
+				bigram.AddWord(e.Word)
 			}
 		}
 
-		if len(extEntries) > 0 {
-			baseReadings := BuildBaseReadings(baseMerged)
-			merged = MergeExtended(baseMerged, extEntries, charWeight, bigram, baseReadings, mergeStats)
+		merged = baseMerged
+
+		if !opts.NoExtended {
+			var extEntries []RawEntry
+			for _, spec := range MergeExtendedFiles {
+				p := filepath.Join(opts.CacheDir, spec.Filename)
+				data, err := os.ReadFile(p)
+				if err != nil || len(data) == 0 {
+					if opts.StrictExt {
+						return 0, fmt.Errorf("缺少扩展源 %s", spec.Filename)
+					}
+					warnf("Warning: 扩展源 %s 缺失或为空（已跳过）\n", spec.Filename)
+					continue
+				}
+				parsedExt, parseErr := ParseExtendedDict(string(data))
+				if parseErr != nil {
+					if opts.StrictExt {
+						return 0, fmt.Errorf("%s: %w", spec.Filename, parseErr)
+					}
+					fmt.Fprintf(os.Stderr, "Warning: 解析扩展源 %s 失败（已跳过）: %v\n", spec.Filename, parseErr)
+					continue
+				}
+				usedExt = append(usedExt, spec.Filename)
+				for _, e := range parsedExt {
+					if code, ok := CleanExtended(e.Word, e.Pinyin); ok {
+						e.Pinyin = code
+						e.Source = spec.Source
+						extEntries = append(extEntries, e)
+					}
+				}
+			}
+
+			scelMatches, globErr := filepath.Glob(filepath.Join(opts.CacheDir, "scel", "*.scel"))
+			if globErr != nil {
+				return 0, fmt.Errorf("扫描 SCEL 目录失败: %w", globErr)
+			}
+			for _, scelPath := range scelMatches {
+				sp := crawler.NewScelParser()
+				if _, err := sp.Load(scelPath); err != nil {
+					if opts.StrictExt {
+						return 0, fmt.Errorf("解析 SCEL %s 失败: %w", filepath.Base(scelPath), err)
+					}
+					warnf("Warning: 跳过损坏 SCEL %s: %v\n", filepath.Base(scelPath), err)
+					continue
+				}
+				rel, _ := filepath.Rel(opts.CacheDir, scelPath)
+				usedExt = append(usedExt, filepath.ToSlash(rel))
+				for _, se := range sp.Entries {
+					if code, ok := CleanExtended(se.Word, se.Pinyin); ok {
+						extEntries = append(extEntries, RawEntry{
+							Word:   se.Word,
+							Pinyin: code,
+							Freq:   se.Freq,
+							Source: "sogou",
+						})
+					}
+				}
+			}
+
+			if len(extEntries) > 0 {
+				baseReadings := BuildBaseReadings(baseMerged)
+				merged = MergeExtended(baseMerged, extEntries, charWeight, bigram, baseReadings, mergeStats)
+			}
 		}
 	}
 

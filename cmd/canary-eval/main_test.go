@@ -128,6 +128,30 @@ func TestLoadCasesValidation(t *testing.T) {
 	if _, err := loadCases(filepath.Join(dir, "missing.json")); err == nil {
 		t.Fatal("missing file must be rejected")
 	}
+
+	// Empty or whitespace-only id -> loadCases error and exit code 2
+	for _, idVal := range []string{"", "   "} {
+		emptyID := filepath.Join(dir, "empty_id.json")
+		_ = os.WriteFile(emptyID, []byte(`{"version":1,"cases":[{"id":"`+idVal+`","category":"anchor","pinyin":"p","expected":"w"}]}`), 0o644)
+		if _, err := loadCases(emptyID); err == nil {
+			t.Fatalf("empty/whitespace id %q must be rejected", idVal)
+		}
+		if code := run([]string{"--cand", emptyID, "--cases", emptyID}, io.Discard, io.Discard); code != 2 {
+			t.Fatalf("empty/whitespace id %q exit code = %d, want 2", idVal, code)
+		}
+	}
+
+	// Duplicate id -> loadCases error and exit code 2
+	dupID := filepath.Join(dir, "dup_id.json")
+	_ = os.WriteFile(dupID, []byte(`{"version":1,"cases":[{"id":"anc-001","category":"anchor","pinyin":"p1","expected":"w1"},{"id":"anc-001","category":"boundary","pinyin":"p2","expected":"w2"}]}`), 0o644)
+	if _, err := loadCases(dupID); err == nil {
+		t.Fatal("duplicate id must be rejected")
+	} else if !strings.Contains(err.Error(), "anc-001") {
+		t.Fatalf("duplicate id error should mention anc-001, got: %v", err)
+	}
+	if code := run([]string{"--cand", dupID, "--cases", dupID}, io.Discard, io.Discard); code != 2 {
+		t.Fatalf("duplicate id exit code = %d, want 2", code)
+	}
 }
 
 type tinyWord struct {
@@ -224,16 +248,24 @@ func TestSampleSetFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cs.Cases) < 8 || len(cs.Cases) > 12 {
-		t.Fatalf("sample cases = %d, want 8-12", len(cs.Cases))
+	if len(cs.Cases) != 40 {
+		t.Fatalf("sample cases = %d, want 40", len(cs.Cases))
 	}
-	seen := map[string]bool{}
+	counts := map[string]int{}
+	ids := map[string]bool{}
 	for _, c := range cs.Cases {
-		seen[c.Category] = true
+		if c.ID == "" {
+			t.Fatal("sample case has empty id")
+		}
+		if ids[c.ID] {
+			t.Fatalf("duplicate sample id: %s", c.ID)
+		}
+		ids[c.ID] = true
+		counts[c.Category]++
 	}
 	for _, cat := range []string{"anchor", "adversarial", "high_conflict", "boundary"} {
-		if !seen[cat] {
-			t.Fatalf("sample set missing category %s", cat)
+		if counts[cat] != 10 {
+			t.Fatalf("category %s count = %d, want 10", cat, counts[cat])
 		}
 	}
 }
@@ -245,6 +277,111 @@ func TestReportFormat(t *testing.T) {
 	for _, frag := range []string{"Total: 4", "Top-1:", "Top-3:", "MRR: 0.5000", "Win: 3", "Loss: 1", "Tie: 2", "Net (Win-Loss): 2"} {
 		if !strings.Contains(text, frag) {
 			t.Fatalf("report missing %q: %s", frag, text)
+		}
+	}
+}
+
+func TestByCategorySingleProduct(t *testing.T) {
+	cs := makeCases(
+		Case{ID: "anc-1", Category: "anchor", Pinyin: "a1", Expected: "w"},
+		Case{ID: "anc-2", Category: "anchor", Pinyin: "a2", Expected: "w"},
+		Case{ID: "adv-1", Category: "adversarial", Pinyin: "v1", Expected: "w"},
+		Case{ID: "hcf-1", Category: "high_conflict", Pinyin: "h1", Expected: "w"},
+		Case{ID: "bnd-1", Category: "boundary", Pinyin: "b1", Expected: "w"},
+	)
+	cand := map[string][]string{
+		"a1": {"w"},                // rank 1
+		"a2": {"x", "w"},           // rank 2
+		"v1": {"x", "y", "w"},      // rank 3
+		"h1": {"x", "y", "z", "w"}, // rank 4 (not top3)
+		"b1": {"x"},                // rank 0 (miss)
+	}
+	m := evaluate(cs, cand, nil, false)
+
+	sumTotal := 0
+	for _, cm := range m.byCat {
+		sumTotal += cm.total
+	}
+	if sumTotal != len(cs.Cases) {
+		t.Fatalf("sum of category totals = %d, want %d", sumTotal, len(cs.Cases))
+	}
+
+	checks := []struct {
+		cat   string
+		total int
+		top1  int
+		top3  int
+		mrr   float64
+	}{
+		{"anchor", 2, 1, 2, (1.0 + 0.5) / 2.0},
+		{"adversarial", 1, 0, 1, 1.0 / 3.0},
+		{"high_conflict", 1, 0, 0, 0.25},
+		{"boundary", 1, 0, 0, 0.0},
+	}
+	for _, tc := range checks {
+		got := m.byCat[tc.cat]
+		if got.total != tc.total || got.top1 != tc.top1 || got.top3 != tc.top3 {
+			t.Fatalf("%s counts = %+v, want total=%d top1=%d top3=%d", tc.cat, got, tc.total, tc.top1, tc.top3)
+		}
+		if diff := got.mrr - tc.mrr; diff > 1e-9 || diff < -1e-9 {
+			t.Fatalf("%s MRR = %v, want %v", tc.cat, got.mrr, tc.mrr)
+		}
+	}
+}
+
+func TestByCategoryDualProductAndOrder(t *testing.T) {
+	// Deliberately place cases in reverse category order to verify report order is fixed.
+	cs := makeCases(
+		Case{ID: "bnd-1", Category: "boundary", Pinyin: "b1", Expected: "w"},
+		Case{ID: "hcf-1", Category: "high_conflict", Pinyin: "h1", Expected: "w"},
+		Case{ID: "adv-1", Category: "adversarial", Pinyin: "v1", Expected: "w"},
+		Case{ID: "anc-1", Category: "anchor", Pinyin: "a1", Expected: "w"},
+	)
+	base := map[string][]string{
+		"a1": {"w"},      // tie (1 -> 1)
+		"v1": {"x", "w"}, // win (2 -> 1)
+		"h1": {"w", "x"}, // loss (1 -> 2)
+		"b1": {"w"},      // loss (1 -> 0)
+	}
+	cand := map[string][]string{
+		"a1": {"w"},
+		"v1": {"w", "x"},
+		"h1": {"x", "w"},
+		"b1": {"x"},
+	}
+	m := evaluate(cs, cand, base, true)
+
+	want := map[string][3]int{
+		"anchor":        {0, 0, 1}, // win, loss, tie
+		"adversarial":   {1, 0, 0},
+		"high_conflict": {0, 1, 0},
+		"boundary":      {0, 1, 0},
+	}
+	for cat, wlt := range want {
+		got := m.byCat[cat]
+		if got.win != wlt[0] || got.loss != wlt[1] || got.tie != wlt[2] {
+			t.Fatalf("%s win/loss/tie = %d/%d/%d, want %d/%d/%d", cat, got.win, got.loss, got.tie, wlt[0], wlt[1], wlt[2])
+		}
+	}
+
+	var out bytes.Buffer
+	printReport(&out, m, len(cs.Cases))
+	text := out.String()
+	idxByCat := strings.Index(text, "By Category:")
+	if idxByCat < 0 {
+		t.Fatalf("missing By Category section:\n%s", text)
+	}
+	sub := text[idxByCat:]
+	pAnc := strings.Index(sub, "anchor")
+	pAdv := strings.Index(sub, "adversarial")
+	pHcf := strings.Index(sub, "high_conflict")
+	pBnd := strings.Index(sub, "boundary")
+	if !(pAnc >= 0 && pAnc < pAdv && pAdv < pHcf && pHcf < pBnd) {
+		t.Fatalf("categories not in fixed order anchor->adversarial->high_conflict->boundary:\n%s", sub)
+	}
+	for _, frag := range []string{"Win: 1", "Loss: 1", "Tie: 1", "Net: 1", "Net: -1", "Net: 0"} {
+		if !strings.Contains(sub, frag) {
+			t.Fatalf("dual-product By Category missing %q:\n%s", frag, sub)
 		}
 	}
 }

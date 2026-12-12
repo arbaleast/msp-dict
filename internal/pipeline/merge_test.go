@@ -628,3 +628,171 @@ func TestMergeBaseAllZeroDeterministicOrder(t *testing.T) {
 		t.Fatalf("zero-freq row leaked into output: %s", raw)
 	}
 }
+
+func TestRRFNormalizeFreqMode(t *testing.T) {
+	got, err := NormalizeFreqMode(FreqModeRRF)
+	if err != nil || got != FreqModeRRF {
+		t.Fatalf("NormalizeFreqMode(rrf) = %q, %v; want rrf", got, err)
+	}
+}
+
+// TestRRFCompetitionRanking verifies standard competition ranking [1, 2, 2, 4]
+// for ties [100, 50, 50, 10] inside the same source and homophone bucket.
+func TestRRFCompetitionRanking(t *testing.T) {
+	// Source A has [100, 50, 50, 10] -> ranks [1, 2, 2, 4] (scores 1/61, 1/62, 1/62, 1/64).
+	// Source B has probe1 (rank 1, freq 100 -> 1/61), probe2 (rank 2, freq 50 -> 1/62),
+	// and probe3 (rank 3, freq 10 -> 1/63).
+	// Because w2,w3 have 1/62 > 1/63 > 1/64 (w4), probe3 must land strictly between {w2,w3} and w4!
+	out := mergeRRF([]rrfSource{
+		{
+			weight: rrfBaseWeight,
+			isBase: true,
+			entries: []RawEntry{
+				{Word: "词甲", Pinyin: "py", Freq: 100},
+				{Word: "词乙", Pinyin: "py", Freq: 50},
+				{Word: "词丙", Pinyin: "py", Freq: 50},
+				{Word: "词丁", Pinyin: "py", Freq: 10},
+			},
+		},
+		{
+			weight: rrfBaseWeight,
+			isBase: true,
+			entries: []RawEntry{
+				{Word: "探针一", Pinyin: "py", Freq: 100},
+				{Word: "探针二", Pinyin: "py", Freq: 50},
+				{Word: "探针三", Pinyin: "py", Freq: 10},
+			},
+		},
+	})
+	var order []string
+	for _, e := range out {
+		order = append(order, e.Word)
+	}
+	// Rank 1 ties (1/61): 探针一 < 词甲 (UTF-8: U+63A2 < U+8BCD)
+	// Rank 2 ties (1/62): 探针二 < 词丙 < 词乙 (U+63A2 < U+4E19 < U+4E59)
+	// Rank 3 (1/63): 探针三
+	// Rank 4 (1/64): 词丁
+	want := []string{"探针一", "词甲", "探针二", "词丙", "词乙", "探针三", "词丁"}
+	if len(order) != len(want) {
+		t.Fatalf("got %v, want %v", order, want)
+	}
+	for i := range want {
+		if order[i] != want[i] {
+			t.Fatalf("pos %d = %s, want %s (full=%v)", i, order[i], want[i], order)
+		}
+	}
+	// Monotonic positive Freq >= 1 in descending order.
+	for i := 1; i < len(out); i++ {
+		if out[i].Freq <= 0 || out[i-1].Freq <= out[i].Freq {
+			t.Fatalf("non-monotonic positive freq at %d: %+v", i, out)
+		}
+	}
+}
+
+// TestRRFMissingAndZeroFreqSkipped verifies missing or Freq==0 entries in source B
+// contribute 0 without affecting valid source contributions, and all-zero stays 0.
+func TestRRFMissingAndZeroFreqSkipped(t *testing.T) {
+	out := mergeRRF([]rrfSource{
+		{
+			weight: rrfBaseWeight,
+			isBase: true,
+			entries: []RawEntry{
+				{Word: "高频词", Pinyin: "ci", Freq: 100},
+				{Word: "低频词", Pinyin: "ci", Freq: 10},
+				{Word: "全零词", Pinyin: "ci", Freq: 0},
+			},
+		},
+		{
+			weight: rrfBaseWeight,
+			isBase: true,
+			entries: []RawEntry{
+				{Word: "高频词", Pinyin: "ci", Freq: 0}, // zero freq in B -> contributes 0
+				{Word: "全零词", Pinyin: "ci", Freq: 0}, // zero freq in A and B -> stays 0
+				{Word: "低频词", Pinyin: "ci", Freq: 500},
+			},
+		},
+	})
+	freqByWord := map[string]int{}
+	for _, e := range out {
+		freqByWord[e.Word] = e.Freq
+	}
+	if freqByWord["全零词"] != 0 {
+		t.Fatalf("all-zero word freq = %d, want 0", freqByWord["全零词"])
+	}
+	// 高频词 has rank 1 in A (1/61) + 0 in B = 1/61.
+	// 低频词 has rank 2 in A (1/62) + rank 1 in B (1/61) > 1/61.
+	if freqByWord["低频词"] <= freqByWord["高频词"] {
+		t.Fatalf("低频词 (%d) should outrank 高频词 (%d) due to valid hit in B", freqByWord["低频词"], freqByWord["高频词"])
+	}
+}
+
+// TestRRFFusionAndTotalOrderTieBreak verifies cross-source fusion advantage and
+// deterministic tie-breaking: RRF desc -> validSources desc -> pinyin asc -> word UTF-8 asc.
+func TestRRFFusionAndTotalOrderTieBreak(t *testing.T) {
+	// Same RRF score: w_dual has 2 sources at weight 0.5 each? With fixed weights,
+	// test: (1) dual-source base hit beats single-source base hit at same rank;
+	// (2) equal score & validSources tie-breaks by pinyin asc, then word UTF-8 asc.
+	out := mergeRRF([]rrfSource{
+		{
+			weight: rrfBaseWeight,
+			isBase: true,
+			entries: []RawEntry{
+				{Word: "乙词", Pinyin: "ba", Freq: 100}, // rank 1 in ba
+				{Word: "甲词", Pinyin: "ba", Freq: 100}, // tie rank 1 in ba (甲 < 乙 in UTF-8)
+				{Word: "单源", Pinyin: "ab", Freq: 100}, // rank 1 in ab (ab < ba)
+				{Word: "双源", Pinyin: "ab", Freq: 50},  // rank 2 in ab
+			},
+		},
+		{
+			weight: rrfBaseWeight,
+			isBase: true,
+			entries: []RawEntry{
+				{Word: "双源", Pinyin: "ab", Freq: 100}, // rank 1 in ab -> 1/62 + 1/61 > 1/61
+			},
+		},
+	})
+	var order []string
+	for _, e := range out {
+		order = append(order, e.Word)
+	}
+	// Expected: 双源 (1/62 + 1/61), then 单源 (ab, 1/61), then 甲词 (ba, 1/61, U+7532), then 乙词 (ba, 1/61, U+4E59? Wait U+4E59 < U+7532!)
+	// Note UTF-8: 乙 (U+4E59) < 甲 (U+7532)
+	want := []string{"双源", "单源", "乙词", "甲词"}
+	for i := range want {
+		if order[i] != want[i] {
+			t.Fatalf("pos %d = %s, want %s (full=%v)", i, order[i], want[i], order)
+		}
+	}
+}
+
+// TestRRFDeterminismTenRuns verifies 10 consecutive RunMerge(..., rrf) runs
+// produce byte-for-byte identical msp_full.txt outputs.
+func TestRRFDeterminismTenRuns(t *testing.T) {
+	cacheDir := t.TempDir()
+	writeBaseFixtures(t, cacheDir, "知道\tzhi dao\t1000\n我们\two men\t900\n工作\tgong zuo\t500\n")
+	// Add a second base source with different frequencies and ties.
+	_ = os.WriteFile(filepath.Join(cacheDir, "rime-frost_base.txt"),
+		[]byte("工作\tgong zuo\t800\n知道\tzhi dao\t500\n我们\two men\t500\n"), 0o644)
+
+	var baseline []byte
+	for i := 0; i < 10; i++ {
+		outDir := t.TempDir()
+		if _, err := RunMerge(MergeOptions{
+			CacheDir:   cacheDir,
+			OutputDir:  outDir,
+			NoExtended: true,
+			FreqMode:   FreqModeRRF,
+		}); err != nil {
+			t.Fatalf("run %d RunMerge(rrf) failed: %v", i, err)
+		}
+		got, err := os.ReadFile(filepath.Join(outDir, "msp_full.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			baseline = got
+		} else if !bytes.Equal(got, baseline) {
+			t.Fatalf("run %d output differs from run 0", i)
+		}
+	}
+}
