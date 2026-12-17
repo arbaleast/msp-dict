@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"slices"
@@ -238,7 +239,11 @@ func (b *Builder) AddFromTextFile(filepath string, opts TextFilterOptions) (int,
 		return 0, err
 	}
 	defer f.Close()
+	return b.AddFromText(f, opts)
+}
 
+// AddFromText reads a TSV stream (word\tpinyin\tfreq[\tsource]) and queues selected entries.
+func (b *Builder) AddFromText(r io.Reader, opts TextFilterOptions) (int, error) {
 	extMax := opts.ExtendedMaxWordUnits
 	if extMax == 0 {
 		extMax = 6
@@ -251,7 +256,7 @@ func (b *Builder) AddFromTextFile(filepath string, opts TextFilterOptions) (int,
 	var baseRows []WordInput
 	var extRows []WordInput
 
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimRight(scanner.Text(), "\r\n")
@@ -328,9 +333,8 @@ func (b *Builder) AddFromTextFile(filepath string, opts TextFilterOptions) (int,
 		// Backfill with the remaining ext rows not consumed in step (b).
 		if rem := budget - extUsed - baseUsed; rem > 0 && len(extSelected) < len(extRows) {
 			rest := extRows[len(extSelected):]
-			extra, extraUsed := selectRowsByBudget(rest, rem, rowLimit(limit, len(extSelected)+len(baseSelected)))
+			extra, _ := selectRowsByBudget(rest, rem, rowLimit(limit, len(extSelected)+len(baseSelected)))
 			extSelected = append(extSelected, extra...)
-			_ = extraUsed
 		}
 		selected = make([]WordInput, 0, len(baseSelected)+len(extSelected))
 		selected = append(selected, baseSelected...)
