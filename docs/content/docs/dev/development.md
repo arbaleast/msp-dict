@@ -254,7 +254,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 - **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
 - **基础源读音权威（A-safe）**：仅以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音（计入 `merge_stats.dropped_ext_bad_reading`），同时保护纯词频词条与 OOV 词条。
-- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`、`sha256`、`size` 与全局 `updated_at`。已存在且非空的文件跳过下载且不写入 manifest。`msp_full.meta.json`、`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [BUILD.md 第 4 节](build.md#4-产物元数据-schema-与锚点契约)。
+- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`、`sha256`、`size` 与全局 `updated_at`。已存在且非空的文件跳过下载且不写入 manifest。`msp_full.meta.json` 完整字段表见 [合并规格：规则与输出](merge/rules.md#10-msp_fullmetajson-完整-schema)；`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [构建五阶段](build.md#4-产物元数据-schema-与锚点契约)。
 
 ## 自动更新流程
 

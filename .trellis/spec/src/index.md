@@ -18,7 +18,7 @@
 ## 不可破坏的红线
 
 - 字节布局与 Profile 契约：`docs/content/docs/specs/format.md`。
-- 合并、B1 降级与 A-safe：`docs/content/docs/specs/merge.md`。
+- 合并、B1 降级与 A-safe：`docs/content/docs/dev/merge/_index.md`。
 - diff 指标与门禁：`docs/content/docs/specs/diff.md`；patch 叠加规则：`docs/content/docs/specs/patch.md`。
 - 校验退出码：`msp-dict validate` 返回 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规；`--strict` 只影响本地告警是否算失败。
 - Canary 的 `[WINDOWS]` 维度恒为 PENDING，Go 侧通过不等于 Windows 已加载，见 `docs/content/docs/dev/canary-testing.md`。

@@ -32,7 +32,7 @@ const (
 	PySaturationPenalty  = 1.2
 )
 
-// B2 跨源词频对齐常量（契约见 docs/specs/B2_RANKING.md §3）。
+// B2 跨源词频对齐常量（契约见 docs/content/docs/dev/b2-ranking.md §3）。
 const (
 	// ScaleUnit 是定点精度：10000 表示 1.0 倍。
 	ScaleUnit int64 = 10000
@@ -1029,7 +1029,7 @@ type MergeOptions struct {
 	FreqMode string
 }
 
-// RunMerge executes the full merge pipeline: base sources + optional extended/SCEL -> msp_full.txt + msp_full.meta.json + CHANGELOG.md.
+// RunMerge executes the full merge pipeline: base sources + optional extended/SCEL -> msp_full.txt + msp_full.meta.json + .tmp/merge_changelog.md.
 func RunMerge(opts MergeOptions) (int, error) {
 	freqMode, err := NormalizeFreqMode(opts.FreqMode)
 	if err != nil {
