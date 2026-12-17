@@ -2,7 +2,7 @@
 
 > 本页只做代码布局与红线的门禁指针；格式、合并、比对、补丁的权威契约在 `docs/content/docs/dev/`，本文件不复述正文。
 
-## Go 代码布局
+## 1. Go 代码布局
 
 | 路径 | 职责 |
 |---|---|
@@ -15,7 +15,7 @@
 
 目录结构与测试方式见 `docs/content/docs/dev/development.md`。
 
-## 不可破坏的红线
+## 2. 不可破坏的红线
 
 - 字节布局与 Profile 契约：`docs/content/docs/dev/format.md`。
 - 合并、B1 降级与 A-safe：`docs/content/docs/dev/merge/_index.md`。

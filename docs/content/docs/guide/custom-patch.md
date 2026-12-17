@@ -12,7 +12,7 @@ description: 用自己的词表给官方词库加置顶词、删噪音词，并�
 > [!IMPORTANT]
 > `patch` 不修改官方基准 `.dat`，只写出新文件。默认禁止输出路径与基准文件相同；要原地覆盖必须显式加 `--force`。
 
-## 准备材料
+## 1. 准备材料
 
 | 需要什么 | 说明 |
 |---|---|
@@ -39,11 +39,11 @@ GitHub Releases 仅分发 `.dat` 词库与 `SHA256SUMS` 校验文件，**不提�
 
 两种方式得到的命令用法相同。下文示例用 `msp-dict` 表示命令；Windows 下若用方式二且未把当前目录加入 PATH，把命令中的 `msp-dict` 换成 `.\msp-dict.exe` 即可。更多构建细节见[开发与构建指南](../dev/development.md)。
 
-## 第一步：写个人词表
+## 2. 写个人词表
 
 个人词表分白名单与黑名单两类，先写白名单，再加黑名单。
 
-### 白名单 --add：加词
+### 2.1 白名单 --add：加词
 
 两列格式，`拼音<Tab>词条`，Rank 取 `--pin-rank`（默认 `1`，即排在同音候选第一位）：
 
@@ -71,7 +71,7 @@ shuju	书局	2
 > `patch` 的 `--demote-existing` 按**精确 code** 生效，`ju` 的置顶不会自动降级 `jv` 组；需要两组都排前时，
 > 在 `--add` 里分别写 `ju	词条` 与 `jv	词条` 两行（各自的 Rank 独立计算）。
 
-### 黑名单 --drop：删词
+### 2.2 黑名单 --drop：删词
 
 一列格式表示「不管什么拼音，这个词全删」：
 
@@ -87,7 +87,7 @@ afanggong	阿房宫
 
 > 执行顺序是**先 drop 后 add**，所以可以「先全删掉某词的错误读音，再在 add 里补回正确读音」。
 
-## 第二步：合成定制词库
+## 3. 合成定制词库
 
 在 PowerShell 里执行（把文件名换成你自己的）：
 
@@ -121,7 +121,7 @@ msp-dict patch .\msp_lite.dat -o .\msp_lite_custom.dat `
 msp-dict patch .\msp_lite.dat -o .\msp_lite_custom.dat --add .\my_pins.txt --dry-run
 ```
 
-## 第三步：校验产物
+## 4. 校验产物
 
 合成完务必跑一次校验，退出码 `0` 才是合法词库：
 
@@ -140,7 +140,7 @@ msp-dict validate .\msp_lite_custom.dat
 
 校验通过后，按 [快速上手](quickstart.md) 的导入步骤把它导进输入法即可。
 
-## 进阶：官方更新后怎么无损复用
+## 5. 进阶：官方更新后怎么无损复用
 
 官方每月会更新三档 `.dat`。你不需要重新写词表——**词表是独立的，只有基准库变了**：
 
@@ -171,7 +171,7 @@ msp-dict diff .\msp_lite_old.dat .\msp_lite.dat --max-churn-pct 5.0
 [`patch` 规格与使用手册](../dev/patch.md)；`diff` 的指标定义与三类根因见
 [语义对比规格](../dev/diff.md)。
 
-## 常见问题
+## 6. 常见问题
 
 > [!NOTE]- 点击展开常见问题
 > **Q：`patch` 会改我的原始 `msp_lite.dat` 吗？**

@@ -10,7 +10,7 @@ description: 三档词库怎么选、Windows 11/10 怎么导入、怎么确认�
 > [!TIP]
 > **前置条件**：一个微软拼音可用的 Windows 10/11，以及从 Releases 下载的一个 `.dat` 文件。三档只是覆盖面不同，不是版本新旧。
 
-## 第一步：选一个档位
+## 1. 选一个档位
 
 从 [Releases 页面](https://github.com/arbaleast/msp-dict/releases/latest) 下载**一个** `.dat` 文件即可，
 三档只是覆盖面不同，不是版本新旧。
@@ -21,7 +21,7 @@ description: 三档词库怎么选、Windows 11/10 怎么导入、怎么确认�
 | `msp_standard.dat` | 791,797 | ~40 MB | 微软商店新版「中文输入法」App；含单字，专业词汇更多 |
 | `msp_full.dat` | 2,236,386 | ~117 MB | 商店新版 App / 全量存档、转其他输入法（旧版设置页别用，会卡死） |
 
-档位口径与 [README 版本选择](https://github.com/arbaleast/msp-dict#版本选择) 一致。判断方法是打开「设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项」：
+档位口径与 [README 版本选择](https://github.com/arbaleast/msp-dict#2-版本选择) 一致。判断方法是打开「设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项」：
 
 - 键盘列表里有「微软拼音」（旧版设置页）就用 `msp_lite.dat`。
 - 从微软商店装过独立的「中文输入法」App，可以用 `msp_standard.dat` 或 `msp_full.dat`。
@@ -37,11 +37,11 @@ certutil -hashfile msp_lite.dat SHA256
 
 把输出的哈希和 `SHA256SUMS` 里对应那一行比对，一致即文件没被下坏。
 
-## 第二步：导入
+## 2. 导入
 
 导入会覆盖现有短语，按顺序先备份，再按系统版本导入。
 
-### 导入前先备份（30 秒，强烈建议）
+### 2.1 导入前先备份（30 秒，强烈建议）
 
 导入会**覆盖**输入法里现有的「用户定义的短语」。如果你以前手动加过词，先备份：
 
@@ -51,7 +51,7 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 
 备份目录在桌面 `msp-backup`；出问题把它复制回去即可。
 
-### Windows 11
+### 2.2 Windows 11
 
 1. 打开「设置 → 时间和语言 → 语言和区域」；
 2. 找到「中文(简体)」，点右侧「…」→「语言选项」；
@@ -59,7 +59,7 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 4. 进入「词库和自学习」→「用户定义的短语」；
 5. 点「导入」，选中下载的 `.dat`，等待完成。
 
-### Windows 10
+### 2.3 Windows 10
 
 1. 打开「设置 → 时间和语言 → 语言」；
 2. 点「中文(简体)」→「选项」；
@@ -67,17 +67,17 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 4. 进入「词库和自学习」→「用户定义的短语」；
 5. 点「导入」，选中下载的 `.dat`。
 
-## 第三步：确认是否生效
+## 3. 确认是否生效
 
 打开记事本切到微软拼音，先关掉云计算候选，盲打 `guipaiqigongbo` 应出「龟派气功波」、
 `kaiduohaizeituan` 应出「凯多海贼团」——这两个长尾专名三档共有，出现即说明词库已加载。
 若怀疑导入未生效，改用独立 Canary 验证词库排查（正式三档不含探针），见 [Canary 探针测试](../dev/validate.md#7-操作手册与排障)。
 
-### 导入时界面短暂无响应是正常的
+### 3.1 导入时界面短暂无响应是正常的
 
 `msp_lite.dat` 有 20 万条，设置页会把它们一次性展开成列表，进度条可能卡住十几秒到几十秒。**不要在这个阶段强杀设置窗口**，等它自己结束。`msp_full.dat`（223 万条）在旧版设置页这一步可能卡到几十分钟甚至打不开——这正是旧版设置页只建议用 `msp_lite.dat`、大档留给商店新版 App 的原因。
 
-### 想撤掉词库 / 设置页卡死了
+### 3.2 想撤掉词库 / 设置页卡死了
 
 - 正常情况：回到「用户定义的短语」，点「清除」即可清空导入的词。
 - 设置页打不开（一直转圈）：按 [词库恢复指南](recovery.md) 用命令行删除词库文件并回滚。
@@ -88,7 +88,7 @@ xcopy "%APPDATA%\Microsoft\InputMethod\Chs" "%USERPROFILE%\Desktop\msp-backup\Ch
 > **Q：`guipaiqigongbo` 打不出「龟派气功波」？** 检查候选页是否翻页——自定义词可能被排在后面；也可换 `kaiduohaizeituan`（凯多海贼团）等三档共有的长尾词确认词库整体是否生效。
 > **Q：能同时导入多个档位吗？** 不建议。三档是同一批词的不同覆盖面，重复导入只会制造重复候选，选一个即可。
 
-## 接着往下读
+## 4. 接着往下读
 
 - 想加自己的词、屏蔽噪音词 → [个人词库定制指南](custom-patch.md)
 - 想看三档是怎么构建出来的 → [构建五阶段规格](../dev/build.md)

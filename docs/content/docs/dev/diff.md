@@ -14,14 +14,14 @@ aliases: ["/docs/specs/diff/"]
 
 先说明 diff 解决什么问题，再列出明确不覆盖的范围。
 
-### 定位
+### 1.1 定位
 
 `msp-dict diff` 用于对任意两版微软拼音用户自定义短语词库（`mschxudp` `.dat`）执行**确定性的离线语义对比**，服务于两类场景：
 
 1. **策略调优量化**：评估 `internal/profile` 或 `internal/pipeline`（如 B1 降级、A-safe 拦截、扩展源配比）调整后，三档 `.dat` 产物的词条换血率、同音首位漂移与读音变更幅度；
 2. **发版前回归门禁**：通过 `--max-*` 阈值卡口保护 `msp_lite.dat` 等高频词库的首位稳定性，防止意外退化流入正式发布。
 
-### 明确非目标（Non-Goals）
+### 1.2 明确非目标（Non-Goals）
 
 - **不做词源级溯源**：`.dat` 二进制格式不携带来源标签（如 `rime-ice` / `moegirl`），词源统计由 `msp_full.meta.json` 承担；
 - **不修改任何输入文件**：全程只读解析 `<old.dat>` 与 `<new.dat>`；
@@ -46,7 +46,7 @@ flowchart LR
 ```
 
 
-### 命令签名
+### 2.1 命令签名
 
 ```bash
 msp-dict diff <old.dat> <new.dat> [flags]
@@ -54,7 +54,7 @@ msp-dict diff <old.dat> <new.dat> [flags]
 
 遵循 `cmd/msp-dict/main.go` 中的 `parseMixedFlags` 混排规则，支持位置参数与 flag 任意穿插（例如 `old.dat --json new.dat --top 5`），并支持 `--` 参数终止符。
 
-### Flag 参数表
+### 2.2 Flag 参数表
 
 | 参数 | 类型 | 默认值 | 约束与说明 |
 |---|---|---|---|
@@ -72,7 +72,7 @@ msp-dict diff <old.dat> <new.dat> [flags]
 msp-dict diff OLD msp_lite-valias.dat --max-churn-pct 2.0 --max-short-flips 0
 ```
 
-### 退出码契约
+### 2.3 退出码契约
 
 | 退出码 | 含义 | 输出保证 |
 |---:|---|---|
@@ -80,7 +80,7 @@ msp-dict diff OLD msp_lite-valias.dat --max-churn-pct 2.0 --max-short-flips 0
 | `1` | 参数个数不等于 2、未知/缺值 flag、非法数值（如 `--top -1` / `--short-max-runes 0`）、文件不存在或 `.dat` 严格解析失败 | stderr 打印错误信息 |
 | `2` | 比对完成，但触发至少一条 `--max-*` 回归阈值违例 | stdout 仍输出完整文本（含 `[GATE] FAIL: ...`）或合法 JSON（填充 `gate_violations`），`stderr` 为空 |
 
-### 典型用法
+### 2.4 典型用法
 
 ```bash
 # 1. 发版回归门禁（保护 lite 档换血率 ≤ 2.0% 且短词 Rank-1 零漂移）
@@ -94,7 +94,7 @@ msp-dict diff msp_lite.dat patched.dat --top 10
 msp-dict diff old_lite.dat new_lite.dat --max-short-flips 0 --json | jq '{short_flips: .rank1_flips.short_word_flips, violations: .gate_violations}'
 ```
 
-### CI 变体轨同轨 diff 与首次发版冷启动降级
+### 2.5 CI 变体轨同轨 diff 与首次发版冷启动降级
 
 CI（`monthly-build.yml`，仅 `build_valias=true` 时）对 `*-valias.dat` 走**同轨对比**，与主线 diff 互不干扰：
 
@@ -185,7 +185,7 @@ flip_rate_pct = total_flips / common_pinyins * 100                  （common_pi
 
 机器可读输出与终端文本共用同一份统计口径。
 
-### JSON Schema v1
+### 4.1 JSON Schema v1
 
 `gate_violations` 采用 `omitempty`：未触发违例时省略该字段。触发违例（退出码 `2`）时填充可读违例列表，且 stdout 仍保持严格合法的 JSON。使用 `json.NewEncoder` 并设置 `SetEscapeHTML(false)` 输出原始 `<`、`>`、`&`，不转义为 `\u003c`/`\u003e`/`\u0026`。`old.path` / `new.path` 带 `omitempty`，内存对比无路径时省略，文本输出显示 `<memory>`。
 
@@ -273,7 +273,7 @@ flip_rate_pct = total_flips / common_pinyins * 100                  （common_pi
 > }
 > ```
 
-### 默认终端文本版式
+### 4.2 默认终端文本版式
 
 ```text
 Old: old_lite.dat (entries=2, unique=2, dup=0, pinyins=2)

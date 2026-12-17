@@ -18,7 +18,7 @@ flowchart LR
   G[internal/crawler<br/>可选热词] --> D
 ```
 
-## 构建与安装
+## 1. 构建与安装
 
 ```bash
 git clone https://github.com/arbaleast/msp-dict.git
@@ -32,7 +32,7 @@ go build -o msp-dict.exe ./cmd/msp-dict
 
 使用 `./msp-dict <子命令>`（Windows 下为 `.\msp-dict.exe <子命令>`）执行所有构建、校验、合并与爬虫操作。
 
-## 完整构建流程
+## 2. 完整构建流程
 
 ```bash
 # 0) 下载源词库到 .cache/（.cache/ 不入库，新克隆必须先跑一次，约 140MB）
@@ -66,7 +66,7 @@ go test ./...
 
 **产物落点**：词源缓存 → `.cache/`；构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。仓库根与源码树不生成散落文件，两类目录均已在 `.gitignore` 中。
 
-## 命令参数速查
+## 3. 命令参数速查
 
 <details>
 <summary><b>msp-dict download</b></summary>
@@ -129,7 +129,7 @@ go test ./...
 
 </details>
 
-## 文本词库格式
+## 4. 文本词库格式
 
 `msp_full.txt` 与导入用的 TXT 都是 **TSV**，**拼音是必填项**：
 
@@ -152,12 +152,12 @@ go test ./...
 msp-dict import <词库.dat> <文件.txt>
 ```
 
-## 爬虫
+## 5. 爬虫
 
 爬虫是**独立于发布流水线**的辅助工具：发布用的正式词库来自 Rime 官方词典，
 爬虫用于按需补充网络热词、百科新词。全部抓取器与内置拼音映射均基于 Go 标准库实现，无需安装额外依赖。
 
-### 用法
+### 5.1 用法
 
 ```bash
 # 目标 DAT 必须已存在且会被整体改写，先复制一份
@@ -177,7 +177,7 @@ msp-dict crawl update --sources wikipedia,moegirl --mspinyin .tmp/my_words.dat
 
 目标 `.dat` 文件必须预先存在（先 `build-releases` 一份或复制现有产物），否则 `msp-dict crawl update` 会报错退出。
 
-### 工作原理与产出
+### 5.2 工作原理与产出
 
 ```
 Fetcher 抓取纯词条
@@ -195,7 +195,7 @@ Fetcher 抓取纯词条
 > [!WARNING]
 > `update` 会**改写** `--mspinyin` 指定的 DAT 文件。建议先复制一份备份再操作。
 
-## 编辑器批量导入性能
+## 6. 编辑器批量导入性能
 
 旧实现按条线性扫描「待添加列表」，批量导入是 O(N²)。改为
 `text -> index` 哈希索引（`internal/mschxudp/editor.go`）后单条 O(1)，并在解析
@@ -217,7 +217,7 @@ Fetcher 抓取纯词条
 外推按 O(N²) 从 8,000 条的 0.497 s 计算；新实现 20 万条导入 0.55 s、含保存 1.86 s。
 复现方法与原始取证记录见 [Issue #3 诊断报告](../archive/issue3-diagnosis.md)。
 
-## 格式规范
+## 7. 格式规范
 
 词库文件是微软拼音的 `mschxudp` 容器：
 
@@ -247,7 +247,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 字段常量集中在 `internal/format/spec.go`，是唯一事实来源；改格式必须同步
 `internal/mschxudp/parser.go`、`internal/mschxudp/validator.go` 与测试。
 
-## 词频合并与数据溯源（摘要）
+## 8. 词频合并与数据溯源（摘要）
 
 词频合并清洗、B1/A-safe 的权威定义在[合并与排序规则](merge/_index.md)，`mschxudp` 字节布局与 Profile 参数在[二进制格式规格](format.md)，五阶段总览、元数据 Schema 与 Runbook 在[构建五阶段](build.md)。改 `internal/pipeline/` 先读[合并与排序规则](merge/_index.md)，改 `internal/profile/` 或编解码先读[二进制格式规格](format.md)：
 
@@ -256,11 +256,11 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 - **基础源读音权威（A-safe）**：仅以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音（计入 `merge_stats.dropped_ext_bad_reading`），同时保护纯词频词条与 OOV 词条。
 - **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`、`sha256`、`size` 与全局 `updated_at`。已存在且非空的文件跳过下载且不写入 manifest。`msp_full.meta.json` 完整字段表见 [合并规格：规则与输出](merge/rules.md#10-msp_fullmetajson-完整-schema)；`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [构建五阶段](build.md#4-产物元数据-schema-与锚点契约)。
 
-## 自动更新流程
+## 9. 自动更新流程
 
 词库由 GitHub Actions 每月定时构建并发布，手动触发默认空跑。工作流清单、双轨发布各阶段、资产规范与故障排查见 [CI 与自动化发布流水线](release.md#7-操作手册与排障)，本地逐命令 Runbook 见 [BUILD.md 第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
 
-## 项目结构
+## 10. 项目结构
 
 ```
 msp-dict/
@@ -299,7 +299,7 @@ msp-dict/
 └── README.md
 ```
 
-## 相关文档
+## 11. 相关文档
 
 - [词库构建五阶段流水线规格（状态：已实现）](build.md)
 - [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01～F23）](format.md)

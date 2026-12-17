@@ -167,7 +167,7 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 - 时间一律 `time.RFC3339`（UTC，形如 `2026-12-10T16:56:01Z`）。
 - Go 侧 `nil` 切片序列化为 `null`，空 map 序列化为 `{}`。
 
-#### A. cache manifest.json（DownloadSources 与 downloadAtomic）
+#### 4.1.1 cache manifest.json（DownloadSources 与 downloadAtomic）
 
 `manifest.json` 是 `.cache/` 的唯一权威清单，完整 Schema 与缓存命中红线见 [阶段 1 下载规格](download.md) §6。现行落盘字段如下。
 
@@ -190,11 +190,11 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 - **热跳过**：目标已存在且 SHA256 与清单记录一致且未加 `--force` 时直接 `continue`，不重算摘要也**不写入 `files`**；全部跳过时 `manifest.json` 保持原样（可能为旧值或根本不存在）。
 - **无尾换行**：该文件由 `json.MarshalIndent` 直接落盘，末尾无 `\n`（与下面三份不同）。
 
-#### B. msp_full.meta.json（writeMergeMetadata，merge.go）
+#### 4.1.2 msp_full.meta.json（writeMergeMetadata，merge.go）
 
 完整字段表与出现规则唯一归属 [合并规格：规则与输出](merge/rules.md)；本节不复述，避免三处 Schema 漂移。
 
-#### C. build_summary.json 与 build_summary_canary.json（releases.go 的 BuildReleases）
+#### 4.1.3 build_summary.json 与 build_summary_canary.json（releases.go 的 BuildReleases）
 
 顶层（键按字母序输出）：`generated_at`(string RFC3339)、`profiles`(array \| **null**)、`source`(string)、`timestamp`(number, Unix 秒)。
 
@@ -218,7 +218,7 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 
 两组锚点 / 占位符契约分别约束 README 刷新与发版正文生成。
 
-#### A. README 三组锚点（readme.go 的锚点常量）
+#### 4.2.1 README 三组锚点（readme.go 的锚点常量）
 
 | # | 标记 / 正则 | 失败行为 |
 |---|---|---|
@@ -237,7 +237,7 @@ README 回写的填充规则按下表执行：
 > [!WARNING]
 > 最新 DAT 解析不可信时直接硬错误，不写 README，也不退回旧副本。宁可不更新，也不把 0 条或摘要自述的数字发布出去。
 
-#### B. Release Notes 占位符与降级（releasenotes.go）
+#### 4.2.2 Release Notes 占位符与降级（releasenotes.go）
 
 | 规则 | 精确条件 | 结果 |
 |---|---|---|

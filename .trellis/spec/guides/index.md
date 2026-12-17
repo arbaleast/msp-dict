@@ -2,7 +2,7 @@
 
 > 本目录是**门禁索引**，不是规则仓库：正文在 `docs/content/docs/`，这里只回答「动手前读什么、做完凭什么算过」。
 
-## 按任务路由
+## 1. 按任务路由
 
 | 任务 | 先读 |
 |---|---|
@@ -13,7 +13,7 @@
 | 五阶段流水线与 Schema | `docs/content/docs/dev/build.md` |
 | CI 全链路与运维 | `docs/content/docs/dev/release.md` |
 
-## 质量门（完成前逐条核对）
+## 2. 质量门（完成前逐条核对）
 
 1. **客观验证**：运行 `bash scripts/verify.sh`（含 Go 单测、工作流 YAML 严格校验、文档离线断链/README 契约检查），退出码必须为 `0`。
 2. **二进制兼容**：`mschxudp` 头部与记录布局不随手改；格式契约见 `docs/content/docs/dev/format.md`。

@@ -182,7 +182,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 > [!IMPORTANT]
 > `[WINDOWS]` 维度恒为 `PENDING`，只能由人工在 Windows 实机确认。Go 侧与 CI 全绿只代表「文件侧没问题」，不代表 Windows 已加载。
 
-### 为什么需要探针
+### 7.1 为什么需要探针
 
 Windows 的「用户自定义短语」导入有三种结局，而前两种在 Go 侧看起来完全一样：
 
@@ -198,7 +198,7 @@ Canary 构建把两条**可辨识的探针**写进词库的首尾区域，导入
 - 只能打出靠前那条 → 尾部被静默截断；
 - 两条都打不出来 → 词库没生效（入口选错或导入被忽略）。
 
-### 默认探针
+### 7.2 默认探针
 
 探针刻意使用**合法的汉语拼音音节组合**（如 `cikutanzhen` 可切分为 `ci ku tan zhen`），
 避免 `mspdicttest` 这类非拼音串被微软拼音的全拼切分器忽略，造成假阴性。
@@ -212,7 +212,7 @@ Canary 构建把两条**可辨识的探针**写进词库的首尾区域，导入
 具体落点是第几条记录不固定（随档位与词条数变化），以构建后 manifest 的
 `physical_index` / `byte_offset` 为准，不要记死数字。
 
-### 生成 Canary 产物
+### 7.3 生成 Canary 产物
 
 正式产物（`msp_lite.dat` 等）**永远不含探针**。Canary 是独立文件，不会覆盖正式产物。
 
@@ -237,7 +237,7 @@ msp-dict build .tmp/msp_full.txt -o .tmp/probe.dat --profile lite --with-canary 
   --canary-pinyin zuiweitan  --canary-word 词库尾部已生效
 ```
 
-#### v 别名 jv 探针
+#### 7.3.1 v 别名 jv 探针
 
 `--v-alias` 生成的别名是非标准音节（`jv/qv/xv/yv`），恰好落在「探针必须是合法拼音音节」这条经验的反面。因此必须单独实机验证，不能拿默认探针的结论代替：
 
@@ -257,7 +257,7 @@ msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-ali
 > [!NOTE]- 16 个 v 别名码位的实机结论
 > 2026-12-11 实机结论：全部 16 个 v 别名码位已被微软拼音正确匹配并生效——`jv/qv/xv/yv` 及派生码位 `jve/jvan/jvn`、`qve/qvan/qvn`、`xve/xvan/xvn`、`yve/yvan/yvn`。`v2026.12.11` 的 `msp_*-valias.dat` 已随 Release 正式发布，v 别名轨已转正、变体小节不再带实验性标注。该结论覆盖当次客户端版本；`[WINDOWS]` 维度在自动检查中仍恒为 `PENDING`，换客户端大版本时建议按本节复验。
 
-### Manifest
+### 7.4 Manifest
 
 构建完成后会回读最终二进制，按真实物理位置写 manifest（下面是**示意值**，
 词条数与索引随档位、词源变化，以实际生成的文件为准）：
@@ -284,7 +284,7 @@ msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-ali
 - `byte_offset`：该记录在文件中的绝对起始字节（`phrase_start + offset`）。
 - `rank`：**最终候选位**（1～9），不是源词频。
 
-### 四维检查
+### 7.5 四维检查
 
 ```bash
 msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
@@ -302,7 +302,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 `[STRUCT]`/`[CANARY]`/`[MANIFEST]` 全绿而 `[WINDOWS]` 仍是 `PENDING` 时，退出码为 0——
 这只代表「文件侧没问题」，**不代表 Windows 已加载**。
 
-### Windows 实测闭环
+### 7.6 Windows 实测闭环
 
 1. 把 `msp_lite_canary.dat` 导入「用户自定义短语」：
    设置 → 时间和语言 → 语言和区域 → 中文(简体，中国) … → 语言选项 →
@@ -317,7 +317,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 
    探针仍在、词条数不减少 = Windows 没有静默截断。
 
-#### 结果解读
+#### 7.6.1 结果解读
 
 | 现象 | 结论 | 下一步 |
 |---|---|---|
@@ -326,7 +326,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 | 两条都不出 | 词库未生效 | 确认走的是「添加或编辑自定义短语 → 导入」，不是「导入自学习词汇」 |
 | 导出文件里探针缺失 | Windows 已丢弃 | 同上，按截断处理 |
 
-### 边界与限制
+### 7.7 边界与限制
 
 > [!NOTE]- 边界与限制的完整清单
 > 1. 探针依赖「同拼音按词频排序」的 `frequency` 模式。`--rank-mode position` 不做 Canary。
@@ -334,7 +334,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 > 3. 探针词条会计入 profile 上限，先给普通词条预留 `limit - 探针数` 个名额。未开 `--v-alias` 时可保证不突破；开启后别名在选词后追加，只预留探针数、不预留别名，总量可能超过档位上限（见 [build.md](build.md) 的 AC-B13 提醒）。
 > 4. Canary 构建同样走完整清洗与序列化路径，探针不会被去重逻辑误删，有单元测试守护。
 
-### CI 中的位置
+### 7.8 CI 中的位置
 
 `.github/workflows/monthly-build.yml` 在正式三档构建后：
 
@@ -356,11 +356,11 @@ msp-dict build-releases --with-canary --canary-only
 
 本节定义用于评估排序策略优劣的样本集与指标，供[后续候选方案与转正门槛](b2-ranking.md) 引用；这些指标是评估口径，不新增 AC 编号。公式分隔符为仓库已启用的 KaTeX 行内写法，比较符与占位参数均用行内代码包裹。
 
-### 8.0 .dat 排位读取口径
+### 8.1 .dat 排位读取口径
 
 评测直接解析最终 `.dat` 产物，覆盖 `mschxudp` 离散候选位 `rank` 的量化效果。同音桶内按 `rank` 升序排列，相同 `rank` 保持文件中的原始顺序；排名从 `1` 开始，未命中该词时计为 `0`。该口径保证评测看到的候选位次与微软拼音实际候选顺序一致。
 
-### 8.1 样本集分层
+### 8.2 样本集分层
 
 | 类别 | 构成 | 检验目标 |
 |---|---|---|
@@ -369,7 +369,7 @@ msp-dict build-releases --with-canary --canary-only
 | 高冲突音节样本 | 同音词密集的头部拼音 | 检查前 5 位是否混入生僻词或脏词 |
 | 多音字与长短词边界 | 常见读音与罕见专名、长词与短词并存 | 验证常见读音优先，常规词不被罕见专名反超 |
 
-### 8.2 评估指标与回归红线
+### 8.3 评估指标与回归红线
 
 | 指标 | 定义 | 用途 | 门禁口径 |
 |---|---|---|---|
@@ -378,7 +378,7 @@ msp-dict build-releases --with-canary --canary-only
 | Win / Loss / Tie 净胜率 | 对比候选策略与基线，统计样本排名上升、下降、持平的数目 | 判断是否为全局优化而非局部挪动 | Win/Loss 净胜率为正 |
 | 高频锚点回归红线 | 任一高频刚需锚点跌出 Top-3，或退步超过 2 位 | 守住日常输入的核心体验 | **硬门禁**，触发即判定该轮排序实验不通过 |
 
-### 8.3 样本集 JSON Schema
+### 8.4 样本集 JSON Schema
 
 样本集为单一 JSON 文件，字段契约如下。
 
@@ -404,7 +404,7 @@ msp-dict build-releases --with-canary --canary-only
 }
 ```
 
-### 8.4 单产物与双产物评测口径
+### 8.5 单产物与双产物评测口径
 
 | 模式 | 输入 | 输出与校验 |
 |---|---|---|
@@ -413,7 +413,7 @@ msp-dict build-releases --with-canary --canary-only
 
 所有红线仅对 `anchor` 类别生效，失败明细逐条输出到标准错误，包含用例 `id`、`pinyin`、`expected` 与具体排名变化。
 
-### 8.5 退出码契约
+### 8.6 退出码契约
 
 | 退出码 | 含义 |
 |---:|---|
@@ -421,9 +421,9 @@ msp-dict build-releases --with-canary --canary-only
 | `1` | 触发至少一条高频锚点回归红线，失败明细输出至标准错误 |
 | `2` | 参数非法、样本集 Schema 校验失败，或 `.dat` 读取与解析失败 |
 
-### 8.6 排序门禁与 canary-eval
+### 8.7 排序门禁与 canary-eval
 
-`canary-eval` 是独立评测命令，用示例样本集量化候选 `.dat` 的排序质量，并按高频锚点红线给出门禁结论。指标定义见[评估指标与回归红线](#82-评估指标与回归红线)，退出码见[退出码契约](#85-退出码契约)。
+`canary-eval` 是独立评测命令，用示例样本集量化候选 `.dat` 的排序质量，并按高频锚点红线给出门禁结论。指标定义见[评估指标与回归红线](#83-评估指标与回归红线)，退出码见[退出码契约](#86-退出码契约)。
 
 编译后运行，参数如下。
 
@@ -437,7 +437,7 @@ go build -o .tmp/canary-eval ./cmd/canary-eval
 |---|---|---|
 | `--cand` | 必填 | 候选 `.dat` 路径，缺失即以退出码 `2` 中止 |
 | `--base` | 空 | 基线 `.dat` 路径；给出时进入双产物对比，输出 Win/Loss/Tie/Net |
-| `--cases` | `testdata/canary_ranking.json` | 样本集 JSON，Schema 见[样本集 JSON Schema](#83-样本集-json-schema) |
+| `--cases` | `testdata/canary_ranking.json` | 样本集 JSON，Schema 见[样本集 JSON Schema](#84-样本集-json-schema) |
 
 单产物评估省略 `--base`，只输出总体与分组的 Top-1/Top-3/MRR；红线明细逐条写到标准错误，前缀 `[RED-LINE]`，触发任一即退出码 `1`。样本集仓库示例在 `testdata/canary_ranking.json`，后续候选方案的实证对照见 [b2-ranking.md](b2-ranking.md)。
 
