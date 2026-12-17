@@ -20,7 +20,7 @@ func ResolvePinyin(words []string, extraMap map[string]string) (map[string]strin
 				return py, true
 			}
 		}
-		if py, ok := mschxudp.CommonPinyin[key]; ok {
+		if py, ok := mschxudp.CommonPinyinOf(key); ok {
 			return py, true
 		}
 		return "", false

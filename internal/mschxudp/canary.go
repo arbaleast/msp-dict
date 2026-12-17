@@ -29,8 +29,10 @@ type CanaryProbe struct {
 	Word   string `json:"word"`
 }
 
-// DefaultProbes are the built-in head/tail diagnostic probes.
-var DefaultProbes = []CanaryProbe{
+// DefaultProbes returns a copy of the built-in head/tail diagnostic probes.
+func DefaultProbes() []CanaryProbe { return append([]CanaryProbe(nil), defaultProbes...) }
+
+var defaultProbes = []CanaryProbe{
 	{Pinyin: "cikutanzhen", Word: "词库探针已生效"},
 	{Pinyin: "zuiweitan", Word: "词库尾部已生效"},
 }
@@ -82,8 +84,8 @@ type CanaryManifest struct {
 // ResolveProbes validates and normalizes custom probe pairs, or returns DefaultProbes if empty.
 func ResolveProbes(pinyins, words []string) ([]CanaryProbe, error) {
 	if len(pinyins) == 0 && len(words) == 0 {
-		out := make([]CanaryProbe, len(DefaultProbes))
-		copy(out, DefaultProbes)
+		out := make([]CanaryProbe, len(defaultProbes))
+		copy(out, defaultProbes)
 		return out, nil
 	}
 	if len(pinyins) != len(words) {

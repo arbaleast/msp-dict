@@ -10,8 +10,22 @@ import (
 	"github.com/arbaleast/msp-dict/internal/format"
 )
 
-// CommonPinyin contains high-frequency characters and phrases for offline Rime->MSP conversion.
-var CommonPinyin = map[string]string{
+// CommonPinyin returns a copy of high-frequency characters and phrases for offline Rime->MSP conversion.
+func CommonPinyin() map[string]string {
+	out := make(map[string]string, len(commonPinyin))
+	for k, v := range commonPinyin {
+		out[k] = v
+	}
+	return out
+}
+
+// CommonPinyinOf looks up one key without exposing the shared table.
+func CommonPinyinOf(key string) (string, bool) {
+	v, ok := commonPinyin[key]
+	return v, ok
+}
+
+var commonPinyin = map[string]string{
 	"〇": "ling", "一": "yi", "二": "er", "三": "san", "四": "si",
 	"五": "wu", "六": "liu", "七": "qi", "八": "ba", "九": "jiu",
 	"十": "shi", "百": "bai", "千": "qian", "万": "wan", "亿": "yi",
@@ -73,8 +87,8 @@ type RimeToMSPConverter struct {
 
 // NewRimeToMSPConverter creates a RimeToMSPConverter preloaded with CommonPinyin.
 func NewRimeToMSPConverter() *RimeToMSPConverter {
-	m := make(map[string]string, len(CommonPinyin))
-	for k, v := range CommonPinyin {
+	m := make(map[string]string, len(commonPinyin))
+	for k, v := range commonPinyin {
 		m[k] = v
 	}
 	return &RimeToMSPConverter{PinyinMap: m}

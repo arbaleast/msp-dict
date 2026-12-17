@@ -27,8 +27,10 @@ const (
 	RankModePosition  RankMode = "position"
 )
 
-// ReasonLabels maps internal skip reason keys to human-readable Chinese labels.
-var ReasonLabels = map[string]string{
+// ReasonLabel maps an internal skip reason key to its Chinese label.
+func ReasonLabel(key string) string { return reasonLabels[key] }
+
+var reasonLabels = map[string]string{
 	"empty_word":         "空词条",
 	"empty_pinyin":       "空拼音",
 	"invalid_pinyin":     "非法拼音字符",
@@ -107,7 +109,7 @@ func (s BuildStats) Summary() string {
 		return items[i].k < items[j].k
 	})
 	for _, item := range items {
-		label, ok := ReasonLabels[item.k]
+		label, ok := reasonLabels[item.k]
 		if !ok {
 			label = item.k
 		}
