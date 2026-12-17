@@ -21,13 +21,16 @@ description: 三档词库怎么选、Windows 11/10 怎么导入、怎么确认�
 | `msp_standard.dat` | 791,797 | ~40 MB | 微软商店新版「中文输入法」App；含单字，专业词汇更多 |
 | `msp_full.dat` | 2,236,386 | ~117 MB | 商店新版 App / 全量存档、转其他输入法（旧版设置页别用，会卡死） |
 
+> [!NOTE]
+> 表中词条数与体积为某版 Release 的快照，会随每月构建和上游词库更新变化；实际以对应 Release 附件与构建摘要为准。
+
 档位口径与 [README 版本选择](https://github.com/arbaleast/msp-dict#2-版本选择) 一致。判断方法是打开「设置 → 时间和语言 → 语言和区域 → 中文(简体) → 语言选项」：
 
 - 键盘列表里有「微软拼音」（旧版设置页）就用 `msp_lite.dat`。
 - 从微软商店装过独立的「中文输入法」App，可以用 `msp_standard.dat` 或 `msp_full.dat`。
 
 > [!NOTE]
-> 随 Release 还发布 V 码别名版（`msp_*-valias.dat`）：在 `ju/qu/xu/yu` 编码上派生 `jv/qv/xv/yv` 写法，兼容用 `v` 代 `ü` 的习惯，不是首字母简拼。它和上面三档的选法相同，只在你需要这类 `v` 编码时才选，规则见[格式规格 §3.5](../dev/format.md)。
+> 随 Release 还发布 V 码别名版（`msp_*-valias.dat`）：在 `ju/qu/xu/yu` 编码上派生 `jv/qv/xv/yv` 写法，兼容用 `v` 代 `ü` 的习惯，不是首字母简拼。它和上面三档的选法相同，只在你需要这类 `v` 编码时才选，规则见[格式规格 §3.5](../dev/format.md#35-可选-v-别名展开v-alias-默认关闭)。
 
 下载后可以用附件里的 `SHA256SUMS` 校验文件完整性。在文件所在目录打开 PowerShell：
 

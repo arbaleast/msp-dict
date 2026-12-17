@@ -1,11 +1,11 @@
 ---
-title: CI 与文档站架构决策记录
+title: 架构决策记录
 linkTitle: "架构决策记录"
 weight: 30
-description: 本轮 CI 与文档站七项关键架构决策的背景、结论、取舍与不变约束
+description: msp-dict 七项关键架构决策的背景、结论、取舍与不变约束
 ---
 
-本文件按编号记录 msp-dict 在 CI、文档站与词库构建上的关键架构决策，供后续维护者与 AI Agent 查阅设计动机和不可破坏的约束。ADR-001 至 ADR-004 于 2026-12-11 作出并合入 main，ADR-005 至 ADR-007 于 2026-12-12 立项、状态为提案，编号只追加不复用。每条注明状态与关联 commit；尚无 commit 的提案明确标注待提交。正文只记录仓库级通用契约，不涉及任何本机临时路径或私有配置。各决策的操作细节与命令口径以[发布与回写](release.md#7-操作手册与排障) 为单一事实来源，本文件不复述正文。
+本文件按编号记录 msp-dict 在 CI、文档站、词库构建与文档工程上的关键架构决策，供后续维护者与 AI Agent 查阅设计动机和不可破坏的约束。ADR-001 至 ADR-004 于 2026-12-11 作出并合入 main；ADR-005 至 ADR-007 于 2026-12-12 立项，状态为提案。编号只追加不复用，每条注明状态与关联 commit，尚无 commit 的提案明确标注待提交。正文只记录仓库级通用契约，不涉及任何本机临时路径或私有配置。各决策的操作细节与命令口径以[发布与回写](release.md#7-操作手册与排障)为单一事实来源，本文件不复述正文。
 
 ## 1. ADR-001：纯 Go 离线文档断链与 README 契约门禁
 
@@ -73,7 +73,9 @@ actionlint → python3/yaml.safe_load → ruby/YAML.load_file → node/js-yaml
 
 ### 3.2 决策结论
 
-`docs.yaml` 增加 `pull_request` 触发，限定 `main` 分支且路径过滤 `docs/**` 与工作流自身。PR 阶段只做 Hugo 构建与 `offline-search-index.*.json` 存在性、合法非空 JSON 校验，跳过 `Setup Pages`、`Upload artifact` 与整个 `deploy` Job，并在 PR 下不传 `--baseURL`、沿用 `hugo.yml` 配置基址，规避权限与部署副作用。顶层权限降为 `contents: read`，写权限收口到 `deploy` Job；`concurrency.group` 按事件拆为 `docs-pr-<PR 号>` 与 `pages` 两组，互不阻塞或取消。
+`docs.yaml` 增加 `pull_request` 触发，限定 `main` 分支且路径过滤 `docs/**` 与工作流自身。PR 阶段只做 Hugo 构建与 `offline-search-index.*.json` 存在性、合法非空 JSON 校验，跳过 `Setup Pages`、`Upload artifact` 与整个 `deploy` Job，并在 PR 下不传 `--baseURL`、沿用 `hugo.yml` 配置基址，规避权限与部署副作用。
+
+顶层权限降为 `contents: read`，写权限收口到 `deploy` Job；`concurrency.group` 按事件拆为 `docs-pr-<PR 号>` 与 `pages` 两组，互不阻塞或取消。
 
 ### 3.3 备选方案与取舍
 

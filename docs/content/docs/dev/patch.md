@@ -70,6 +70,23 @@ msp-dict patch <base.dat> -o <out.dat> [flags]
 | `0` | 成功 | 规则执行完成；非 `--dry-run` 时已通过内置校验并写入 `<out.dat>` |
 | `1` | 错误 | 缺少 `<base.dat>` 或 `-o`、未提供任何 `--add`/`--drop`、参数越界、文件不存在、未加 `--force` 覆盖源文件、`--strict` 命中非法行，或 `.dat` 读写/校验失败 |
 
+### 2.4 最小端到端示例
+
+```bash
+# 1. 准备规则文件（UTF-8；拼音只使用 a-z，Rank 为 1..255）
+printf 'cikutanzhen\t词库探针\nshuju\t数据\t1\n' > pins.txt
+printf 'afanggong\t阿房宫\n某冷门噪音词\n' > block.txt
+
+# 2. 先干跑确认命中，再写出定制词库
+msp-dict patch msp_lite.dat -o custom.dat --add pins.txt --drop block.txt --dry-run
+msp-dict patch msp_lite.dat -o custom.dat --add pins.txt --drop block.txt
+
+# 3. 校验产物；退出码 0 才可导入输入法
+msp-dict validate custom.dat
+```
+
+上例中，`patch` 成功写出返回 `0`，缺参、规则错误或覆盖源文件但未加 `--force` 返回 `1`；`validate` 返回 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规，完整分类见[validate.md](validate.md)。`--pin-rank` 与三列显式 Rank 的合法范围均为 `1..255`；输入法界面通常只展示前 9 个候选位，建议实际排位使用 `1..9`。
+
 ---
 
 ## 3. 输入格式、优先级与处理规则

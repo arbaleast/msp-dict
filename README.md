@@ -22,6 +22,8 @@
 
 从 [GitHub Releases](https://github.com/arbaleast/msp-dict/releases/latest) 下载一个档位的 `.dat` 文件即可，每个版本附 `SHA256SUMS` 校验清单。词条数与体积随每月构建变化，以 Release 附件为准。
 
+三档的条目数和体积是构建时的统计快照，会随上游词库与每月构建变化；请以对应 Release 的附件和构建摘要为准，不要把示例数字当作固定承诺。
+
 首次使用建议先看[文档站首页](https://arbaleast.github.io/msp-dict/) 的三档对比与 V 码别名版说明，再决定下载哪一个。
 
 ---
@@ -92,7 +94,7 @@
 
 - [开发与构建指南](https://arbaleast.github.io/msp-dict/docs/dev/development/)：目录结构、编译与本地跑通。
 - [构建流水线与规范](https://arbaleast.github.io/msp-dict/docs/dev/build/)：五阶段流水线、硬规格与文档写作规范。
-- [架构决策与评估](https://arbaleast.github.io/msp-dict/docs/dev/decisions/)：ADR-005～007 与 B2 词频对齐评估。
+- [架构决策与评估](https://arbaleast.github.io/msp-dict/docs/dev/decisions/)：ADR-001～007 记录 CI、文档站、词库构建与文档工程的关键决策（ADR-001～004 已接受，ADR-005～007 为提案），另含 B2 词频对齐评估。
 - [贡献与问题反馈](https://github.com/arbaleast/msp-dict/issues)：提交 Issue、查看构建状态。
 
 ---
