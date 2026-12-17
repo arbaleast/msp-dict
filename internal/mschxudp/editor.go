@@ -170,7 +170,10 @@ func (e *Editor) buildData() ([]byte, error) {
 		used[code] = pos
 	}
 
-	data := b.Build()
+	data, err := b.BuildChecked()
+	if err != nil {
+		return nil, err
+	}
 	statsCopy := b.Stats
 	e.LastBuildStats = &statsCopy
 	return data, nil

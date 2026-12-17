@@ -693,49 +693,54 @@ func (c *CanaryChecker) Check(datPath, manifestPath string) *CanaryReport {
 	}
 
 	var data []byte
-	if _, err := os.Stat(datPath); err != nil {
+	var err error
+	if _, statErr := os.Stat(datPath); statErr != nil {
 		report.Dimensions = append(report.Dimensions, CanaryDimension{
 			Name:   "STRUCT",
 			Status: "FAIL",
 			Detail: fmt.Sprintf("DAT 文件不存在: %s", datPath),
 			Lines:  []string{},
 		})
+	} else if data, err = os.ReadFile(datPath); err != nil {
+		report.Dimensions = append(report.Dimensions, CanaryDimension{
+			Name:   "STRUCT",
+			Status: "FAIL",
+			Detail: fmt.Sprintf("DAT 文件读取失败: %v", err),
+			Lines:  []string{},
+		})
+	} else if len(data) == 0 {
+		report.Dimensions = append(report.Dimensions, CanaryDimension{
+			Name:   "STRUCT",
+			Status: "FAIL",
+			Detail: "DAT 文件缺失或为空",
+			Lines:  []string{},
+		})
 	} else {
-		data, _ = os.ReadFile(datPath)
-		if len(data) == 0 {
+		vr := NewDatValidator(c.Now).Validate(datPath)
+		if vr.ExitCode() == 0 {
 			report.Dimensions = append(report.Dimensions, CanaryDimension{
 				Name:   "STRUCT",
-				Status: "FAIL",
-				Detail: "DAT 文件缺失或为空",
+				Status: "PASS",
+				Detail: fmt.Sprintf("结构校验通过（%s 条记录，0 个阻断问题）", formatInt(vr.PhraseCount)),
 				Lines:  []string{},
 			})
 		} else {
-			vr := NewDatValidator(c.Now).Validate(datPath)
-			if vr.ExitCode() == 0 {
-				report.Dimensions = append(report.Dimensions, CanaryDimension{
-					Name:   "STRUCT",
-					Status: "PASS",
-					Detail: fmt.Sprintf("结构校验通过（%s 条记录，0 个阻断问题）", formatInt(vr.PhraseCount)),
-					Lines:  []string{},
-				})
-			} else {
-				var errLines []string
-				for _, i := range vr.Issues {
-					if i.Severity == "error" {
-						line := i.Message
-						if i.Count > 1 {
-							line += fmt.Sprintf("（%s 处）", formatInt(i.Count))
-						}
-						errLines = append(errLines, line)
+			var errLines []string
+			for _, i := range vr.Issues {
+				if i.Severity == "error" {
+					line := i.Message
+					if i.Count > 1 {
+						line += fmt.Sprintf("（%s 处）", formatInt(i.Count))
 					}
+					errLines = append(errLines, line)
 				}
-				report.Dimensions = append(report.Dimensions, CanaryDimension{
-					Name:   "STRUCT",
-					Status: "FAIL",
-					Detail: fmt.Sprintf("结构校验未通过（exit=%d）", vr.ExitCode()),
-					Lines:  errLines,
-				})
 			}
+			report.Dimensions = append(report.Dimensions, CanaryDimension{
+				Name:   "STRUCT",
+				Status: "FAIL",
+				Detail: fmt.Sprintf("结构校验未通过（exit=%d）", vr.ExitCode()),
+				Lines:  errLines,
+			})
 		}
 	}
 

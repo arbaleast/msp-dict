@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -38,15 +39,18 @@ func NewExporter(parser *Parser) *Exporter {
 }
 
 // ExportTXT writes entries as "text\tpinyin\n".
-func (e *Exporter) ExportTXT(outputPath string) (int, error) {
+func (e *Exporter) ExportTXT(outputPath string) (count int, err error) {
 	f, err := os.Create(outputPath)
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
+	defer func() {
+		if closeErr := f.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("关闭导出文件失败: %w", closeErr))
+		}
+	}()
 
 	w := bufio.NewWriter(f)
-	count := 0
 	for _, entry := range e.Parser.Entries {
 		if _, err := fmt.Fprintf(w, "%s\t%s\n", entry.Text, entry.Pinyin); err != nil {
 			return count, err
@@ -60,18 +64,21 @@ func (e *Exporter) ExportTXT(outputPath string) (int, error) {
 }
 
 // ExportCSV writes entries as CSV with header "text,pinyin,rank".
-func (e *Exporter) ExportCSV(outputPath string) (int, error) {
+func (e *Exporter) ExportCSV(outputPath string) (count int, err error) {
 	f, err := os.Create(outputPath)
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
+	defer func() {
+		if closeErr := f.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("关闭导出文件失败: %w", closeErr))
+		}
+	}()
 
 	w := csv.NewWriter(f)
 	if err := w.Write([]string{"text", "pinyin", "rank"}); err != nil {
 		return 0, err
 	}
-	count := 0
 	for _, entry := range e.Parser.Entries {
 		if err := w.Write([]string{entry.Text, entry.Pinyin, strconv.Itoa(entry.Rank)}); err != nil {
 			return count, err

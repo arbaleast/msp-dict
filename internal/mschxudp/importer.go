@@ -3,6 +3,7 @@ package mschxudp
 import (
 	"bufio"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -81,9 +82,25 @@ func (b *BatchImporter) classifyEntry(text, pinyinStr string, rank int) (string,
 }
 
 func (b *BatchImporter) recordError(source, text, reason string) {
+	b.recordErrorWithMessage(source, text, reason, fmt.Sprintf("%s: %q -> %s", source, text, reason))
+}
+
+func (b *BatchImporter) recordErrorWithMessage(source, text, reason, message string) {
 	b.ErrorCount++
 	b.ErrorReasons[reason]++
-	b.ErrorMessages = append(b.ErrorMessages, fmt.Sprintf("%s: %q -> %s", source, text, reason))
+	b.ErrorMessages = append(b.ErrorMessages, message)
+}
+
+// applyOutcome folds a classified entry into the import counters.
+func (b *BatchImporter) applyOutcome(source, text, status, reason string) {
+	switch status {
+	case OutcomeAdded:
+		b.ImportedCount++
+	case OutcomeDuplicate:
+		b.SkippedCount++
+	default:
+		b.recordError(source, text, reason)
+	}
 }
 
 // IsValidText checks whether text is valid CJK, mixed CJK, or allowed ASCII identifier.
@@ -126,14 +143,7 @@ func (b *BatchImporter) ImportTXT(filepath string) (int, int, int, error) {
 			continue
 		}
 		status, reason := b.classifyEntry(text, pinyin, 1)
-		switch status {
-		case OutcomeAdded:
-			b.ImportedCount++
-		case OutcomeDuplicate:
-			b.SkippedCount++
-		default:
-			b.recordError(fmt.Sprintf("第 %d 行", lineNum), text, reason)
-		}
+		b.applyOutcome(fmt.Sprintf("第 %d 行", lineNum), text, status, reason)
 	}
 	if err := scanner.Err(); err != nil {
 		return b.ImportedCount, b.SkippedCount, b.ErrorCount, err
@@ -173,9 +183,8 @@ func (b *BatchImporter) ImportCSV(filepath string, textCol, pinyinCol int) (int,
 		}
 		rowNum++
 		if len(row) <= reqCol {
-			b.ErrorCount++
-			b.ErrorReasons["缺少列"]++
-			b.ErrorMessages = append(b.ErrorMessages, fmt.Sprintf("第 %d 行: 列数不足 -> 缺少拼音列", rowNum))
+			b.recordErrorWithMessage(fmt.Sprintf("第 %d 行", rowNum), "", "缺少列",
+				fmt.Sprintf("第 %d 行: 列数不足 -> 缺少拼音列", rowNum))
 			continue
 		}
 		text := strings.TrimSpace(row[textCol])
@@ -191,14 +200,7 @@ func (b *BatchImporter) ImportCSV(filepath string, textCol, pinyinCol int) (int,
 			continue
 		}
 		status, reason := b.classifyEntry(text, pinyin, 1)
-		switch status {
-		case OutcomeAdded:
-			b.ImportedCount++
-		case OutcomeDuplicate:
-			b.SkippedCount++
-		default:
-			b.recordError(fmt.Sprintf("第 %d 行", rowNum), text, reason)
-		}
+		b.applyOutcome(fmt.Sprintf("第 %d 行", rowNum), text, status, reason)
 	}
 	return b.ImportedCount, b.SkippedCount, b.ErrorCount, nil
 }
@@ -284,14 +286,7 @@ func (b *BatchImporter) ImportRime(filepath string) (int, int, int, error) {
 			continue
 		}
 		status, reason := b.classifyEntry(ln.text, ln.pinyin, ln.rank)
-		switch status {
-		case OutcomeAdded:
-			b.ImportedCount++
-		case OutcomeDuplicate:
-			b.SkippedCount++
-		default:
-			b.recordError(fmt.Sprintf("第 %d 行", ln.lineNum), ln.text, reason)
-		}
+		b.applyOutcome(fmt.Sprintf("第 %d 行", ln.lineNum), ln.text, status, reason)
 	}
 	return b.ImportedCount, b.SkippedCount, b.ErrorCount, nil
 }
@@ -362,21 +357,30 @@ func ParseRimeDict(filepath string) ([]RimeEntry, error) {
 }
 
 // GenerateRimeDict writes entries to outputPath in Rime TSV format.
-func GenerateRimeDict(entries []RimeEntry, outputPath string, includePinyin bool) (int, error) {
+func GenerateRimeDict(entries []RimeEntry, outputPath string, includePinyin bool) (count int, err error) {
 	f, err := os.Create(outputPath)
 	if err != nil {
 		return 0, err
 	}
-	defer f.Close()
+	defer func() {
+		if closeErr := f.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("关闭 Rime 输出文件失败: %w", closeErr))
+		}
+	}()
 
 	w := bufio.NewWriter(f)
-	_, _ = w.WriteString("# Rime 词库\n# 格式: 词条\t拼音\n# 来源: MSPinyin Dict\n\n")
-	count := 0
+	if _, err := w.WriteString("# Rime 词库\n# 格式: 词条\t拼音\n# 来源: MSPinyin Dict\n\n"); err != nil {
+		return count, err
+	}
 	for _, e := range entries {
 		if includePinyin && e.Pinyin != "" {
-			_, _ = fmt.Fprintf(w, "%s\t%s\n", e.Text, e.Pinyin)
+			if _, err := fmt.Fprintf(w, "%s\t%s\n", e.Text, e.Pinyin); err != nil {
+				return count, err
+			}
 		} else {
-			_, _ = fmt.Fprintf(w, "%s\n", e.Text)
+			if _, err := fmt.Fprintf(w, "%s\n", e.Text); err != nil {
+				return count, err
+			}
 		}
 		count++
 	}

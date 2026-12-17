@@ -1,3 +1,6 @@
+// Package mschxudp reads, writes, and validates mschxudp binary dictionaries:
+// parsing DAT files into entries, building new DAT bytes, editing and importing/exporting
+// entries, patching dictionaries, and checking canary probes and manifests.
 package mschxudp
 
 import (

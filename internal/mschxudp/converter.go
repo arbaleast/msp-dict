@@ -2,6 +2,7 @@ package mschxudp
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -99,7 +100,7 @@ func (c *RimeToMSPConverter) GetPinyin(text string) (string, bool) {
 }
 
 // ConvertFile converts a Rime dict file to TSV (word\tpinyin), skipping unresolved entries.
-func (c *RimeToMSPConverter) ConvertFile(rimeFile, outputFile string) (ConvertResult, error) {
+func (c *RimeToMSPConverter) ConvertFile(rimeFile, outputFile string) (result ConvertResult, err error) {
 	entries, err := ParseRimeDict(rimeFile)
 	if err != nil {
 		return ConvertResult{}, err
@@ -108,7 +109,11 @@ func (c *RimeToMSPConverter) ConvertFile(rimeFile, outputFile string) (ConvertRe
 	if err != nil {
 		return ConvertResult{}, err
 	}
-	defer f.Close()
+	defer func() {
+		if closeErr := f.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("关闭转换输出文件失败: %w", closeErr))
+		}
+	}()
 
 	w := bufio.NewWriter(f)
 	count := 0
@@ -182,7 +187,5 @@ func (bc *BidirectionalConverter) MSPToRime(mspFile, outputFile string, withPiny
 		}
 		entries[i] = RimeEntry{Text: e.Text, Pinyin: py}
 	}
-	return GenerateRimeDict(entries, outputPathOr(outputFile), withPinyin)
+	return GenerateRimeDict(entries, outputFile, withPinyin)
 }
-
-func outputPathOr(s string) string { return s }

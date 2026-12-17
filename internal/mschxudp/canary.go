@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -51,6 +52,16 @@ type LocatedProbe struct {
 	PhysicalIndex *int   `json:"physical_index"`
 	ByteOffset    *int   `json:"byte_offset"`
 	Rank          *int   `json:"rank"`
+}
+
+// Location returns the physical index, byte offset, and candidate rank of a
+// located probe. ok is false unless the probe was found and all three fields
+// were populated, so callers never have to nil-check the pointers themselves.
+func (p LocatedProbe) Location() (idx, off, rank int, ok bool) {
+	if !p.Found || p.PhysicalIndex == nil || p.ByteOffset == nil || p.Rank == nil {
+		return 0, 0, 0, false
+	}
+	return *p.PhysicalIndex, *p.ByteOffset, *p.Rank, true
 }
 
 // CanaryManifest is the JSON manifest written alongside a canary DAT file.
@@ -246,7 +257,9 @@ func WriteManifest(manifestPath string, manifest CanaryManifest) error {
 		return err
 	}
 	if err := os.Rename(part, manifestPath); err != nil {
-		_ = os.Remove(part)
+		if removeErr := os.Remove(part); removeErr != nil {
+			return errors.Join(err, fmt.Errorf("清理临时文件 %s 失败: %w", part, removeErr))
+		}
 		return err
 	}
 	return nil

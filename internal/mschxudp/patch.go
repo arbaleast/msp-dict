@@ -2,6 +2,7 @@ package mschxudp
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -556,7 +557,7 @@ func serializePatchEntries(entries []DictEntry, fileTS int64) ([]byte, error) {
 	return out, nil
 }
 
-func writeAtomicValidatedDAT(outPath string, data []byte, entries []DictEntry) error {
+func writeAtomicValidatedDAT(outPath string, data []byte, entries []DictEntry) (err error) {
 	dir := filepath.Dir(outPath)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("创建输出目录失败: %w", err)
@@ -569,18 +570,24 @@ func writeAtomicValidatedDAT(outPath string, data []byte, entries []DictEntry) e
 	renamed := false
 	defer func() {
 		if !renamed {
-			_ = os.Remove(tmpPath)
+			if removeErr := os.Remove(tmpPath); removeErr != nil && !os.IsNotExist(removeErr) {
+				err = errors.Join(err, fmt.Errorf("清理临时文件 %s 失败: %w", tmpPath, removeErr))
+			}
 		}
 	}()
 
 	if _, err := tmpFile.Write(data); err != nil {
-		_ = tmpFile.Close()
+		if closeErr := tmpFile.Close(); closeErr != nil {
+			return errors.Join(fmt.Errorf("写入临时文件失败: %w", err), fmt.Errorf("关闭临时文件失败: %w", closeErr))
+		}
 		return fmt.Errorf("写入临时文件失败: %w", err)
 	}
 	if err := tmpFile.Close(); err != nil {
 		return fmt.Errorf("关闭临时文件失败: %w", err)
 	}
-	_ = os.Chmod(tmpPath, 0o644)
+	if err := os.Chmod(tmpPath, 0o644); err != nil {
+		return fmt.Errorf("设置临时文件权限失败: %w", err)
+	}
 
 	allStandardRanks := true
 	for _, e := range entries {
