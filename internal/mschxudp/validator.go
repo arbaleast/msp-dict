@@ -232,29 +232,40 @@ type DatValidator struct {
 	Now int64
 }
 
-// NewDatValidator creates a DatValidator with optional clock override (0 = time.Now).
+// UseCurrentTime is the clock override sentinel: 0 means time.Now().
+const UseCurrentTime int64 = 0
+
+// NewDatValidator creates a DatValidator with optional clock override (UseCurrentTime = time.Now).
 func NewDatValidator(now int64) *DatValidator {
-	if now == 0 {
+	if now == UseCurrentTime {
 		now = time.Now().Unix()
 	}
 	return &DatValidator{Now: now}
 }
 
-// Validate scans filepath and returns a ValidationReport.
+// Validate reads filepath from disk and returns a ValidationReport.
 func (v *DatValidator) Validate(filepath string) *ValidationReport {
-	report := NewValidationReport(filepath)
 	info, err := os.Stat(filepath)
 	if err != nil {
+		report := NewValidationReport(filepath)
 		report.AddIssue("format", "error", "missing_file", fmt.Sprintf("文件不存在: %s", filepath), "", 1)
 		return report
 	}
-	report.FileSize = int(info.Size())
-
 	data, err := os.ReadFile(filepath)
 	if err != nil {
+		report := NewValidationReport(filepath)
+		report.FileSize = int(info.Size())
 		report.AddIssue("format", "error", "read_error", fmt.Sprintf("读取失败: %v", err), "", 1)
 		return report
 	}
+	return v.ValidateBytes(data, filepath)
+}
+
+// ValidateBytes performs full structural and content validation on an in-memory DAT.
+// path is used only for the report's display field; no file I/O is performed here.
+func (v *DatValidator) ValidateBytes(data []byte, path string) *ValidationReport {
+	report := NewValidationReport(path)
+	report.FileSize = len(data)
 
 	if len(data) < format.HeaderSize {
 		report.AddIssue("format", "error", "too_small",
@@ -677,9 +688,9 @@ type CanaryChecker struct {
 	Now int64
 }
 
-// NewCanaryChecker creates a CanaryChecker.
+// NewCanaryChecker creates a CanaryChecker (UseCurrentTime = time.Now).
 func NewCanaryChecker(now int64) *CanaryChecker {
-	if now == 0 {
+	if now == UseCurrentTime {
 		now = time.Now().Unix()
 	}
 	return &CanaryChecker{Now: now}

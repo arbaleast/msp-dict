@@ -597,7 +597,7 @@ func writeAtomicValidatedDAT(outPath string, data []byte, entries []DictEntry) (
 		}
 	}
 	if allStandardRanks {
-		rep := NewDatValidator(0).Validate(tmpPath)
+		rep := NewDatValidator(UseCurrentTime).ValidateBytes(data, tmpPath)
 		if code := rep.ExitCode(); code != 0 {
 			return fmt.Errorf("输出词库未通过校验 (exit=%d)", code)
 		}
