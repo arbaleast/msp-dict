@@ -169,7 +169,12 @@ func TestDownloadRetryClassification(t *testing.T) {
 			defer srv.Close()
 			var sleeps atomic.Int32
 			dst := filepath.Join(t.TempDir(), "f.txt")
-			_, _, err := downloadWithMirrors(context.Background(), srv.Client(), []string{srv.URL + tc.path}, dst, 3, 1<<20, 30*time.Second, func(time.Duration) { sleeps.Add(1) })
+			_, _, err := downloadWithMirrors(mirrorDownloadOptions{
+				ctx: context.Background(), client: srv.Client(),
+				urls: []string{srv.URL + tc.path}, dst: dst,
+				retries: 3, maxBytes: 1 << 20, idleTimeout: 30 * time.Second,
+				sleep: func(time.Duration) { sleeps.Add(1) },
+			})
 			if tc.wantErr != (err != nil) {
 				t.Fatalf("err = %v, wantErr=%v", err, tc.wantErr)
 			}
@@ -197,7 +202,11 @@ func TestDownloadRetryClassification(t *testing.T) {
 		}))
 		defer srv.Close()
 		dst := filepath.Join(t.TempDir(), "f.txt")
-		_, _, err := downloadWithMirrors(context.Background(), srv.Client(), []string{srv.URL + "/f"}, dst, 3, 1<<20, 30*time.Second, noSleep)
+		_, _, err := downloadWithMirrors(mirrorDownloadOptions{
+			ctx: context.Background(), client: srv.Client(),
+			urls: []string{srv.URL + "/f"}, dst: dst,
+			retries: 3, maxBytes: 1 << 20, idleTimeout: 30 * time.Second, sleep: noSleep,
+		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -219,7 +228,11 @@ func TestDownloadTimeoutRetries(t *testing.T) {
 
 	client := &http.Client{Timeout: 40 * time.Millisecond}
 	dst := filepath.Join(t.TempDir(), "f.txt")
-	_, _, err := downloadWithMirrors(context.Background(), client, []string{srv.URL + "/slow"}, dst, 2, 1<<20, 30*time.Second, noSleep)
+	_, _, err := downloadWithMirrors(mirrorDownloadOptions{
+		ctx: context.Background(), client: client,
+		urls: []string{srv.URL + "/slow"}, dst: dst,
+		retries: 2, maxBytes: 1 << 20, idleTimeout: 30 * time.Second, sleep: noSleep,
+	})
 	if err == nil {
 		t.Fatal("expected timeout error")
 	}
@@ -236,7 +249,10 @@ func TestDownloadMaxBytes(t *testing.T) {
 		}))
 		defer srv.Close()
 		dst := filepath.Join(t.TempDir(), "f.txt")
-		_, _, err := downloadAtomic(context.Background(), srv.Client(), srv.URL+"/big", dst, 16, 30*time.Second)
+		_, _, err := downloadAtomic(atomicDownloadOptions{
+			ctx: context.Background(), client: srv.Client(), url: srv.URL + "/big",
+			dst: dst, maxBytes: 16, idleTimeout: 30 * time.Second,
+		})
 		if err == nil || !strings.Contains(err.Error(), "上限") {
 			t.Fatalf("expected size-limit error, got %v", err)
 		}
@@ -256,7 +272,10 @@ func TestDownloadMaxBytes(t *testing.T) {
 		}))
 		defer srv.Close()
 		dst := filepath.Join(t.TempDir(), "f.txt")
-		_, _, err := downloadAtomic(context.Background(), srv.Client(), srv.URL+"/chunked", dst, 16, 30*time.Second)
+		_, _, err := downloadAtomic(atomicDownloadOptions{
+			ctx: context.Background(), client: srv.Client(), url: srv.URL + "/chunked",
+			dst: dst, maxBytes: 16, idleTimeout: 30 * time.Second,
+		})
 		if err == nil || !strings.Contains(err.Error(), "超过上限") {
 			t.Fatalf("expected size-limit error, got %v", err)
 		}
@@ -274,7 +293,10 @@ func TestEmptyResponseBodyRejectedAndPartRemoved(t *testing.T) {
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(nil))}, nil
 		}),
 	}
-	if _, _, err := downloadAtomic(context.Background(), client, "https://example.com/empty", dst, 1<<20, 30*time.Second); err == nil {
+	if _, _, err := downloadAtomic(atomicDownloadOptions{
+		ctx: context.Background(), client: client, url: "https://example.com/empty",
+		dst: dst, maxBytes: 1 << 20, idleTimeout: 30 * time.Second,
+	}); err == nil {
 		t.Fatal("expected error for empty body")
 	}
 	if _, err := os.Stat(dst + ".part"); !os.IsNotExist(err) {

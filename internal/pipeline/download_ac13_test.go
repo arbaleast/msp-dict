@@ -27,7 +27,10 @@ func TestAC_D13_IdleTimeoutSlowStream(t *testing.T) {
 	defer srv.Close()
 
 	dst := filepath.Join(t.TempDir(), "slow.txt")
-	size, _, err := downloadAtomic(context.Background(), srv.Client(), srv.URL+"/f", dst, 1<<20, 100*time.Millisecond)
+	size, _, err := downloadAtomic(atomicDownloadOptions{
+		ctx: context.Background(), client: srv.Client(), url: srv.URL + "/f",
+		dst: dst, maxBytes: 1 << 20, idleTimeout: 100 * time.Millisecond,
+	})
 	if err != nil {
 		t.Fatalf("slow but progressing stream must finish: %v", err)
 	}
@@ -51,7 +54,10 @@ func TestAC_D13_IdleTimeoutStalledStream(t *testing.T) {
 
 	dir := t.TempDir()
 	dst := filepath.Join(dir, "stall.txt")
-	_, _, err := downloadAtomic(context.Background(), srv.Client(), srv.URL+"/f", dst, 1<<20, 100*time.Millisecond)
+	_, _, err := downloadAtomic(atomicDownloadOptions{
+		ctx: context.Background(), client: srv.Client(), url: srv.URL + "/f",
+		dst: dst, maxBytes: 1 << 20, idleTimeout: 100 * time.Millisecond,
+	})
 	if err == nil {
 		t.Fatal("stalled stream must be aborted by idle timeout")
 	}

@@ -476,7 +476,19 @@ func ConflictsWithBaseReading(word, code string, baseReadings map[string]map[str
 }
 
 // MergeExtended merges extended entries into baseMerged using A-safe reading authority and quality scoring.
-func MergeExtended(baseMerged, extEntries []RawEntry, charWeight map[rune]float64, bigram *BigramModel, baseReadings map[string]map[string]struct{}, stats map[string]int) []RawEntry {
+type extendedMergeOptions struct {
+	baseMerged   []RawEntry
+	extEntries   []RawEntry
+	charWeight   map[rune]float64
+	bigram       *BigramModel
+	baseReadings map[string]map[string]struct{}
+	stats        map[string]int
+}
+
+func MergeExtended(opts extendedMergeOptions) []RawEntry {
+	baseMerged, extEntries := opts.baseMerged, opts.extEntries
+	charWeight, bigram := opts.charWeight, opts.bigram
+	baseReadings, stats := opts.baseReadings, opts.stats
 	type pairKey struct {
 		word string
 		code string
@@ -1153,7 +1165,11 @@ func RunMerge(opts MergeOptions) (int, error) {
 
 			if len(extEntries) > 0 {
 				baseReadings := BuildBaseReadings(baseMerged)
-				merged = MergeExtended(baseMerged, extEntries, charWeight, bigram, baseReadings, mergeStats)
+				merged = MergeExtended(extendedMergeOptions{
+					baseMerged: baseMerged, extEntries: extEntries,
+					charWeight: charWeight, bigram: bigram,
+					baseReadings: baseReadings, stats: mergeStats,
+				})
 			}
 		}
 	}
@@ -1164,7 +1180,12 @@ func RunMerge(opts MergeOptions) (int, error) {
 		return 0, err
 	}
 
-	if err := writeMergeMetadata(opts.OutputDir, opts.CacheDir, usedBase, len(merged), usableCount, usedExt, mergeStats, freqMode, alignment); err != nil {
+	if err := writeMergeMetadata(mergeMetadataOptions{
+		outputDir: opts.OutputDir, cacheDir: opts.CacheDir,
+		baseFiles: usedBase, mergedCount: len(merged), usableCount: usableCount,
+		extFiles: usedExt, mergeStats: mergeStats,
+		freqMode: freqMode, alignment: alignment,
+	}); err != nil {
 		return 0, err
 	}
 	if opts.ChangelogPath != "" {
@@ -1214,7 +1235,23 @@ func writeFullTextAtomic(outPath string, merged []RawEntry) (int, error) {
 	return usableCount, nil
 }
 
-func writeMergeMetadata(outputDir, cacheDir string, baseFiles []string, mergedCount, usableCount int, extFiles []string, mergeStats map[string]int, freqMode string, alignment *FreqAlignment) error {
+type mergeMetadataOptions struct {
+	outputDir   string
+	cacheDir    string
+	baseFiles   []string
+	mergedCount int
+	usableCount int
+	extFiles    []string
+	mergeStats  map[string]int
+	freqMode    string
+	alignment   *FreqAlignment
+}
+
+func writeMergeMetadata(opts mergeMetadataOptions) error {
+	outputDir, cacheDir := opts.outputDir, opts.cacheDir
+	baseFiles, extFiles := opts.baseFiles, opts.extFiles
+	mergedCount, usableCount := opts.mergedCount, opts.usableCount
+	mergeStats, freqMode, alignment := opts.mergeStats, opts.freqMode, opts.alignment
 	sources := make([]map[string]any, 0)
 	addSource := func(name, kind string) error {
 		p := filepath.Join(cacheDir, name)

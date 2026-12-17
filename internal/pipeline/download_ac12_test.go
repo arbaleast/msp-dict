@@ -220,7 +220,10 @@ func TestAC_D12_StreamingSHA256(t *testing.T) {
 	}))
 	defer srv.Close()
 	dst := filepath.Join(t.TempDir(), "f.txt")
-	size, sha, err := downloadAtomic(context.Background(), srv.Client(), srv.URL+"/f", dst, 1<<20, 30*time.Second)
+	size, sha, err := downloadAtomic(atomicDownloadOptions{
+		ctx: context.Background(), client: srv.Client(), url: srv.URL + "/f",
+		dst: dst, maxBytes: 1 << 20, idleTimeout: 30 * time.Second,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

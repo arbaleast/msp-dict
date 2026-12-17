@@ -402,7 +402,11 @@ func fetchSource(ctx context.Context, task sourceTask, opts DownloadOptions, man
 	if ctx.Err() != nil {
 		return sourceResult{filename: task.filename, failed: true, errText: ctx.Err().Error()}
 	}
-	size, sha, err := downloadWithMirrors(ctx, opts.Client, urls, dst, opts.Retries, opts.MaxBytes, opts.IdleTimeout, opts.Sleep, health)
+	size, sha, err := downloadWithMirrors(mirrorDownloadOptions{
+		ctx: ctx, client: opts.Client, urls: urls, dst: dst,
+		retries: opts.Retries, maxBytes: opts.MaxBytes,
+		idleTimeout: opts.IdleTimeout, sleep: opts.Sleep, health: health,
+	})
 	if err != nil {
 		if ctx.Err() != nil {
 			return sourceResult{filename: task.filename, failed: true, errText: ctx.Err().Error()}
@@ -637,11 +641,22 @@ func countsForHostDegrade(fe *fetchError) bool {
 
 // downloadWithMirrors tries each mirror across retries. On success it returns
 // the byte count and streaming SHA-256 hex produced while writing the .part.
-func downloadWithMirrors(ctx context.Context, client *http.Client, urls []string, dst string, retries int, maxBytes int64, idleTimeout time.Duration, sleep func(time.Duration), healths ...*MirrorHealth) (int64, string, error) {
-	var health *MirrorHealth
-	if len(healths) > 0 {
-		health = healths[0]
-	}
+type mirrorDownloadOptions struct {
+	ctx         context.Context
+	client      *http.Client
+	urls        []string
+	dst         string
+	retries     int
+	maxBytes    int64
+	idleTimeout time.Duration
+	sleep       func(time.Duration)
+	health      *MirrorHealth
+}
+
+func downloadWithMirrors(opts mirrorDownloadOptions) (int64, string, error) {
+	ctx, client, urls, dst := opts.ctx, opts.client, opts.urls, opts.dst
+	retries, maxBytes, idleTimeout := opts.retries, opts.maxBytes, opts.idleTimeout
+	sleep, health := opts.sleep, opts.health
 	if retries <= 0 {
 		retries = defaultRetries
 	}
@@ -672,7 +687,10 @@ func downloadWithMirrors(ctx context.Context, client *http.Client, urls []string
 			if _, ok := last[u]; !ok {
 				order = append(order, u)
 			}
-			size, sha, err := downloadAtomic(ctx, client, u, dst, maxBytes, idleTimeout)
+			size, sha, err := downloadAtomic(atomicDownloadOptions{
+				ctx: ctx, client: client, url: u, dst: dst,
+				maxBytes: maxBytes, idleTimeout: idleTimeout,
+			})
 			if err == nil {
 				health.noteSuccess(u)
 				return size, sha, nil
@@ -737,7 +755,18 @@ func backoffDelay(round int) time.Duration {
 // downloadAtomic streams a response into a same-directory .part file while
 // computing SHA-256 in the same pass. It returns (size, sha256Hex, error) so the
 // caller does not need a second os.Open after rename.
-func downloadAtomic(ctx context.Context, client *http.Client, url, dst string, maxBytes int64, idleTimeout time.Duration) (int64, string, error) {
+type atomicDownloadOptions struct {
+	ctx         context.Context
+	client      *http.Client
+	url         string
+	dst         string
+	maxBytes    int64
+	idleTimeout time.Duration
+}
+
+func downloadAtomic(opts atomicDownloadOptions) (int64, string, error) {
+	ctx, client, url, dst := opts.ctx, opts.client, opts.url, opts.dst
+	maxBytes, idleTimeout := opts.maxBytes, opts.idleTimeout
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxBytes
 	}

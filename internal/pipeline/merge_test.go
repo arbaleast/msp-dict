@@ -127,7 +127,10 @@ func TestMergeBasePolyphonicAndASafeAuthority(t *testing.T) {
 		{Word: "银行", Pinyin: "yin hang", Freq: 1, Source: "wiki"}, // duplicate of base
 	}
 	stats := make(map[string]int)
-	merged := MergeExtended(base, ext, cw, bg, readings, stats)
+	merged := MergeExtended(extendedMergeOptions{
+		baseMerged: base, extEntries: ext,
+		charWeight: cw, bigram: bg, baseReadings: readings, stats: stats,
+	})
 	if stats["dropped_ext_bad_reading"] != 1 {
 		t.Fatalf("expected 1 dropped bad reading, got %d", stats["dropped_ext_bad_reading"])
 	}
@@ -266,7 +269,11 @@ func TestAC_M16_ExtendedScoringOrder(t *testing.T) {
 	// 无 bigram（Total=0）时 primary 退化为 secondary，便于精确控制排序。
 	charWeight := map[rune]float64{'甲': 1, '乙': 1, '丙': 2, '丁': 2}
 	readings := BuildBaseReadings(base)
-	merged := MergeExtended(base, ext, charWeight, NewBigramModel(), readings, map[string]int{})
+	merged := MergeExtended(extendedMergeOptions{
+		baseMerged: base, extEntries: ext,
+		charWeight: charWeight, bigram: NewBigramModel(),
+		baseReadings: readings, stats: map[string]int{},
+	})
 
 	got := make([]string, 0, len(merged))
 	for _, e := range merged {
@@ -348,7 +355,10 @@ func TestAC_M19_OverlongLineReturnsError(t *testing.T) {
 func TestAC_M_metaSourcesEmptyIsArray(t *testing.T) {
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, "msp_full.txt"), []byte("中国\tzhong guo\t1\tbase\n"), 0o644)
-	if err := writeMergeMetadata(dir, dir, nil, 0, 0, nil, nil, FreqModeB1, nil); err != nil {
+	if err := writeMergeMetadata(mergeMetadataOptions{
+		outputDir: dir, cacheDir: dir,
+		mergedCount: 0, usableCount: 0, freqMode: FreqModeB1,
+	}); err != nil {
 		t.Fatalf("writeMergeMetadata failed: %v", err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "msp_full.meta.json"))

@@ -82,7 +82,11 @@ func BuildReleases(opts ReleaseOptions) error {
 	var records []ReleaseRecord
 	if !opts.CanaryOnly {
 		for _, name := range opts.Profiles {
-			rec, err := buildOneRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, !opts.NoValidate, opts.VAlias, opts.FileSuffix)
+			rec, err := buildOneRelease(releaseBuildOptions{
+				profileName: name, source: opts.Input, outputDir: opts.OutputDir,
+				timestamp: opts.Timestamp, validate: !opts.NoValidate,
+				vAlias: opts.VAlias, fileSuffix: opts.FileSuffix,
+			})
 			if err != nil {
 				return err
 			}
@@ -98,7 +102,10 @@ func BuildReleases(opts ReleaseOptions) error {
 
 	if opts.WithCanary {
 		for _, name := range opts.Profiles {
-			if err := buildCanaryRelease(name, opts.Input, opts.OutputDir, opts.Timestamp, opts.VAlias, opts.FileSuffix); err != nil {
+			if err := buildCanaryRelease(canaryBuildOptions{
+				profileName: name, source: opts.Input, outputDir: opts.OutputDir,
+				timestamp: opts.Timestamp, vAlias: opts.VAlias, fileSuffix: opts.FileSuffix,
+			}); err != nil {
 				return err
 			}
 		}
@@ -118,7 +125,20 @@ func BuildReleases(opts ReleaseOptions) error {
 	return writeFileAtomic(opts.SummaryPath, b, 0o644)
 }
 
-func buildOneRelease(profileName, source, outputDir string, timestamp int64, validate, vAlias bool, fileSuffix string) (ReleaseRecord, error) {
+type releaseBuildOptions struct {
+	profileName string
+	source      string
+	outputDir   string
+	timestamp   int64
+	validate    bool
+	vAlias      bool
+	fileSuffix  string
+}
+
+func buildOneRelease(opts releaseBuildOptions) (ReleaseRecord, error) {
+	profileName, source, outputDir := opts.profileName, opts.source, opts.outputDir
+	timestamp, validate, vAlias := opts.timestamp, opts.validate, opts.vAlias
+	fileSuffix := opts.fileSuffix
 	prof, err := profile.Get(profileName)
 	if err != nil {
 		return ReleaseRecord{}, err
@@ -198,7 +218,19 @@ func buildOneRelease(profileName, source, outputDir string, timestamp int64, val
 	return rec, nil
 }
 
-func buildCanaryRelease(profileName, source, outputDir string, timestamp int64, vAlias bool, fileSuffix string) error {
+type canaryBuildOptions struct {
+	profileName string
+	source      string
+	outputDir   string
+	timestamp   int64
+	vAlias      bool
+	fileSuffix  string
+}
+
+func buildCanaryRelease(opts canaryBuildOptions) error {
+	profileName, source, outputDir := opts.profileName, opts.source, opts.outputDir
+	timestamp, vAlias := opts.timestamp, opts.vAlias
+	fileSuffix := opts.fileSuffix
 	prof, err := profile.Get(profileName)
 	if err != nil {
 		return err

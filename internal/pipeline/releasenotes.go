@@ -146,7 +146,10 @@ func GenReleaseNotes(opts ReleaseNotesOptions) error {
 		}
 	}
 
-	changes := buildChangesSection(opts.Changelog, counts, prevCounts, compare, len(counts), !opts.NoValidate)
+	changes := buildChangesSection(changesSectionOptions{
+		changelogPath: opts.Changelog, counts: counts, prevCounts: prevCounts,
+		compare: compare, tierCount: len(counts), validated: !opts.NoValidate,
+	})
 	out := tmpl
 	out = strings.Replace(out, "{{TAG}}", opts.Tag, 1)
 	out = strings.Replace(out, "{{CHANGES}}", changes, 1)
@@ -205,7 +208,18 @@ func renderVAliasSection(path string) (string, bool) {
 	return sb.String(), true
 }
 
-func buildChangesSection(changelogPath string, counts, prevCounts map[string]int, compare bool, tierCount int, validated bool) string {
+type changesSectionOptions struct {
+	changelogPath string
+	counts        map[string]int
+	prevCounts    map[string]int
+	compare       bool
+	tierCount     int
+	validated     bool
+}
+
+func buildChangesSection(opts changesSectionOptions) string {
+	changelogPath, counts, prevCounts := opts.changelogPath, opts.counts, opts.prevCounts
+	compare, tierCount, validated := opts.compare, opts.tierCount, opts.validated
 	var bullets []string
 	if changelogPath != "" {
 		if b, err := os.ReadFile(changelogPath); err == nil {
