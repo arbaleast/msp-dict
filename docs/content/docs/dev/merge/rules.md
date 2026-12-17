@@ -11,6 +11,8 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 
 ## 1. 合并规则概述
 
+[当前实现] 步骤入口与函数命名位于 `internal/pipeline/merge.go`；以下各节的业务口径适用于所有 `--freq-mode`。
+
 `RunMerge(opts MergeOptions) (int, error)` 的顺序是：读必需基础源 → `ParseRimeFromReader` → B1 降级 → 可选 B2 对齐或 RRF 融合 → `MergeBase` → 读扩展 YAML/SCEL → `ParseExtendedDictFromReader`/SCEL 解析 → `CleanExtended` → `MergeExtended` → `writeFullTextAtomic` → `writeMergeMetadata` → `writeMergeChangelog`。任意一步返回错误时函数返回 `0, err`，CLI 映射为退出码 `1`。
 
 本页描述这些步骤的业务口径；源文件缺失与告警升级规则见 [输入与解析](sources.md) 第 9 节。
@@ -18,6 +20,9 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 ---
 
 ## 2. 基础词库合并
+
+[稳定契约]
+词级与读音级的最大频次、稳定顺序和零频处理如下。
 
 `MergeBase` 维护三张 map：`wordFreq`（词级最大频次）、`wordPinyins`（读音级最大频次与拼写）、`wordPyOrder`（首次出现顺序）。
 
@@ -34,6 +39,9 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 
 ## 3. B1 频次降级
 
+[稳定契约]
+`--freq-mode b1` 是默认产线口径；常量频次源必须先降级再参与合并。
+
 `IsConstantFreqSource(name)` 对 `rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 返回 `true`。`FlattenConstantFreq` 在 `ParseRimeFromReader` 之后、`MergeBase` 之前把这三源整表 `Freq` 覆盖为 `ConstantFreqFallback = 1`。
 
 - 原因：这三源整表为同一常量（100 / 100 / 多为 1），直接取最大词频会与真实语料的 100 段并列甚至压过 90 段。
@@ -44,11 +52,13 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 
 ## 4. B2 与 RRF
 
+[稳定契约] `--freq-mode` 的合法取值与默认值固定如下；非默认通道的状态标签见对应条目。
+
 `--freq-mode` 合法取值为 `b1`、`b2`、`rrf`，由 `NormalizeFreqMode` 归一化；非法值返回 `未知的 freq-mode: %q（可选: b1, b2, rrf）`。
 
 - `b1`（默认）：保持存量行为，正式产线使用。
-- `b2`：跨源词频对齐的**实验通道**，在 B1 之后、`MergeBase` 之前执行；B1 三源豁免、不参与对齐。完整公式与审计字段见 [B2 频次对齐实验](../b2-ranking.md)。
-- `rrf`：倒数排名融合，代码已实现（`mergeRRF`，`internal/pipeline/merge.go`），CLI 接受该值；但按 [B2 频次对齐实验](../b2-ranking.md) 的评审结论已回退，**不推荐启用**。是否清理代码不属于本次文档重构范围。
+- [实验性] `b2`：跨源词频对齐的**实验通道**，在 B1 之后、`MergeBase` 之前执行；B1 三源豁免、不参与对齐。完整公式与审计字段见 [B2 频次对齐实验](../b2-ranking.md)。
+- [已回退] `rrf`：倒数排名融合，代码已实现（`mergeRRF`，`internal/pipeline/merge.go`），CLI 接受该值；但按 [B2 频次对齐实验](../b2-ranking.md) 的评审结论已回退，**不推荐启用**。是否清理代码不属于本次文档重构范围。
 
 `b2` 模式下 `msp_full.meta.json` 额外出现 `freq_alignment` 顶层对象；`b1`/`rrf` 不出现该键。字段表见第 10 节。
 
@@ -56,12 +66,14 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 
 ## 5. 多音字与读音保留
 
+[稳定契约]
 不同归一化读音全部保留，`baseReadings[word]` 可包含多个 code；写盘时同一词输出多行，每行一个读音。拼写按该读音最大频次对应的原始拼写选取，同频时取首次出现者。基础源内部的纯词频行不会抹掉已有读音行，只会贡献词级频次。
 
 ---
 
 ## 6. A-safe 读音权威
 
+[稳定契约]
 权威集合 `baseReadings: map[word]set[code]` 只收 `Pinyin != "" && Freq >= WritableMinFreq(=1)` 的基础合并行。对每条扩展读音 `(word, code)`：
 
 | # | 基础源该词有可落盘读音？ | `code` 在权威集合内？ | 判定 | 计入 |
@@ -77,6 +89,7 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 
 ## 7. 扩展词去重
 
+[稳定契约]
 - 去重键为 `(code, word)`；`existing` 映射只收录基础侧 `Freq >= 1` 的可落盘行（AC-M23）。
 - 与基础侧 `(word, code)` 重复者不再引入；同一扩展 `(word, code)` 多次出现时**首次出现者胜出**（`extMap` 先写先赢）。
 - `NoExtended=true` 时不加载扩展 YAML 与 SCEL，`existing` 之外不产生任何扩展候选；合并退化为纯基础词表，`sources` 中也不出现扩展项。
@@ -86,6 +99,7 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 
 ## 8. 扩展词打分
 
+[稳定契约]
 对通过 A-safe 与去重的扩展条目：
 
 ```text
@@ -103,6 +117,7 @@ secondary = Σ charWeight[r] / len(runes)
 
 ## 9. 最终排序与写盘过滤
 
+[稳定契约]
 ### 9.1 行序
 
 文件顺序为：**先全部基础行，再全部扩展行**。
@@ -133,14 +148,18 @@ secondary = Σ charWeight[r] / len(runes)
 
 ### 9.4 原子写入与错误传播
 
+[稳定契约]
 `writeFullTextAtomic` 与 `writeMergeMetadata` 都经同目录 `.part` 临时文件 + `rename` 原子落盘；`Fprintf`、`Close`、`sha256File`、`os.WriteFile`/`rename` 任一步失败都返回错误，并清理临时文件（AC-M21）。输出目录不存在时 `MkdirAll`；目录不可写或元数据写失败返回错误，不产生半截正式产物。
 
 合并统计文件默认 `.tmp/merge_changelog.md`，可由 `--changelog` 改写；置空字符串则跳过写 changelog。默认路径不覆盖仓库根 `CHANGELOG.md`（AC-M20）；写失败同样返回错误。
+
+[当前实现] 当前临时文件使用同目录 `.part` 后缀，写盘与元数据函数分别为 `writeFullTextAtomic`、`writeMergeMetadata`。
 
 ---
 
 ## 10. msp_full.meta.json 完整 Schema
 
+[稳定契约]
 本节是 `msp_full.meta.json` 字段表的**唯一归属**；[构建五阶段](../build.md) 与 [B2 频次对齐实验](../b2-ranking.md) 只保留指向本节的链接。
 
 `writeMergeMetadata` 用 `json.MarshalIndent(payload, "", "  ")` 输出，缩进 2 空格；时间统一 `time.RFC3339` UTC；文件无尾换行。payload 是 `map[string]any`，条件字段按需出现。

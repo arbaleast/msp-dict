@@ -32,6 +32,9 @@ go test -v -count=1 ./internal/pipeline
 
 ## 2. 验收矩阵索引
 
+[当前实现]
+下表测试函数名、文件路径与行号锚点是当前实现定位锚点，会随重构调整；AC 行为断言以 [规则与输出](rules.md) 为准。
+
 23 条 AC-M 全部满足；状态 `PASS` 表示基线测试存在并通过。
 
 | 编号 | 类别 | 状态 | 对应测试函数 |
@@ -69,7 +72,7 @@ AC-M06 与 AC-M07 的正确映射是 `TestFlattenConstantFreqB1AndMergeBase`；�
 - `TestParseRimeAndExtendedClean`（`:13`）：3 列 Rime 行取词/拼音/频次；跳过注释与 `---` 头；2 列拼音行 `Freq=1`；2 列纯词频行 `Pinyin=""`；扩展 YAML 仅取 `...` 后正文。
 - `TestAC_M04_ThreeColumnNegativeFreq`（`:384`）：3 列负频次与 2 列负频次均静默跳过。
 - `TestAC_M18_FourColumnTSVIsSkipped`（`:319`）：4 列 TSV 因最后一列非数字而整行跳过，不报错。
-- `TestAC_M19_OverlongLineReturnsError`（`:340`）：`ParseRimeContent` 与 `ParseExtendedDict` 超过 4 MiB 单行时都返回错误。
+- `TestAC_M19_OverlongLineReturnsError`（`:340`）：`ParseRimeContent` 与 `ParseExtendedDict` 超出输入侧单行上限时都返回错误（上限与错误处理见 [输入与解析](sources.md#52-单行-4-mib-上限与错误处理)）。
 - `TestAC_M22_NormalizeAndEncoding`（`:503`）：写出前统一 `format.NormalizePinyin`，输入首 BOM 剥离并校验 `utf8.ValidString`。
 
 ---
@@ -108,6 +111,8 @@ AC-M06 与 AC-M07 的正确映射是 `TestFlattenConstantFreqB1AndMergeBase`；�
 
 ## 7. 异常路径与补充测试
 
+[当前实现] 以下测试函数名与文件名用于定位于当前实现，行为契约见 [规则与输出](rules.md)。
+
 - 错误返回与原子回滚：`TestAC_M19_OverlongLineReturnsError`、`TestAC_M21_AtomicOutputsAndSHAErrors`、`TestAC_M20_ChangelogDefaultAndWriteFailure`。
 - `StrictExt` / 超长行 / SHA 异常：`TestRunMergeNoExtendedAndStrictExt`、`TestBatch2StrictExtWarningsParity`、`TestAC_M19_OverlongLineReturnsError`、`TestAC_M21_AtomicOutputsAndSHAErrors`。
 - RRF 未并入 AC-M 编号的 5 项测试：`TestRRFNormalizeFreqMode`（`:642`）、`TestRRFCompetitionRanking`（`:651`）、`TestRRFMissingAndZeroFreqSkipped`（`:704`）、`TestRRFFusionAndTotalOrderTieBreak`（`:741`）、`TestRRFDeterminismTenRuns`（`:780`）。
@@ -131,7 +136,7 @@ AC-M06 与 AC-M07 的正确映射是 `TestFlattenConstantFreqB1AndMergeBase`；�
 - 全内存：所有源先整体读入 `[][]RawEntry`，`MergeBase` 建 `wordFreq`/`wordPinyins`/`wordPyOrder`，`MergeExtended` 再建 `existing`/`pinyinCount`/`extMap`/`scored`；无流式合并模式。
 - 220 万级词表峰值内存约为原始文本的 3～5 倍。
 - 规模上限：无显式常量；受 Stage 3 的 uint32 偏移限制，单文件 ≤ 4 GiB。
-- 单行上限：两个解析器均为 4 MiB，超限经 `scanner.Err()` 返回错误（AC-M19）。
+- 单行上限与超限错误处理统一见 [输入与解析](sources.md#52-单行-4-mib-上限与错误处理)；两个解析器均经 `scanner.Err()` 上抛（AC-M19）。
 - 去重 map 键为 `(code, word)` 字符串对，词表越大 GC 压力越明显；不建议在 Merge 阶段逐条落盘。
 - B2 设计目标 `≤+5%` 耗时、220 万行约数秒；**仓库内尚无实测基准落证**，不得作为已验证性能承诺。
 

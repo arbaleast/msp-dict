@@ -47,17 +47,17 @@ Stage 1 `download` 把 33 个配置源拉入 `.cache/` 并写 `manifest.json`；
 ```mermaid
 flowchart LR
   A[Stage 1 下载缓存] --> B[基础源 31 必选 + 1 可选]
-  B --> C[ParseRimeFromReader 与拼音归一化]
-  C --> D[MergeBase 词级 max 与读音级 max]
-  D --> E[B1 或 B2 或 RRF]
+  B --> C[解析基础词库与拼音归一化]
+  C --> D[基础词合并：词级与读音级 max]
+  D --> E[频次口径处理：默认 b1 / 实验 b2 / 回退 rrf]
   A --> G[扩展 YAML 2 个与 SCEL glob]
-  G --> H[CleanExtended 纯 CJK 与拼音校验]
+  G --> H[清洗扩展词：CJK、长度与拼音校验]
   H --> I[扩展打分与排序]
   E --> F[A-safe 读音权威]
   F --> J[msp_full.txt]
   I --> J
-  J --> K[msp_full.meta.json 与 changelog]
-  K --> L[Stage 3 Builder]
+  J --> K[Stage 3 Builder]
+  J --> L[msp_full.meta.json 与 changelog]
 ```
 
 图中 RRF 分支表示代码已保留且 CLI 接受，不代表推荐启用；正式产线默认仍为 `b1`。
@@ -65,6 +65,8 @@ flowchart LR
 ---
 
 ## 4. 输入与输出概览
+
+[稳定契约] 以下输入分类与产物路径属于对外契约；具体实现入口与临时路径可随重构调整。
 
 ### 4.1 输入概览
 
@@ -86,6 +88,8 @@ flowchart LR
 
 ## 5. 执行方式
 
+[稳定契约] `msp-dict merge` 的参数、默认值与退出码如下；示例仅使用当前 CLI 已支持的 flag。
+
 ```bash
 msp-dict merge --cache .cache --output .tmp --changelog .tmp/merge_changelog.md
 msp-dict merge --no-extended --output .tmp
@@ -104,9 +108,34 @@ msp-dict merge --freq-mode b2 --output .tmp
 
 非法 `--freq-mode` 由 `NormalizeFreqMode` 返回 `未知的 freq-mode: %q（可选: b1, b2, rrf）`，CLI 退出码 `2`。完整行为边界见 [规则与输出](rules.md) 与 [验证与限制](validation.md)。
 
+### 5.1 最小端到端示例
+
+以下示例假设阶段 1 已准备好 `.cache/`（31 个必选基础源与 2 个扩展 YAML；SCEL 可按需放在 `.cache/scel/`）：
+
+```bash
+# 阶段 1：如尚未缓存，先下载到 .cache/
+msp-dict download --cache .cache
+
+# 阶段 2：按默认 b1 模式合并；默认输出 .tmp/msp_full.txt、.tmp/msp_full.meta.json
+# 与 .tmp/merge_changelog.md
+msp-dict merge --cache .cache --output .tmp
+
+# 核对关键产物
+head -n 3 .tmp/msp_full.txt
+sed -n '1,24p' .tmp/msp_full.meta.json
+test -s .tmp/merge_changelog.md && echo "merge changelog ok"
+
+# 可选：要求扩展 YAML 缺失/为空或已有 SCEL 解析失败时直接报错
+msp-dict merge --cache .cache --output .tmp --strict-ext
+```
+
+默认模式在扩展源缺失时只告警并跳过；`--strict-ext` 会放大扩展侧错误，二者差异见 [输入与解析](sources.md)。`--freq-mode b2` 属于实验通道，`--freq-mode rrf` 属于已回退能力，均不改变上面的输入输出路径。
+
 ---
 
 ## 6. 核心规则导航
+
+本文按 [写作指南](../writing-guide.md) 的分级标签说明维护约束：[稳定契约] 表示对外行为与安全规则，[当前实现] 表示可随重构调整的 Go 符号、临时路径或测试锚点；[实验性] 与 [已回退] 仅标注非默认通道。
 
 | 主题 | 文档 |
 |---|---|
