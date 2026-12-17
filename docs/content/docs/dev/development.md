@@ -5,21 +5,74 @@ weight: 10
 description: "构建、测试、爬虫与目录结构：本地开发入口"
 ---
 
-面向需要自己构建词库、改代码或跑爬虫的人。只想用词库的话，看
-[README](https://github.com/arbaleast/msp-dict/blob/main/README.md) 就够了。本文先给出代码与产物的数据流，再逐项展开命令与结构。
+> 面向需要自己构建词库、改代码或跑爬虫的人。只想用词库的话，看
+> [README](https://github.com/arbaleast/msp-dict/blob/main/README.md) 就够了。本文提供全仓阅读路线、主线流程与模块地图；单阶段规则与参数表跳转到对应权威页。
+
+## 1. 仓库定位与阅读路线
+
+### 1.1 仓库定位
+
+`msp-dict` 是一个**纯 Go 1.26 标准库**项目：从上游词源拉取、清洗合并，构建 Windows 10/11 微软拼音的 `mschxudp` 词库，并生成校验结果、README 统计与 GitHub Release 资产。仓库按“入口层 → 领域核心 → 独立爬虫 → 运维脚本/文档”分层：
+
+- `cmd/msp-dict/` 是唯一 CLI 入口与参数解析层；
+- `internal/pipeline/` 负责下载、合并、发布构建、README 与 Release Notes；
+- `internal/mschxudp/` 负责解析、构建、编辑、校验、Canary、导入导出与转换；
+- `internal/format/` 与 `internal/profile/` 提供格式常量与三档策略；
+- `internal/crawler/` 是按需补充热词的独立子系统，不进入正式发布主线。
+
+产物落点固定为：词源缓存 → `.cache/`；本地构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。两类目录均不入库。
+
+### 1.2 按任务跳转权威页
+
+| 任务 | 先读 | 说明 |
+|---|---|---|
+| 拉源、缓存、超时、并发与 manifest | [词源下载规格](download.md) | Stage 1 唯一权威页 |
+| 合并输入源、B1/A-safe、元数据 | [合并输入源](merge/sources.md)、[合并规则与输出](merge/rules.md) | Stage 2 规则与 `msp_full.meta.json` Schema |
+| 合并验收与限制三态 | [合并验证](merge/validation.md) | `AC-M01`～`AC-M23` 与测试映射 |
+| 五阶段入口、构建摘要、日程与 Runbook | [构建五阶段](build.md) | 跨阶段总纲、构建 JSON 与 README/Release Notes 契约 |
+| 二进制字节布局、档位与选词/配额 | [格式规格](format.md) | `mschxudp` 与 Profile 唯一权威页 |
+| `validate`、Canary 四维与退出码 | [校验与 Canary](validate.md) | 退出码 `0/2/3/4` 与探针验活 |
+| Release、CI 编排与目录清理 | [发布与回写](release.md) | tag、资产与工作流顺序 |
+| 语义对比、定制补丁 | [差异对比](diff.md)、[补丁规格](patch.md) | 两个独立产物能力 |
+| B2 实验通道与 RRF 回退背景 | [B2 频次对齐实验](b2-ranking.md) | 默认关闭的经验评分实验 |
+| 历史架构取舍理由 | [架构决策记录](decisions.md) | ADR-001～007 |
+| 文档写作与单点归属 | [写作规范](writing-guide.md) | 新增或重构文档前先读 |
+| 旧问题取证与卡死恢复 | [卡死恢复流程](../guide/recovery.md)、[Issue #3 诊断](../archive/issue3-diagnosis.md) | 历史归档只读 |
+
+## 2. 主线构建流程与扩展分支
+
+### 2.1 主线与分支图
 
 ```mermaid
-flowchart LR
-  A[上游词源] --> C[internal/pipeline<br/>download / merge / build]
-  G[internal/crawler<br/>可选热词] --> C
-  B[cmd/msp-dict CLI] --> C
-  C --> D[internal/mschxudp<br/>解析 / 构建 / 校验]
-  F[internal/format + internal/profile<br/>契约与档位] --> C
-  F --> D
-  D --> E[.tmp/dist/*.dat]
+flowchart TD
+  U["上游词典与扩展源"] --> D["1 download"]
+  D --> C[".cache 词源 + manifest.json"]
+  C --> M["2 merge"]
+  M --> T[".tmp/msp_full.txt + msp_full.meta.json"]
+  T --> B["3 build-releases / build"]
+  B --> DAT["msp_*.dat + build_summary*.json"]
+  B --> CAN["独立 Canary DAT + manifest"]
+  DAT --> V["4 validate / check-canary"]
+  CAN --> V
+  DAT --> R["5 gen-release-notes / update-readme"]
+  V --> R
+  R --> CI[".github/workflows/monthly-build.yml"]
+  DAT -.-> DIFF["diff 语义对比"]
+  DAT -.-> PATCH["patch 叠加规则"]
+  PATCH -.-> PDAT["派生 .dat"]
+  H["可选热词 crawl"] --> ED["mschxudp.Editor"]
+  ED --> PDAT
 ```
 
-## 1. 构建与安装
+### 2.2 主线阶段与扩展分支
+
+- **主线五阶段**：`download` 把 33 个配置源拉取到 `.cache/`；`merge` 产出 `msp_full.txt` 与元数据；`build-releases` 按 `lite` / `standard` / `full` 生成正式 DAT，并可按需生成独立 Canary；`validate` / `check-canary` 校验结构与探针；最后生成 Release Notes、刷新 README 并由 CI 发布。阶段细则以 §1.2 的权威页为准。
+- **Canary 分支**：Canary 是独立探针产物，不污染正式三档；`full` 档不支持 Canary 预留。`--with-canary` 与 `--canary-only` 的语义见 [构建五阶段](build.md) §2.3。
+- **v 别名变体**：`--v-alias --file-suffix -valias` 生成独立变体，主线资产与摘要保持不变；变体在 `.tmp/valias/` 隔离构建，默认关闭。规则见 [格式规格](format.md) §4.5。
+- **交叉工具分支**：`diff` 对比两个 DAT 的语义变化；`patch` 在基准 DAT 上叠加个人规则并输出派生 DAT；两者不回写正式输入链。
+- **爬虫分支**：`crawl` 是发布流水线之外的按需热词工具，结果通过编辑器写入用户复制的 DAT，不参与月度正式构建。
+
+### 2.3 本地构建与安装
 
 ```bash
 git clone https://github.com/arbaleast/msp-dict.git
@@ -31,137 +84,11 @@ go build -o msp-dict ./cmd/msp-dict
 go build -o msp-dict.exe ./cmd/msp-dict
 ```
 
-使用 `./msp-dict <子命令>`（Windows 下为 `.\msp-dict.exe <子命令>`）执行所有构建、校验、合并与爬虫操作。
+使用 `./msp-dict <子命令>`（Windows 下为 `.\msp-dict.exe <子命令>`）执行构建、校验、合并、编辑与爬虫操作。
 
-## 2. 完整构建流程
+### 2.4 独立爬虫分支
 
-```bash
-# 0) 下载源词库到 .cache/（.cache/ 不入库，新克隆必须先跑一次，约 140MB）
-msp-dict download
-
-# 1) 合并 -> .tmp/msp_full.txt + .tmp/msp_full.meta.json（缺失基础源文件会直接报错）
-msp-dict merge --changelog .tmp/merge_changelog.md
-
-# 2) 三档构建（产物默认 .tmp/dist/，含 build_summary.json）
-msp-dict build-releases
-
-# 3) 校验
-msp-dict validate .tmp/dist/msp_lite.dat
-
-# 可选：梯度测试包（默认 .tmp/scale_samples/，用于压测构建/解析/校验，观察耗时与内存）
-msp-dict make-scale-samples
-
-# 测试（CI 的 windows-latest 跑这条；ubuntu-latest 改跑 bash scripts/verify.sh，已内含同一单测）
-go test ./...
-```
-
-`msp-dict update-readme` 会回读 `msp_*.dat`（仓库根或 `.tmp/dist/`，同名按 mtime 取最新），
-按文件里真实存在的词条数刷新 README：
-
-1. 优先解析 DAT。没有任何 DAT 可解析时才回退 `build_summary.json`。
-2. 最新文件损坏或解析结果不可信时直接失败退出，不写 README，也不退回旧副本。
-3. 脚本幂等，CI 每次构建后执行，本地也可手动跑。
-
-> [!IMPORTANT]
-> 宁可不更新，也不把 0 条或摘要自述的数字发布出去。
-
-**产物落点**：词源缓存 → `.cache/`；构建/调试产物 → `.tmp/`（DAT 在 `.tmp/dist/`）。仓库根与源码树不生成散落文件，两类目录均已在 `.gitignore` 中。
-
-## 3. 命令参数速查
-
-<details>
-<summary><b>msp-dict download</b></summary>
-
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `--cache` | `.cache` | 缓存目录 |
-| `--force` | 关 | 已存在也重新下载 |
-| `--retries` | `3` | 单个文件的下载重试次数（每轮轮换镜像） |
-| `--strict-ext` | 关 | 扩展源失败也视为失败（默认只告警） |
-| `--timeout` | `5m` | 单请求总超时 |
-| `--idle-timeout` | `30s` | 响应体读取空闲超时 |
-| `--concurrency` | `4` | 进程内下载并发度（`<=0` 非法） |
-
-> [!NOTE]-
-> 基础源缺失一律失败。扩展源缺失默认只告警，因为第三方站点波动不该瘫痪整个构建，需要严格时加 `--strict-ext`。每个源支持 jsDelivr / Fastly / GitHub Raw 三镜像回退。
-
-</details>
-
-<details>
-<summary><b>msp-dict merge</b></summary>
-
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `--cache` | `.cache` | 缓存目录（不存在直接报错） |
-| `--output` | `.tmp` | 输出目录，生成 `msp_full.txt` / `msp_full.meta.json` |
-| `--changelog` | `.tmp/merge_changelog.md` | 合并统计输出路径（默认落 `.tmp/`，不覆盖仓库根 `CHANGELOG.md`） |
-| `--no-extended` | 关 | 不合并扩展源 |
-| `--strict-ext` | 关 | 扩展源缺失或解析失败时直接失败 |
-| `--freq-mode` | `b1` | 词频口径：`b1` 正式产线、`b2` 跨源对齐实验通道（默认关闭）、`rrf` 代码保留但不推荐启用 |
-
-</details>
-
-<details>
-<summary><b>msp-dict build-releases</b></summary>
-
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `--input` | `.tmp/msp_full.txt` | 合并后的文本词库 |
-| `--output-dir` | `.tmp/dist` | 产物目录（仓库根不落产物） |
-| `--profiles` | `lite,standard,full` | 要构建的档位 |
-| `--summary` | 空（默认 `<output-dir>/build_summary.json`） | 构建摘要路径；非空值按给定路径原样使用 |
-| `--timestamp` | `0`（用当前时间） | 固定时间戳以获得可复现产物 |
-| `--with-canary` | 关 | 额外生成 `<profile>_canary.dat` + `.json` |
-| `--canary-only` | 关 | 只生成 Canary（必须配合 `--with-canary`） |
-| `--no-validate` | 关 | 跳过构建后校验 |
-| `--v-alias` | 关 | 为 `ju/qu/xu/yu` 词派生 `jv/qv/xv/yv` 别名（默认关闭） |
-| `--file-suffix` | 空 | 产物文件名后缀（如 `-valias` 用于变体双轨，主线留空） |
-
-> 如需自定义探针拼音与词条（`--canary-pinyin` / `--canary-word`），请使用 `msp-dict build` 子命令。
-
-</details>
-
-<details>
-<summary><b>msp-dict make-scale-samples</b></summary>
-
-| 参数 | 默认 | 说明 |
-|---|---|---|
-| `--input` | `.tmp/msp_full.txt` | 合并后的文本词库 |
-| `--output-dir` | `.tmp/scale_samples` | 梯度样本输出目录 |
-
-默认生成 `[10000, 50000, 200000, 500000, 1000000]` 五档规模样本。
-
-</details>
-
-## 4. 文本词库格式
-
-`msp_full.txt` 与导入用的 TXT 都是 **TSV**，**拼音是必填项**：
-
-```text
-中国	zhongguo
-北京	beijing
-测试	ceshi
-```
-
-- 第一列：词条（纯中文）；
-- 第二列：拼音，**只允许小写 `a-z` 与音节分隔符 `'`**（`zhong'guo` 也合法）；
-- 第三列（可选）：词频，仅影响排序，不写入 DAT 的候选序号。
-
-> [!WARNING]
-> 缺拼音的行会被**拦截并计入 `errors`**（不是静默跳过），也不会产生空拼音记录。
-
-用 `msp-dict import` 导入后，输出会列出每类错误的原因与样例：
-
-```bash
-msp-dict import <词库.dat> <文件.txt>
-```
-
-## 5. 爬虫
-
-爬虫是**独立于发布流水线**的辅助工具：发布用的正式词库来自 Rime 官方词典，
-爬虫用于按需补充网络热词、百科新词。全部抓取器与内置拼音映射均基于 Go 标准库实现，无需安装额外依赖。
-
-### 5.1 用法
+爬虫独立于月度发布流水线：发布用正式词库来自 Rime 官方词典，爬虫用于按需补充网络热词、百科新词；全部抓取器与内置拼音映射基于 Go 标准库实现。它不会修改正式输入链，而是通过 `mschxudp.Editor` 改写用户准备好的目标 DAT。
 
 ```bash
 # 目标 DAT 必须已存在且会被整体改写，先复制一份
@@ -179,9 +106,7 @@ msp-dict crawl update --sources wikipedia,moegirl --mspinyin .tmp/my_words.dat
 # 代理可通过标准环境变量 HTTPS_PROXY / HTTP_PROXY 控制
 ```
 
-目标 `.dat` 文件必须预先存在（先 `build-releases` 一份或复制现有产物），否则 `msp-dict crawl update` 会报错退出。
-
-### 5.2 工作原理与产出
+目标 `.dat` 文件必须预先存在，否则 `msp-dict crawl update` 会报错退出。
 
 ```
 Fetcher 抓取纯词条
@@ -192,20 +117,160 @@ Fetcher 抓取纯词条
   → mschxudp.Editor 载入目标 DAT → 导入 → 保存
 ```
 
-- `unresolved.txt` 与目标词库同目录，每行一个词。补上拼音后可以手动加回。
+- `unresolved.txt` 与目标词库同目录，每行一个词；补上拼音后可以手动加回。
 - 导入结束会打印 `Imported / Skipped / Errors` 与错误原因分布。
 - 采集输出同时生成 `<输出名>.meta.json`，记录各源贡献条数与 SHA-256。
+- `update` 会**改写** `--mspinyin` 指定的 DAT 文件；操作前复制备份。
 
-> [!WARNING]
-> `update` 会**改写** `--mspinyin` 指定的 DAT 文件。建议先复制一份备份再操作。
+## 3. CLI 命令速查与权威入口
 
-## 6. 编辑器批量导入性能
+[稳定契约]
 
-旧实现按条线性扫描「待添加列表」，批量导入是 O(N²)。改为
-`text -> index` 哈希索引（`internal/mschxudp/editor.go`）后单条 O(1)，并在解析
-后重建索引，保证索引与底层列表一致。
+下表把 CLI 子命令映射到职责、主要产物与权威文档；参数以 [构建五阶段](build.md) §2 与对应阶段页为准，不在本页复制全量参数表。
 
-实测（同一台机器、`BatchImporter.import_txt`，仅导入不保存）：
+| 子命令 | 职责 | 主要产物 | 权威文档 |
+|---|---|---|---|
+| `parse` | 解析并查看 DAT 内容 | 标准输出 | [格式规格](format.md) |
+| `export` | 将 DAT 导出为文本/CSV/JSON | 导出文件 | [格式规格](format.md) |
+| `import` | 从文本导入词条到 DAT | 更新的 DAT | [格式规格](format.md) |
+| `convert` | 在 Rime 与 MSP 文本/DAT 之间转换 | 目标文件 | [格式规格](format.md) |
+| `add` / `remove` | 单条增删 DAT 词条 | 更新的 DAT | [格式规格](format.md) |
+| `stats` | 查看 DAT 统计 | 标准输出 | [格式规格](format.md) |
+| `build` | 单档构建 `.dat`，可注入自定义 Canary 探针 | `.dat`、可选 manifest | [格式规格](format.md) §5.4、本文 §2.1 |
+| `validate` | 校验容器结构与内容 | 退出码与报告 | [校验与 Canary](validate.md) |
+| `check-canary` | 校验 Canary 探针与 manifest | 四维报告 | [校验与 Canary](validate.md) |
+| `diff` | 对比两个 DAT 的语义差异 | 文本/JSON 报告 | [差异对比](diff.md) |
+| `patch` | 按规则在基准 DAT 上叠加补丁 | 派生 DAT/报告 | [补丁规格](patch.md) |
+| `download` | 拉取 33 个配置源到 `.cache/` | 源文件、`manifest.json` | [词源下载规格](download.md) |
+| `merge` | 合并基础源、扩展源与可选 SCEL | `msp_full.txt`、元数据、统计 | [合并规则与输出](merge/rules.md) |
+| `build-releases` | 批量构建三档正式 DAT 与独立 Canary | DAT、`build_summary*.json`、manifest | [构建五阶段](build.md) |
+| `update-readme` | 回读 DAT/摘要并刷新 README 锚点 | `README.md` | [构建五阶段](build.md) §4 |
+| `gen-release-notes` | 生成 Release 正文 | `release_notes.md` | [发布与回写](release.md) |
+| `make-scale-samples` | 生成五档规模样本 | `.tmp/scale_samples/` | [构建五阶段](build.md) §2.5 |
+| `crawl` | 按需抓取网络热词并写入用户 DAT | 用户 DAT、`unresolved.txt`、meta | 本文 §2.4 |
+
+### 3.1 关键参数消歧
+
+- `--summary`：非空值按当前工作目录原样使用；仅空值才默认 `<output-dir>/build_summary.json`，不会与 `--output-dir` 自动拼接。详见 [构建五阶段](build.md) §4.1.3。
+- `--freq-mode`：`b1` 为默认正式口径；`b2` 为默认关闭的实验通道；`rrf` 代码保留但评审结论不推荐启用，见 [B2 频次对齐实验](b2-ranking.md)。
+- `--with-canary` / `--canary-only`：Canary 是独立产物；仅传 `--canary-only` 会跳过正式档，需要同时传 `--with-canary` 才产出 Canary。`full` 档不支持 Canary。
+- `--file-suffix`：为空时主线文件名零变化；非空时追加到 DAT 文件名，用于 `-valias` 等变体隔离。
+
+## 4. 跨阶段开发不变量与本地校验
+
+[稳定契约]
+
+### 4.1 输入、输出与文本词库
+
+`msp_full.txt` 与 `build` / `import` 使用的文本词库按 TSV 处理，**拼音是必填项**：
+
+```text
+中国	zhongguo
+北京	beijing
+测试	ceshi
+```
+
+- 第一列：词条（纯中文，`build` 会再做清洗）；
+- 第二列：拼音，只允许小写 `a-z` 与音节分隔符 `'`（`zhong'guo` 也合法）；
+- 第三列（可选）：词频，仅影响排序，不写入 DAT 候选位；
+- `msp_full.txt` 由合并阶段输出，固定为四列：`词\t拼音\t频次\t来源`。
+
+缺拼音或拼音非法的行会按具体入口报错或计数拦截，不会产生空拼音记录；`import` 会把错误原因与样例列在汇总中：
+
+```bash
+msp-dict import <词库.dat> <文件.txt>
+```
+
+输出位置固定为：缓存 `.cache/`、构建/调试 `.tmp/`、正式 DAT `.tmp/dist/`；源码树不生成散落产物。
+
+### 4.2 跨阶段契约索引
+
+| 契约 | 权威页 | 本页保留的阅读要点 |
+|---|---|---|
+| 源清单、镜像、缓存 manifest | [下载规格](download.md) | 33 个配置源；缓存命中需 `Size > 0` 且 SHA-256 与清单一致 |
+| 输入源、B1、A-safe | [合并输入源](merge/sources.md)、[合并规则与输出](merge/rules.md) | 基础源读音权威；B1 常量源统一降为 `1`；元数据 Schema 只在合并页维护 |
+| 二进制布局、Profile、选词与配额 | [格式规格](format.md) | 字节级布局与档位唯一权威；本页不复制字节表 |
+| 构建摘要、README/Release Notes 锚点 | [构建五阶段 §4](build.md#4-产物元数据-schema-与锚点契约) | `build_summary*.json` 与锚点契约在构建页集中维护 |
+| `validate`、Canary 四维 | [校验与 Canary](validate.md) | 退出码 `0/2/3/4`；`[WINDOWS]` 恒为 `PENDING` |
+| 发版与 CI 顺序 | [发布与回写](release.md) | tag 正则、资产来源与回写顺序由发布页维护 |
+
+词频合并的要点保持不变：
+
+- **词级最大词频**：同一词条的多个读音共享词级最大词频；仅含词频无拼音的行参与统计后在写盘前剔除。
+- **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`。
+- **基础源读音权威（A-safe）**：以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音并计入 `merge_stats.dropped_ext_bad_reading`，同时保护纯词频词条与 OOV 词条。
+
+> `msp_full.meta.json` 完整字段表见 [合并规则与输出](merge/rules.md)；`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [构建五阶段](build.md) §4。
+
+### 4.3 本地校验入口
+
+```bash
+go build -o msp-dict ./cmd/msp-dict
+go test ./...
+go test -race ./...
+GOOS=windows GOARCH=amd64 go build ./...
+bash scripts/verify.sh
+```
+
+`scripts/verify.sh` 是统一门禁：单测与构建、工作流 YAML 严格校验、文档离线断链检查；需要静态检查时可另行运行 `go vet ./...`。
+
+本地全链路命令与 CI 对照表见[构建五阶段 §5](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
+
+## 5. 代码模块地图
+
+[当前实现]
+
+### 5.1 模块职责
+
+| 目录 / 文件 | 职责 | 关键入口或产物 |
+|---|---|---|
+| `cmd/msp-dict/` | 统一 CLI 入口与测试 | `main.go`、`commands_pipeline.go`、`commands_dat.go`、`commands_dict.go` |
+| `internal/format/` | `mschxudp` 规范常量、UTF-16LE 与拼音校验 | 格式唯一事实来源与测试 |
+| `internal/profile/` | `lite` / `standard` / `full` 三档策略 | `profile.go`、`profile_test.go` |
+| `internal/mschxudp/` | 解析器、构建器、编辑器、校验器、Canary、导入导出与转换 | `parser.go`、`builder.go`、`validator.go`、`canary.go` |
+| `internal/pipeline/` | 下载器、合并器、发布构建、规模样本、README/Release Notes 生成 | `download.go`、`merge.go`、`releases.go`、`readme.go`、`releasenotes.go` |
+| `internal/crawler/` | SCEL 解析、拼音映射、HTTP 抓取器与调度 | 独立爬虫子系统 |
+| `scripts/` | 本地门禁与辅助脚本 | `verify.sh`、`check_docs.go`、`check_yaml.go`、`install-hooks.sh` |
+| `.github/workflows/` | 月度发布与双平台测试 | `monthly-build.yml`、`test.yml` |
+| `docs/` | Hugo 站点源、正式规格与 Release Notes 模板 | `docs/content/`、`docs/templates/` |
+| `testdata/` | Windows 样本与测试二进制夹具 | 离线解析/校验夹具 |
+
+### 5.2 文档与构建目录
+
+```text
+msp-dict/
+├── cmd/msp-dict/
+├── internal/
+│   ├── format/
+│   ├── profile/
+│   ├── mschxudp/
+│   ├── pipeline/
+│   └── crawler/
+├── testdata/
+├── scripts/
+├── .github/workflows/
+│   ├── monthly-build.yml
+│   └── test.yml
+├── docs/
+│   ├── hugo.yml
+│   ├── content/docs/
+│   │   ├── guide/            # quickstart / custom-patch / recovery
+│   │   ├── dev/              # 单页规格 + merge/ Branch Bundle
+│   │   └── archive/          # issue3-diagnosis（只读）
+│   └── templates/release-notes-template.md
+├── AGENTS.md
+├── go.mod
+├── README.md
+└── CHANGELOG.md
+```
+
+`docs/content/docs/dev/` 除本页外包含 `b2-ranking`、`build`、`decisions`、`diff`、`download`、`format`、`patch`、`release`、`validate`、`writing-guide` 单页，以及 `merge/` Branch Bundle（`_index`、`rules`、`sources`、`validation`）。
+
+## 6. 附录：历史性能快照
+
+[实验性]
+
+下表是编辑器批量导入的历史快照，**不是当前基线**：旧实现基线为 commit `00aa6a0`（2026-05-27），数据由原文档迁入（文档快照 commit `a11e0d7`，2026-12-11），复现取证记录见 [Issue #3 诊断报告](../archive/issue3-diagnosis.md)。当前实现路径在 `internal/mschxudp/editor.go`；复测必须基于当前 commit 重新采集。
 
 | 规模 | 旧实现（00aa6a0） | 新实现（导入） | 新实现（导入 + 保存） |
 |---:|---:|---:|---:|
@@ -215,102 +280,7 @@ Fetcher 抓取纯词条
 | 8,000 | 0.497 s | — | — |
 | 10,000 | 外推 ≈ 0.8 s | 0.026 s | 0.084 s |
 | 100,000 | 外推 ≈ 78 s | 0.255 s | 0.870 s |
-| 200,000 | 外推 ≈ 310 s | **0.552 s** | 1.858 s |
-| 300,000 | 外推 ≈ 700 s | **0.855 s** | 2.842 s |
+| 200,000 | 外推 ≈ 310 s | 0.552 s | 1.858 s |
+| 300,000 | 外推 ≈ 700 s | 0.855 s | 2.842 s |
 
-外推按 O(N²) 从 8,000 条的 0.497 s 计算；新实现 20 万条导入 0.55 s、含保存 1.86 s。
-复现方法与原始取证记录见 [Issue #3 诊断报告](../archive/issue3-diagnosis.md)。
-
-## 7. 格式规范
-
-词库文件是微软拼音的 `mschxudp` 容器：
-
-```
-Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳）
-词条偏移表: 4 字节 × 词条数
-```
-
-记录区逐条布局（偏移相对记录起点）：
-
-| 偏移 | 字段 | 取值 |
-|---|---|---|
-| `+0x00` | magic | `0x00100010` |
-| `+0x04` | `hanzi_offset` | `18 + 拼音 UTF-16LE 字节数` |
-| `+0x06` | 候选序号 | 同一拼音下第几个候选，1～9 |
-| `+0x07` | 固定值 | `0x06` |
-| `+0x08` | 保留 | `0` |
-| `+0x0C` | 记录时间戳 | 2000-01-01 起的秒数（**不是词频**） |
-| `+0x10` | 拼音 | UTF-16LE，`a-z` 与 `'`，≤32 单元，`0x0000` 结尾 |
-| 词区 | 词条 | UTF-16LE，1～64 单元，`0x0000` 结尾 |
-
-- 拼音只允许小写 `a-z` 与音节分隔符 `'`，最多 32 个 UTF-16 单元；
-- 词条最多 64 个 UTF-16 单元；
-- 候选序号是「同一拼音下的第几个候选」，从 1 起、最多 9，**不是词频**；
-- 头部 `0x28～0x3F` 与记录 `+0x08～+0x0B` 是保留字节，必须为 0（校验器会拦）。
-
-字段常量集中在 `internal/format/spec.go`，是唯一事实来源；改格式必须同步
-`internal/mschxudp/parser.go`、`internal/mschxudp/validator.go` 与测试。
-
-## 8. 词频合并与数据溯源（摘要）
-
-词频合并清洗、B1/A-safe 的权威定义在[合并与排序规则](merge/_index.md)，`mschxudp` 字节布局与 Profile 参数在[二进制格式规格](format.md)，五阶段总览、元数据 Schema 与 Runbook 在[构建五阶段](build.md)。改 `internal/pipeline/` 先读[合并与排序规则](merge/_index.md)，改 `internal/profile/` 或编解码先读[二进制格式规格](format.md)：
-
-- **词级最大词频**：同一词条的多个读音共享词级最大词频，仅含词频无拼音的行（如 `rime-ice_tencent.txt`）参与热度与 Bigram 统计后在写盘前剔除（`WritableMinFreq = 1`）。
-- **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`，避免压过真实语料（修改常量源需同步更新 `internal/pipeline/merge_test.go`）。
-- **基础源读音权威（A-safe）**：仅以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音（计入 `merge_stats.dropped_ext_bad_reading`），同时保护纯词频词条与 OOV 词条。
-- **元数据溯源**：`.cache/manifest.json` 记录本次新下载文件的 `url`、`sha256`、`size` 与全局 `updated_at`。已存在且非空的文件跳过下载且不写入 manifest。`msp_full.meta.json` 完整字段表见 [合并规格：规则与输出](merge/rules.md#10-msp_fullmetajson-完整-schema)；`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [构建五阶段](build.md#4-产物元数据-schema-与锚点契约)。
-
-## 9. 自动更新流程
-
-词库由 GitHub Actions 每月定时构建并发布，手动触发默认空跑。工作流清单、双轨发布各阶段、资产规范与故障排查见 [CI 与自动化发布流水线](release.md#7-操作手册与排障)，本地逐命令 Runbook 见 [构建五阶段第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
-
-## 10. 项目结构
-
-```
-msp-dict/
-├── .github/workflows/
-│   ├── monthly-build.yml     # 每月 1 日构建、校验、发布（dry_run 守卫 + Canary 检查 + 周期 Tag 滚动清理）
-│   └── test.yml               # ubuntu 跑 verify.sh（CI 严格）；windows 跑 go test + 冒烟
-├── .cache/                    # 持久缓存：词源 / manifest.json（gitignore，不随 .tmp 清理）
-├── .tmp/                      # 本地构建与调试产物：msp_full.txt、dist/、scale_samples/（gitignore）
-├── cmd/msp-dict/              # 统一 CLI 入口与测试
-├── internal/                  # 纯 Go 1.26 标准库核心包
-│   ├── format/                # mschxudp 规范常量、UTF-16LE 与拼音校验（唯一事实来源）
-│   ├── profile/               # lite / standard / full 三档策略
-│   ├── mschxudp/              # 解析器、构建器、编辑器、校验器、Canary、导入导出与转换
-│   ├── pipeline/              # 下载器、合并器、发布构建、规模样本、README/Release Notes 生成
-│   └── crawler/               # SCEL 解析、拼音映射、HTTP 抓取器与调度
-├── testdata/                  # 真实 Windows 样本与测试二进制夹具
-├── scripts/                   # 本地门禁与辅助脚本
-│   ├── verify.sh              # 统一门禁：go test/build + 工作流 YAML 校验 + 文档离线断链检查
-│   ├── check_docs.go          # 纯 Go 标准库文档链接/锚点/README 标记离线检查（go run 调用，build ignore）
-│   ├── check_yaml.go          # 无解析器时的降级 YAML 最小结构检查（build ignore）
-│   └── install-hooks.sh       # 安装 pre-push 钩子，强制跑 verify.sh
-├── docs/                      # Hugo 站点源（Hugo v0.172.0，构建产物在 docs/public/）
-│   ├── hugo.yml               # 站点配置（含 OINK 主题模块导入）
-│   ├── content/
-│   │   ├── _index.md          # 站点首页
-│   │   └── docs/              # 「文档」分区，下分三组
-│   │       ├── _index.md      # 文档总览
-│   │       ├── guide/         # quickstart / custom-patch / recovery
-│   │       ├── dev/           # development（本文件）/ build / download / merge / validate / release / format / diff / patch / b2-ranking / writing-guide / decisions（平铺 12 篇）
-│   │       └── archive/       # issue3-diagnosis（历史排障，只读）
-│   └── templates/
-│       └── release-notes-template.md  # Release 正文模板（CI 消费）
-├── AGENTS.md                  # Agent 入口（规则正文在 .trellis/spec/）
-├── go.mod                     # Go 1.26 模块定义（零第三方外部依赖）
-├── LICENSE                    # MIT
-└── README.md
-```
-
-## 11. 相关文档
-
-- [词库构建五阶段流水线规格（状态：已实现）](build.md)
-- [mschxudp 二进制格式与 Profile 契约（状态：已实现；验收 AC-F01～F23）](format.md)
-- [阶段 2 清洗合并规格（状态：已实现；验收 AC-M01～M23）](merge/_index.md)
-- [msp-dict diff 语义对比规格（状态：已实现）](diff.md)
-- [msp-dict patch 定制补丁规格（状态：已实现）](patch.md)
-- [卡死恢复流程](../guide/recovery.md)
-- [Canary 探针测试](validate.md#7-操作手册与排障)
-- [CI 与自动化发布流水线](release.md#7-操作手册与排障)
-- [Issue #3 诊断报告](../archive/issue3-diagnosis.md)
+口径：同一台机器，`BatchImporter.import_txt`，仅导入不保存的列与旧实现同口径；“新实现（导入 + 保存）”另含写盘耗时。外推按 O(N²) 从 8,000 条旧实现 0.497 s 计算；原记录未保留统一采集日期，因此本表只用于回溯改善方向。
