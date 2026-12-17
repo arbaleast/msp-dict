@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,53 +10,12 @@ import (
 	"github.com/arbaleast/msp-dict/internal/pipeline"
 )
 
-// captureRun invokes run(args) in-process while capturing stdout and stderr.
-// Do not call t.Parallel() in tests that use captureRun.
+// captureRun invokes runWithIO with isolated buffers; it never touches global streams.
 func captureRun(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
-	oldOut := os.Stdout
-	oldErr := os.Stderr
-
-	rOut, wOut, err := os.Pipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	rErr, wErr, err := os.Pipe()
-	if err != nil {
-		_ = rOut.Close()
-		_ = wOut.Close()
-		t.Fatal(err)
-	}
-
-	os.Stdout = wOut
-	os.Stderr = wErr
-	t.Cleanup(func() {
-		os.Stdout = oldOut
-		os.Stderr = oldErr
-	})
-
-	outCh := make(chan string, 1)
-	errCh := make(chan string, 1)
-	go func() {
-		var buf bytes.Buffer
-		_, _ = io.Copy(&buf, rOut)
-		_ = rOut.Close()
-		outCh <- buf.String()
-	}()
-	go func() {
-		var buf bytes.Buffer
-		_, _ = io.Copy(&buf, rErr)
-		_ = rErr.Close()
-		errCh <- buf.String()
-	}()
-
-	code := run(args)
-	_ = wOut.Close()
-	_ = wErr.Close()
-	os.Stdout = oldOut
-	os.Stderr = oldErr
-
-	return code, <-outCh, <-errCh
+	var out, errOut bytes.Buffer
+	code := runWithIO(args, &out, &errOut)
+	return code, out.String(), errOut.String()
 }
 
 func writeSyntheticDAT(t *testing.T, dir, name string) string {

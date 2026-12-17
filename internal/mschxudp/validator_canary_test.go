@@ -14,7 +14,7 @@ func TestValidatorExitCodesAndContainers(t *testing.T) {
 	dir := t.TempDir()
 	b, _ := NewBuilder(1700000000, RankModeFrequency)
 	b.AddWord("中国", "zhongguo", 1, "base")
-	good := b.Build()
+	good := mustBuildChecked(b)
 
 	cases := []struct {
 		name     string
@@ -228,7 +228,7 @@ func TestCanaryResolveManifestAndDimensions(t *testing.T) {
 		for _, pr := range probes {
 			b.AddWord(pr.Word, pr.Pinyin, CanarySourceRank, "base")
 		}
-		data := b.Build()
+		data := mustBuildChecked(b)
 		_ = os.WriteFile(datPath, data, 0o644)
 		located := LocateProbes(data, probes)
 		m := BuildManifest("lite", datPath, data, 1, located, "2026-12-10T00:00:00Z")
@@ -255,7 +255,7 @@ func TestCanaryResolveManifestAndDimensions(t *testing.T) {
 		bNoProbe, _ := NewBuilder(1700000000, RankModeFrequency)
 		bNoProbe.AddWord("测试", "ceshi", 10, "base")
 		noProbePath := filepath.Join(dir, "no_probe.dat")
-		_ = os.WriteFile(noProbePath, bNoProbe.Build(), 0o644)
+		_ = os.WriteFile(noProbePath, mustBuildChecked(bNoProbe), 0o644)
 		rep3 := NewCanaryChecker(1700000000).Check(noProbePath, mPath)
 		if d, _ := rep3.Dimension("CANARY"); d.Status != "FAIL" {
 			t.Errorf("expected CANARY FAIL, got %s", d.Status)
@@ -303,7 +303,7 @@ func TestCanaryJVProbeRoundTrip(t *testing.T) {
 	for _, pr := range probes {
 		b.AddWord(pr.Word, pr.Pinyin, CanarySourceRank, "base")
 	}
-	data := b.Build()
+	data := mustBuildChecked(b)
 
 	dir := t.TempDir()
 	datPath := filepath.Join(dir, "valias_canary.dat")

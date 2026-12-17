@@ -78,7 +78,7 @@ func TestBuilderAliasOptimizationByteEquivalence(t *testing.T) {
 			if _, err := b.AddFromTextFile(path, TextFilterOptions{ExtendedMaxWordUnits: 6, ExtendedMinWordUnits: 2}); err != nil {
 				t.Fatal(err)
 			}
-			sum := sha256.Sum256(b.Build())
+			sum := sha256.Sum256(mustBuildChecked(b))
 			if got := hex.EncodeToString(sum[:]); got != tc.want {
 				t.Fatalf("sha256 = %s, want %s", got, tc.want)
 			}

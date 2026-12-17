@@ -866,16 +866,6 @@ func validateBinaryBounds(phraseCount int, phraseBytesLen uint64) (uint32, uint3
 	return uint32(phraseStart64), uint32(phraseEnd64), nil
 }
 
-// Build serializes all queued words into mschxudp binary bytes and updates Stats.
-// Use BuildChecked if you need explicit error handling for bounds or timestamp checks.
-func (b *Builder) Build() []byte {
-	out, err := b.BuildChecked()
-	if err != nil {
-		panic(err)
-	}
-	return out
-}
-
 // BuildChecked serializes all queued words into mschxudp binary bytes with explicit bounds and timestamp validation.
 func (b *Builder) BuildChecked() ([]byte, error) {
 	entries := b.prepareEntries()

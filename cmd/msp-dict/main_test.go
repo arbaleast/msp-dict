@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,14 @@ import (
 	"github.com/arbaleast/msp-dict/internal/mschxudp"
 )
 
+func mustBuildChecked(b *mschxudp.Builder) []byte {
+	data, err := b.BuildChecked()
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
+
 func TestCLISubcommandsInProcess(t *testing.T) {
 	dir := t.TempDir()
 	inTxt := filepath.Join(dir, "words.txt")
@@ -22,68 +31,68 @@ func TestCLISubcommandsInProcess(t *testing.T) {
 	manifestPath := filepath.Join(dir, "out.json")
 	_ = os.WriteFile(inTxt, []byte("中国\tzhongguo\t100\n北京\tbeijing\t90\n"), 0o644)
 
-	if code := cmdBuild([]string{"--profile", "lite", "--timestamp", "1700000000", "--with-canary", "--manifest", manifestPath, "-o", datPath, inTxt}); code != 0 {
+	if code := cmdBuild([]string{"--profile", "lite", "--timestamp", "1700000000", "--with-canary", "--manifest", manifestPath, "-o", datPath, inTxt}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdBuild failed with code %d", code)
 	}
-	if code := cmdValidate([]string{"--json", datPath}); code != 0 {
+	if code := cmdValidate([]string{"--json", datPath}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdValidate failed with code %d", code)
 	}
-	if code := cmdCheckCanary([]string{datPath, "--manifest", manifestPath, "--json"}); code != 0 {
+	if code := cmdCheckCanary([]string{datPath, "--manifest", manifestPath, "--json"}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdCheckCanary with mixed flags failed with code %d", code)
 	}
-	if code := cmdValidate([]string{datPath, "--json"}); code != 0 {
+	if code := cmdValidate([]string{datPath, "--json"}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdValidate with mixed flags failed with code %d", code)
 	}
-	if code := cmdParse([]string{"-v", "-l", datPath}); code != 0 {
+	if code := cmdParse([]string{"-v", "-l", datPath}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdParse failed with code %d", code)
 	}
-	if code := cmdStats([]string{datPath}); code != 0 {
+	if code := cmdStats([]string{datPath}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdStats failed with code %d", code)
 	}
 
 	csvOut := filepath.Join(dir, "out.csv")
-	if code := cmdExport([]string{"-f", "csv", "-o", csvOut, datPath}); code != 0 {
+	if code := cmdExport([]string{"-f", "csv", "-o", csvOut, datPath}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdExport csv failed with code %d", code)
 	}
 	jsonOut := filepath.Join(dir, "out.json")
-	if code := cmdExport([]string{"-f", "json", "-o", jsonOut, datPath}); code != 0 {
+	if code := cmdExport([]string{"-f", "json", "-o", jsonOut, datPath}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdExport json failed with code %d", code)
 	}
 	txtOut := filepath.Join(dir, "out.txt")
-	if code := cmdExport([]string{"-f", "txt", "-o", txtOut, datPath}); code != 0 {
+	if code := cmdExport([]string{"-f", "txt", "-o", txtOut, datPath}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdExport txt failed with code %d", code)
 	}
 
-	if code := cmdAdd([]string{datPath, "上海", "-p", "shanghai", "-r", "1"}); code != 0 {
+	if code := cmdAdd([]string{datPath, "上海", "-p", "shanghai", "-r", "1"}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdAdd failed with code %d", code)
 	}
-	if code := cmdRemove([]string{datPath, "北京"}); code != 0 {
+	if code := cmdRemove([]string{datPath, "北京"}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdRemove failed with code %d", code)
 	}
 
 	impTxt := filepath.Join(dir, "imp.txt")
 	_ = os.WriteFile(impTxt, []byte("深圳\tshenzhen\n"), 0o644)
-	if code := cmdImport([]string{datPath, impTxt}); code != 0 {
+	if code := cmdImport([]string{datPath, impTxt}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdImport failed with code %d", code)
 	}
 
 	rimeOut := filepath.Join(dir, "dict.yaml")
-	if code := cmdConvert([]string{"-f", "rime", datPath, rimeOut}); code != 0 {
+	if code := cmdConvert([]string{"-f", "rime", datPath, rimeOut}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdConvert rime failed with code %d", code)
 	}
 	mspOut := filepath.Join(dir, "msp.txt")
-	if code := cmdConvert([]string{"-f", "msp", rimeOut, mspOut}); code != 0 {
+	if code := cmdConvert([]string{"-f", "msp", rimeOut, mspOut}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdConvert msp failed with code %d", code)
 	}
 
-	if code := cmdMakeScaleSamples([]string{"--input", inTxt, "--output-dir", filepath.Join(dir, "samples")}); code != 0 {
+	if code := cmdMakeScaleSamples([]string{"--input", inTxt, "--output-dir", filepath.Join(dir, "samples")}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdMakeScaleSamples failed with code %d", code)
 	}
-	if code := cmdCrawl([]string{"sources"}); code != 0 {
+	if code := cmdCrawl([]string{"sources"}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdCrawl sources failed with code %d", code)
 	}
 	scelFixture := filepath.Join("..", "..", "testdata", "valid_mock.scel")
-	if code := cmdCrawl([]string{"scel", scelFixture, "-o", filepath.Join(dir, "scel.txt")}); code != 0 {
+	if code := cmdCrawl([]string{"scel", scelFixture, "-o", filepath.Join(dir, "scel.txt")}, io.Discard, io.Discard); code != 0 {
 		t.Fatalf("cmdCrawl scel with mixed flags failed with code %d", code)
 	}
 }
@@ -105,7 +114,7 @@ func TestCLISubprocessValidateExitCodes(t *testing.T) {
 
 	b, _ := mschxudp.NewBuilder(1700000000, mschxudp.RankModeFrequency)
 	b.AddWord("中国", "zhongguo", 1, "base")
-	good := b.Build()
+	good := mustBuildChecked(b)
 
 	validPath := filepath.Join(dir, "valid.dat")
 	_ = os.WriteFile(validPath, good, 0o644)

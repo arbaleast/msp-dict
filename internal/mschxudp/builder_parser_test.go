@@ -38,7 +38,7 @@ func TestBuilderFrequencyAndPositionModes(t *testing.T) {
 			b.AddWord("😀表情", "biaoqing", 10, "base")
 			// Duplicate with higher freq should win
 			b.AddWord("忠国", "zhongguo", 200, "base")
-			return b.Build(), b.Stats
+			return mustBuildChecked(b), b.Stats
 		}
 
 		d1, st1 := buildOnce()
@@ -77,7 +77,7 @@ func TestBuilderFrequencyAndPositionModes(t *testing.T) {
 		b.AddWord("十位", "jia", 10, "base")
 		b.AddWord("冲突", "jia", 2, "base")
 
-		data := b.Build()
+		data := mustBuildChecked(b)
 		if b.Stats.Accepted != 2 {
 			t.Fatalf("expected 2 accepted, got %d", b.Stats.Accepted)
 		}
@@ -110,7 +110,7 @@ func TestBuilderCleaningTable(t *testing.T) {
 		b.AddWord(string(rune('词'+i)), "ci", 100-i, "base")
 	}
 
-	b.Build()
+	mustBuildChecked(b)
 	wantReasons := map[string]int{
 		"empty_word":         1,
 		"empty_pinyin":       1,
@@ -217,7 +217,7 @@ func TestAddFromTextFileOverlongPinyin(t *testing.T) {
 		t.Fatalf("unexpected words after normalization: %+v", b.Words)
 	}
 	// Build applies the MaxCodeUnits guard: the overlong syllable is dropped.
-	b.Build()
+	mustBuildChecked(b)
 	if got := b.Stats.Reasons["code_too_long"]; got != 1 {
 		t.Fatalf("code_too_long=%d, want 1", got)
 	}
@@ -230,7 +230,7 @@ func TestParserMalformedInputsNoPanic(t *testing.T) {
 	b, _ := NewBuilder(1700000000, RankModeFrequency)
 	b.AddWord("中国", "zhongguo", 1, "base")
 	b.AddWord("北京", "beijing", 1, "base")
-	good := b.Build()
+	good := mustBuildChecked(b)
 
 	cases := []struct {
 		name     string
@@ -545,7 +545,7 @@ func TestBuilderAliasVDefaultOffByteStable(t *testing.T) {
 	if _, err := b.AddFromTextFile(path, TextFilterOptions{ExtendedMaxWordUnits: 6, ExtendedMinWordUnits: 2}); err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256(b.Build())
+	sum := sha256.Sum256(mustBuildChecked(b))
 	const want = "9461691a699886c529e9abeed51956f0384e1febf6a2220b1abd074694054377"
 	if got := hex.EncodeToString(sum[:]); got != want {
 		t.Fatalf("default-off output drifted: sha256=%s want=%s", got, want)
@@ -564,7 +564,7 @@ func TestBuilderVAliasExpansion(t *testing.T) {
 		b.AliasV = true
 		b.AddWord("举", "ju", 100, "base")
 		b.AddWord("居", "ju", 90, "base")
-		return b.Build(), b.Stats
+		return mustBuildChecked(b), b.Stats
 	}
 	d1, st := build()
 	d2, _ := build()
@@ -606,7 +606,7 @@ func TestBuilderVAliasDoesNotConsumeQuota(t *testing.T) {
 	if selected != 3 {
 		t.Fatalf("selected = %d, want 3", selected)
 	}
-	data := b.Build()
+	data := mustBuildChecked(b)
 	if b.Stats.Aliases != 2 || b.Stats.Accepted != 5 {
 		t.Fatalf("stats = %+v, want aliases=2 accepted=5", b.Stats)
 	}
@@ -636,7 +636,7 @@ func TestBuilderVAliasCandidateLimits(t *testing.T) {
 		for i, w := range words {
 			b.AddWord(w+"词", "ju", 100-i, "base")
 		}
-		data := b.Build()
+		data := mustBuildChecked(b)
 		got := aliasPositions(t, data, "ju", "jv")
 		if len(got["ju"]) != 9 || len(got["jv"]) != 9 {
 			t.Fatalf("ju=%d jv=%d, want 9/9", len(got["ju"]), len(got["jv"]))
@@ -657,7 +657,7 @@ func TestBuilderVAliasCandidateLimits(t *testing.T) {
 		b.AliasV = true
 		b.AddWord("举", "ju", 100, "base")
 		b.AddWord("举", "jv", 100, "base")
-		data := b.Build()
+		data := mustBuildChecked(b)
 		if b.Stats.Aliases != 0 || b.Stats.Accepted != 2 {
 			t.Fatalf("stats = %+v, want aliases=0 accepted=2", b.Stats)
 		}
@@ -675,7 +675,7 @@ func TestBuilderVAliasCandidateLimits(t *testing.T) {
 		b.AliasV = true
 		b.AddWord("旧词", "jv", 50, "base")
 		b.AddWord("举", "ju", 100, "base")
-		data := b.Build()
+		data := mustBuildChecked(b)
 		if b.Stats.Aliases != 1 || b.Stats.Accepted != 3 {
 			t.Fatalf("stats = %+v, want aliases=1 accepted=3", b.Stats)
 		}
@@ -697,7 +697,7 @@ func TestBuilderVAliasCandidateLimits(t *testing.T) {
 		for _, w := range []string{"新甲", "新乙", "新丙", "新丁", "新戊"} {
 			b.AddWord(w, "ju", 100, "base")
 		}
-		data := b.Build()
+		data := mustBuildChecked(b)
 		got := aliasPositions(t, data, "jv")
 		if len(got["jv"]) != 9 {
 			t.Fatalf("jv group size = %d, want 9", len(got["jv"]))
@@ -724,7 +724,7 @@ func TestBuilderVAliasSkipsMixedScriptWords(t *testing.T) {
 	b.AliasV = true
 	b.AddWord("Jupyter笔记", "jupyterbiji", 100, "base")
 	b.AddWord("Query优化", "queryyouhua", 90, "base")
-	data := b.Build()
+	data := mustBuildChecked(b)
 	got := aliasPositions(t, data, "jupyterbiji", "queryyouhua")
 	if len(got["jupyterbiji"]) != 1 || len(got["queryyouhua"]) != 1 {
 		t.Fatalf("mixed-script entries changed: %v", got)
@@ -742,7 +742,7 @@ func TestBuilderVAliasPositionModeMirrors(t *testing.T) {
 	b.AliasV = true
 	b.AddWord("举", "ju", 1, "base")
 	b.AddWord("居", "ju", 2, "base")
-	data := b.Build()
+	data := mustBuildChecked(b)
 	if b.Stats.Aliases != 2 || b.Stats.Accepted != 4 {
 		t.Fatalf("stats = %+v, want aliases=2 accepted=4", b.Stats)
 	}
@@ -762,7 +762,7 @@ func TestBuilderVAliasPositionConflictKeepsAuthoredEntries(t *testing.T) {
 	b.AddWord("局", "ju", 2, "base")
 	b.AddWord("聚", "jv", 1, "base")
 	b.AddWord("巨", "jv", 2, "base")
-	data := b.Build()
+	data := mustBuildChecked(b)
 
 	p := NewParser()
 	if _, err := p.ParseBytes(data, false); err != nil {
@@ -810,7 +810,7 @@ func TestBuilderVAliasMirrorsWordOrder(t *testing.T) {
 	b.AddWord("扩展词", "ju", 999, "moegirl")
 	b.AddWord("举", "ju", 10, "base")
 	b.AddWord("居", "ju", 5, "base")
-	data := b.Build()
+	data := mustBuildChecked(b)
 
 	p := NewParser()
 	if _, err := p.ParseBytes(data, false); err != nil {
@@ -851,7 +851,7 @@ func TestBuilderVAliasFrequencyTruncatesLowRankAlias(t *testing.T) {
 		b.AddWord(w, "jv", 100-i, "base")
 	}
 	b.AddWord("低词频", "ju", 1, "base")
-	data := b.Build()
+	data := mustBuildChecked(b)
 
 	p := NewParser()
 	if _, err := p.ParseBytes(data, false); err != nil {
@@ -888,7 +888,7 @@ func TestBuilderVAliasMultiSourceCollision(t *testing.T) {
 		b.AliasV = true
 		b.AddWord("聚趣", "juqu", 100, "base")
 		b.AddWord("聚趣", "jvqu", 100, "base")
-		data := b.Build()
+		data := mustBuildChecked(b)
 
 		p := NewParser()
 		if _, err := p.ParseBytes(data, false); err != nil {
@@ -922,7 +922,7 @@ func TestBuilderVAliasMultiSourceCollision(t *testing.T) {
 			b.AddWord(w+"聚", "juqu", 100-i, "base")
 			b.AddWord(w+"局", "jvqu", 90-i, "base")
 		}
-		data := b.Build()
+		data := mustBuildChecked(b)
 
 		p := NewParser()
 		if _, err := p.ParseBytes(data, false); err != nil {
@@ -966,7 +966,7 @@ func TestBuilderVAliasMultiSourceCollision(t *testing.T) {
 		b.AliasV = true
 		b.AddWord("聚趣", "juqu", 1, "base")
 		b.AddWord("局区", "jvqu", 1, "base")
-		data := b.Build()
+		data := mustBuildChecked(b)
 
 		p := NewParser()
 		if _, err := p.ParseBytes(data, false); err != nil {

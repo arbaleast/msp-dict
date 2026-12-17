@@ -18,7 +18,7 @@ func TestAC_F20_CandidateOverflowTruncation(t *testing.T) {
 	for i := 0; i < 11; i++ {
 		b.AddWord(fmt.Sprintf("词%02d", i), "ci", 100-i, "base")
 	}
-	data := b.Build()
+	data := mustBuildChecked(b)
 
 	if got := b.Stats.Reasons["candidate_overflow"]; got != 2 {
 		t.Fatalf("candidate_overflow = %d, want 2", got)

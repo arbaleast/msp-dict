@@ -105,7 +105,7 @@ func TestAddFromTextFileBudgetUpperBound(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	data := b.Build()
+	data := mustBuildChecked(b)
 
 	p := NewParser()
 	count, err := p.ParseBytes(data, false)
@@ -211,7 +211,7 @@ func TestAddFromTextFileBudgetBackfillsFromExt(t *testing.T) {
 		}
 	}
 	p := NewParser()
-	count, err := p.ParseBytes(b.Build(), false)
+	count, err := p.ParseBytes(mustBuildChecked(b), false)
 	if err != nil {
 		t.Fatal(err)
 	}

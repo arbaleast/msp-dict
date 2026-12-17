@@ -342,8 +342,8 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 ## 5. 性能与红线
 
-1. **全内存模型**：`Builder.Build()` 一次性分配 `phraseEnd` 字节；`Parser` 一次性 `os.ReadFile` + `Entries` 切片（每条含两个 string）。没有流式 API。220 万词条时单文件约 120 MB、解析常驻内存约为文件体量的 3–5 倍。
-2. **上限即格式上限**：偏移是 uint32，单文件不能超过 4 GiB，`phrase_count` 也是 uint32。`builder.go` 的 `validateBinaryBounds` 在构建期显式校验 `phrase_count`、偏移表终点与总字节长度不得超过 `math.MaxUint32`。超限返回错误而非静默截断（`BuildChecked()`）。`Build()` 为兼容旧调用会在同样条件下 panic，需要错误处理时用 `BuildChecked()`。要支持更大词库必须改格式版本，不能只改常量。
+1. **全内存模型**：`Builder.BuildChecked()` 一次性分配 `phraseEnd` 字节；`Parser` 一次性 `os.ReadFile` + `Entries` 切片（每条含两个 string）。没有流式 API。220 万词条时单文件约 120 MB、解析常驻内存约为文件体量的 3–5 倍。
+2. **上限即格式上限**：偏移是 uint32，单文件不能超过 4 GiB，`phrase_count` 也是 uint32。`builder.go` 的 `validateBinaryBounds` 在构建期显式校验 `phrase_count`、偏移表终点与总字节长度不得超过 `math.MaxUint32`。超限由 `BuildChecked()` 返回错误而非静默截断；旧的 panicking `Build()` 已删除，所有调用点必须显式处理错误。要支持更大词库必须改格式版本，不能只改常量。
 3. **时间戳双轨与上限契约**：文件头 `0x20` 写 uint64（低 32 位为有效时间戳，高位 `0x24–0x27` 恒为 0）、记录 `+0x0C` 写 uint32（2000 纪元秒）。`NewBuilder` 与 `BuildChecked` 显式拒绝 `fileTS < 0 || fileTS > math.MaxUint32`（消除「自产自拒」与记录时间戳 uint32 回绕）；`fileTS <= 946684800` 时记录时间戳写 0（无下溢）。
 4. **字段命名与校验职责分工**：
    - `internal/format/spec.go 的 EntryHeadBase 布局定义` 明确将记录 `+0x08` 标注为 `reserved(4, must be 0)`，与 `validator` 的 `dirty_entry_reserved` 保持一致；
