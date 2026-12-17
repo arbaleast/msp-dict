@@ -111,7 +111,7 @@ AC-M06 与 AC-M07 的正确映射是 `TestFlattenConstantFreqB1AndMergeBase`；�
 - 错误返回与原子回滚：`TestAC_M19_OverlongLineReturnsError`、`TestAC_M21_AtomicOutputsAndSHAErrors`、`TestAC_M20_ChangelogDefaultAndWriteFailure`。
 - `StrictExt` / 超长行 / SHA 异常：`TestRunMergeNoExtendedAndStrictExt`、`TestBatch2StrictExtWarningsParity`、`TestAC_M19_OverlongLineReturnsError`、`TestAC_M21_AtomicOutputsAndSHAErrors`。
 - RRF 未并入 AC-M 编号的 5 项测试：`TestRRFNormalizeFreqMode`（`:642`）、`TestRRFCompetitionRanking`（`:651`）、`TestRRFMissingAndZeroFreqSkipped`（`:704`）、`TestRRFFusionAndTotalOrderTieBreak`（`:741`）、`TestRRFDeterminismTenRuns`（`:780`）。
-- B2 实验通道：`internal/pipeline/b2_ranking_test.go` 中 `TestAC_B2_01` 至 `TestAC_B2_15` 共 15 项，覆盖默认 b1 不变、非法 freq-mode、中位数、收缩钳位、确定性、先验、常量源豁免、缺参考源、零频与下界、溢出守卫、meta 审计字段、行格式兼容与结构回归。`merge_batch2_test.go` 另覆盖扩展加载与告警 parity。
+- B2 实验通道：`internal/pipeline/b2_ranking_test.go` 中从 `TestAC_B2_01_DefaultB1Unchanged` 至 `TestAC_B2_15_RegressionStructural` 共 15 项，覆盖默认 b1 不变、非法 freq-mode、中位数、收缩钳位、确定性、先验、常量源豁免、缺参考源、零频与下界、溢出守卫、meta 审计字段、行格式兼容与结构回归。`merge_batch2_test.go` 另覆盖扩展加载与告警 parity。
 - 性能基准：`BenchmarkParseRime` 与 `BenchmarkParseExtended`（`internal/pipeline/batch3_bench_test.go:19`、`:35`）；可在本地外置缓存下执行 `go test -run='^$' -bench='.' -benchtime=1x ./internal/pipeline` 做编译冒烟。
 
 ---

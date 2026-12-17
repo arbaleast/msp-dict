@@ -58,7 +58,8 @@ flowchart LR
 | `msp_*-valias.dat` + `SHA256SUMS-valias` | `build_valias=true` | 是 |
 | `README.md` | `update-readme` | 仓库提交 |
 | `release_notes.md` | `gen-release-notes` | Release 正文 |
-| `msp_lite_canary.*`、`build_summary*.json`、`msp_full.meta.json` | 阶段 3/4 | 仅 Actions artifact |
+| `msp_lite_canary.*`、`build_summary*.json` | 阶段 3 | 仅 Actions artifact |
+| `msp_full.meta.json` | 阶段 2 | 仅 Actions artifact |
 
 ---
 
@@ -241,8 +242,8 @@ flowchart LR
   C --> D[4 validate / check-canary<br/>变体结构断言]
   D --> E[5 变体同轨 diff<br/>可冷启动降级]
   E --> F[6 SHA256SUMS<br/>release notes]
-  F --> G[7 创建或更新 Release<br/>上传资产]
-  G --> H[8 update-readme<br/>回写并提交]
+  F --> G[7 update-readme<br/>回写并提交]
+  G --> H[8 创建或更新 Release<br/>上传资产]
   H --> I[周期 Release 清理<br/>保留 3 个]
 ```
 
@@ -546,4 +547,4 @@ git status --short
 > | AC-R05 | 主线 SHA256SUMS | 标准双空格、固定三行、仅文件名 | ✅ `monthly-build.yml` 发布步骤 |
 > | AC-R06 | 双轨资产对称与告警 | 关闭时变体资产与小节缺席；显式传参读取失败时告警 | ✅ `releasenotes.go` 缺失摘要告警 + `hardening_test.go` |
 > | AC-R07 | dry_run 守卫 | `true` 不提交、不发版、不清理 | ✅ `monthly-build.yml` 条件判断 |
-> | AC-R08 | 周期 Release 清理 | 仅匹配 `^vYYYY.MM.DD$`，保留最近 3 个 | ✅ `monthly-build.yml` `gh release list --limit 1000` |
+> | AC-R08 | 周期 Release 清理 | 仅匹配 `^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}$`，保留最近 3 个 | ✅ `monthly-build.yml` `gh release list --limit 1000` |

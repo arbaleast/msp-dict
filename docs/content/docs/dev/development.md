@@ -10,12 +10,13 @@ description: "构建、测试、爬虫与目录结构：本地开发入口"
 
 ```mermaid
 flowchart LR
-  A[上游词源] --> B[cmd/msp-dict CLI]
-  B --> C[internal/pipeline<br/>download / merge / build]
+  A[上游词源] --> C[internal/pipeline<br/>download / merge / build]
+  G[internal/crawler<br/>可选热词] --> C
+  B[cmd/msp-dict CLI] --> C
   C --> D[internal/mschxudp<br/>解析 / 构建 / 校验]
+  F[internal/format + internal/profile<br/>契约与档位] --> C
+  F --> D
   D --> E[.tmp/dist/*.dat]
-  E --> F[internal/format + profile<br/>契约与档位]
-  G[internal/crawler<br/>可选热词] --> D
 ```
 
 ## 1. 构建与安装
@@ -77,6 +78,9 @@ go test ./...
 | `--force` | 关 | 已存在也重新下载 |
 | `--retries` | `3` | 单个文件的下载重试次数（每轮轮换镜像） |
 | `--strict-ext` | 关 | 扩展源失败也视为失败（默认只告警） |
+| `--timeout` | `5m` | 单请求总超时 |
+| `--idle-timeout` | `30s` | 响应体读取空闲超时 |
+| `--concurrency` | `4` | 进程内下载并发度（`<=0` 非法） |
 
 > [!NOTE]-
 > 基础源缺失一律失败。扩展源缺失默认只告警，因为第三方站点波动不该瘫痪整个构建，需要严格时加 `--strict-ext`。每个源支持 jsDelivr / Fastly / GitHub Raw 三镜像回退。
@@ -93,7 +97,7 @@ go test ./...
 | `--changelog` | `.tmp/merge_changelog.md` | 合并统计输出路径（默认落 `.tmp/`，不覆盖仓库根 `CHANGELOG.md`） |
 | `--no-extended` | 关 | 不合并扩展源 |
 | `--strict-ext` | 关 | 扩展源缺失或解析失败时直接失败 |
-| `--freq-mode` | `b1` | 词频口径：`b1` 正式产线、`b2` 跨源对齐实验通道（默认关闭） |
+| `--freq-mode` | `b1` | 词频口径：`b1` 正式产线、`b2` 跨源对齐实验通道（默认关闭）、`rrf` 代码保留但不推荐启用 |
 
 </details>
 
@@ -105,7 +109,7 @@ go test ./...
 | `--input` | `.tmp/msp_full.txt` | 合并后的文本词库 |
 | `--output-dir` | `.tmp/dist` | 产物目录（仓库根不落产物） |
 | `--profiles` | `lite,standard,full` | 要构建的档位 |
-| `--summary` | `build_summary.json` | 构建摘要文件名（相对 `--output-dir`） |
+| `--summary` | 空（默认 `<output-dir>/build_summary.json`） | 构建摘要路径；非空值按给定路径原样使用 |
 | `--timestamp` | `0`（用当前时间） | 固定时间戳以获得可复现产物 |
 | `--with-canary` | 关 | 额外生成 `<profile>_canary.dat` + `.json` |
 | `--canary-only` | 关 | 只生成 Canary（必须配合 `--with-canary`） |
@@ -258,7 +262,7 @@ Header: 64 字节（mschxudp + 版本 + 偏移表位置 + 词条数 + 时间戳�
 
 ## 9. 自动更新流程
 
-词库由 GitHub Actions 每月定时构建并发布，手动触发默认空跑。工作流清单、双轨发布各阶段、资产规范与故障排查见 [CI 与自动化发布流水线](release.md#7-操作手册与排障)，本地逐命令 Runbook 见 [BUILD.md 第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
+词库由 GitHub Actions 每月定时构建并发布，手动触发默认空跑。工作流清单、双轨发布各阶段、资产规范与故障排查见 [CI 与自动化发布流水线](release.md#7-操作手册与排障)，本地逐命令 Runbook 见 [构建五阶段第 5 节](build.md#5-本地-15-全链路-runbook-与-ci-映射)。
 
 ## 10. 项目结构
 

@@ -123,7 +123,7 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 | `MANIFEST` | manifest Schema、`sha256`、`file_size`、三类计数 | 不一致 → FAIL |
 | `WINDOWS` | 微软拼音是否实际加载 | 恒 `PENDING`，不参与 `OK()` |
 
-退出码：`0` 前三維通过；`1` 任一自动维度失败；`2` 参数错误。
+退出码：`0` 前三维通过；`1` 任一自动维度失败；`2` 参数错误。
 
 ### 4.3 manifest 契约
 
@@ -266,8 +266,11 @@ msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-ali
 {
   "format": "msp-dict-canary-manifest/1",
   "profile": "lite",
+  "generated_at": "2026-12-11T00:00:00Z",
+  "dat_file": "msp_lite_canary.dat",
   "sha256": "afb164c79faeb5ae07ff522f559da44af46a6c3169357be1330e7148c9afadfa",
   "file_size": 890328,
+  "selected_entry_count": 19990,
   "normal_entry_count": 19990,
   "canary_entry_count": 2,
   "total_entry_count": 19992,
@@ -335,8 +338,6 @@ msp-dict check-canary msp_lite_canary.dat --manifest msp_lite_canary.json
 > 4. Canary 构建同样走完整清洗与序列化路径，探针不会被去重逻辑误删，有单元测试守护。
 
 ### 7.8 CI 中的位置
-
-`.github/workflows/monthly-build.yml` 在正式三档构建后：
 
 CI 在正式三档构建后按四步执行：生成 canary、`check-canary` 检查、上传 artifact、发布 Release。四维自动检查契约见本文第 4 节「check-canary 契约」，生成命令独立如下：
 

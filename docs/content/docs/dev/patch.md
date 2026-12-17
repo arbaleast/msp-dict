@@ -201,7 +201,7 @@ Patch: msp_standard.dat -> msp_standard_patched.dat
 
 ## 6. 验收矩阵（Acceptance Criteria）
 
-Phase B 实现 `internal/mschxudp/patch.go` 与 `cmd/msp-dict` 时，必须逐项通过以下 12 项离线单元测试：
+以下 12 项离线单元测试验证已实现的 `internal/mschxudp/patch.go` 与 `cmd/msp-dict` 行为：
 
 
 > [!NOTE]- 12 项验收矩阵（点击展开）
