@@ -132,6 +132,8 @@ flowchart LR
 
 **超长行（> 4 MiB）**：`bufio.Scanner` 的 token 上限为 4 MiB，遍历结束后函数检查 `scanner.Err()`，非 `nil` 时**返回错误**（`解析 Rime 词源失败（单行可能超过 4 MiB 上限）: ...`），不再静默丢弃剩余内容；基础源解析失败会直接终止合并（AC-M19）。
 
+**流式入口**：`ParseRimeFromReader(io.Reader)` 与 `ParseExtendedDictFromReader(io.Reader)` 是底层解析入口；`ParseRimeContent(string)` / `ParseExtendedDict(string)` 分别为其薄包装，逐行判定与错误文案不变。
+
 ### 3.2 词级最大词频合并（MergeBase）
 
 - 主键 `word`：跨所有基础源取 `max(freq)`；`word` 首次出现顺序用于稳定排序。
@@ -154,6 +156,7 @@ flowchart LR
 ### 3.4 扩展源解析与清洗
 
 - **YAML 扩展词典**（`ParseExtendedDict`）：只在 `...` 之后取正文，跳过空行与 `#`。要求 `>= 2` 列，多余列忽略。第 1 列词、第 2 列拼音（可含空格），**频次固定 1**，来源列由文件决定。解析阶段同样检查 `scanner.Err()`，超长行时默认打印 warning 并跳过该文件，`StrictExt` 时返回错误。
+- 扩展词典流式入口为 `ParseExtendedDictFromReader(io.Reader)`；包装函数与非流式版本共享同一套解析规则。
 - **SCEL**：`filepath.Glob(<cache>/scel/*.scel)` 按字典序；`crawler.NewScelParser().Load` 失败时默认打印 warning 并跳过该文件（`StrictExt` 时直接返回错误），频次沿用 SCEL 内记录值，来源 `sogou`。
 - **`CleanExtended(word, pinyin)`** 统一过滤，任一不满足即丢弃：
   1. 词非空且**纯 CJK**（正则 `^[\x{4e00}-\x{9fff}\x{3400}-\x{4dbf}\x{f900}-\x{faff}]+$`，不含扩展 B 区）；
