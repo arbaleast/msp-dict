@@ -2,8 +2,6 @@ package pipeline
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -1297,14 +1295,6 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 }
 
 func sha256File(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	sha, _, err := fileDigest(path)
+	return sha, err
 }

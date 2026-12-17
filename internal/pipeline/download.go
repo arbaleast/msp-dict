@@ -844,20 +844,6 @@ func digestRecord(path, url, kind string) (manifestFile, error) {
 	return manifestFile{URL: url, SHA256: sha, Size: size, Kind: kind}, nil
 }
 
-func fileDigest(path string) (string, int64, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", 0, err
-	}
-	defer f.Close()
-	h := sha256.New()
-	n, err := io.Copy(h, f)
-	if err != nil {
-		return "", 0, err
-	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
-}
-
 // cacheMatches enforces the SHA256 cache-hit contract; a missing record or mismatch is untrusted.
 func cacheMatches(dst, name string, rec manifestFile) bool {
 	info, err := os.Stat(dst)
