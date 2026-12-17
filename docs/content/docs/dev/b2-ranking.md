@@ -10,7 +10,7 @@ aliases: ["/docs/specs/b2-ranking/"]
 > 正式产线维持 A-safe + B1（`--freq-mode=b1`，默认值）。
 > 依据：真实语料回归中 `short_word_flips` 在中位数与 p25 两档倍率下均远超阈值，
 > 且翻位样本以「专名/实体词压口语词」为主，属劣化而非纠偏。完整实测见 §4.4。
-> 现有 B1 行为见 [MERGE.md](merge.md) §3.3；本文只在 B1 之上追加一层可选对齐，**默认关闭**。
+> 现有 B1 行为见 [合并规格：规则与输出](merge/rules.md)；本文只在 B1 之上追加一层可选对齐，**默认关闭**。
 
 > [!IMPORTANT]
 > B2 词频对齐是**默认关闭的实验通道**，不进入正式产线；正式产物始终走 A-safe + B1（`--freq-mode=b1`）。本文的实测数据与判定仅供评估，不作为上线门禁。
@@ -24,7 +24,7 @@ B1 只处理「整表常量词频」这一种失真。基础源之间还存在�
 词级取大时 frost 的贡献几乎被 ice 完全压掉。B2 用**中位数锚点 + 经验贝叶斯收缩**
 估计每个源相对参考源的倍率，把各源频次拉到同一量纲后再进入现有的词级 `max` 合并。
 
-文档分工：[合并规格](merge.md)是 B1 基线；[二进制格式](format.md)定义字节布局；[构建五阶段](build.md)是总纲；[diff](diff.md)的 `--max-*` 门禁执行回归红线。
+文档分工：[合并规格](merge/_index.md)是 B1 基线；[二进制格式](format.md)定义字节布局；[构建五阶段](build.md)是总纲；[diff](diff.md)的 `--max-*` 门禁执行回归红线。
 
 本文将两组数字并列陈述时须先分清快照：早期预研估算与完整构建实测的锚点集合、分母和倍率都不同，不可直接相互替代。数据口径对照如下。
 
@@ -55,9 +55,9 @@ flowchart LR
 | 项 | 值 |
 |---|---|
 | CLI flag | `msp-dict merge --freq-mode=<mode>` |
-| 合法取值 | `b1`（默认）、`b2` |
+| 合法取值 | `b1`（默认）、`b2`（实验）、`rrf`（代码保留但不推荐启用） |
 | 默认值 | `b1` —— 与当前主干行为**逐字节等价**（同一输入必须产出同一 `msp_full.txt` SHA-256） |
-| 非法取值 | 返回错误 `未知的 freq-mode: %q（可选: b1, b2）`，CLI 退出码 `2`（参数错误），不写任何产物 |
+| 非法取值 | 返回错误 `未知的 freq-mode: %q（可选: b1, b2, rrf）`，CLI 退出码 `2`（参数错误），不写任何产物 |
 | 大小写 | 严格小写；`B2` / ` b2 ` 视为非法 |
 
 `MergeOptions` 新增字段：
@@ -65,7 +65,7 @@ flowchart LR
 ```go
 type MergeOptions struct {
     // ...现有字段不变
-    FreqMode string // "" 等价 "b1"；"b1" | "b2"
+    FreqMode string // "" 等价 "b1"；"b1" | "b2" | "rrf"
 }
 ```
 
@@ -80,45 +80,7 @@ type MergeOptions struct {
 
 ### 2.3 msp_full.meta.json 的 B2 审计字段
 
-在既有顶层（`format` / `generated_at` / `cache_dir` / `merged_entries` /
-`writable_entries` / `sources` / `output` / `merge_stats`）之外新增 **1 个顶层字段**：
-
-| 字段 | 类型 | 出现规则 |
-|---|---|---|
-| `freq_mode` | string | **恒有**，取值 `"b1"` 或 `"b2"` |
-
-`b2` 模式下再新增 **1 个顶层对象**：
-
-| 字段 | 类型 | 出现规则 |
-|---|---|---|
-| `freq_alignment` | object | **仅 `freq_mode=="b2"` 时出现**；`b1` 模式下整键省略（不是 `{}`、不是 `null`） |
-
-`freq_alignment` 结构：
-
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `reference_source` | string | 参考源文件名，如 `"rime-ice_base.txt"` |
-| `scale_unit` | number | 定点精度常量，`10000` |
-| `smoothing_m` | number | 收缩平滑强度 `m` |
-| `prior_k` | number | 保守先验 `k0`（定点值，即 `k0 × scale_unit`） |
-| `k_min` / `k_max` | number | 钳位上下限（定点值） |
-| `sources` | array | **恒为数组**（无参与源时为 `[]`，绝不 `null`） |
-
-`sources[]` 元素（按 `file` 字典序排序，保证确定性）：
-
-| 字段 | 类型 | 出现规则 |
-|---|---|---|
-| `file` | string | 源文件名 |
-| `role` | string | `"reference"` / `"aligned"` / `"exempt"`（B1 常量源） |
-| `anchor_count` | number | 锚点交集条数 `n`；`role != "aligned"` 时为 `0` |
-| `raw_k` | number | 中位比值的定点值 `k_S`；`n == 0` 时省略该键（`omitempty`） |
-| `final_k` | number | 收缩+钳位后的定点值 `k_final`；`role == "exempt"` 时省略该键 |
-| `applied` | bool | 是否真的对频次做过乘法（`exempt` 与 `reference` 为 `false`） |
-| `clamped` | bool | `final_k` 是否被 `[k_min, k_max]` 改写 |
-| `prior_used` | bool | `n == 0`、直接采用先验时为 `true` |
-
-> `merge_stats` 里已有的 `dropped_ext_bad_reading` 保持原样；B2 不新增 `merge_stats` 键，
-> 审计信息全部集中在 `freq_alignment`，避免与「内容过滤统计」混在一起。
+`msp_full.meta.json` 的完整字段表、B2 专属 `freq_alignment` 对象及其 `sources[]` 元素唯一归属 [合并规格：规则与输出](merge/rules.md)。B2 不新增 `merge_stats` 键，审计信息全部集中在 `freq_alignment`，避免与内容过滤统计混在一起；`freq_mode` 在该表中明确取值 `b1|b2|rrf`。
 
 ---
 
@@ -224,7 +186,7 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 | 某参与源全部 `f_S <= 0` | 同 `n == 0` |
 | 锚点比值极值（如 `1/3` 溢出） | 定点整数除法天然向下取整，`f_ref < f_S` 时 `k < scale_unit`；由钳位兜底 |
 | 扩展源打分 | 不受 B2 影响（不参与频次竞争）；其 `pinyin_count` 与 `bigram` 仍基于合并后的基础行 |
-| 同频 Tie-breaker | 该全序属于阶段 3 builder（`code` 升序 → `extFlag`（base 先）→ `freq` 降序 → 词长 → `word` → `pinyin`），不是 merge 阶段规则；merge 侧基础行只按词级频次稳定排序（见 [merge.md](merge.md) §3.2），B2 不引入新键 |
+| 同频 Tie-breaker | 该全序属于阶段 3 builder（`code` 升序 → `extFlag`（base 先）→ `freq` 降序 → 词长 → `word` → `pinyin`），不是 merge 阶段规则；merge 侧基础行只按词级频次稳定排序（见 [合并规格：规则与输出](merge/rules.md)），B2 不引入新键 |
 | `--no-extended` | 与 B2 正交，可同时使用 |
 | `profile.MinFreq > 0`（当前全为 0） | 比较对象是**对齐后**频次（即写进 `msp_full.txt` 的值），保持「所见即所筛」 |
 
@@ -416,7 +378,7 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 |:---|:---|
 | 幂律量级丢失 | 同一来源中，排名第 1 与第 2 的单源贡献比为 `(k+2)/(k+1)`（`k=60` 时约 `1.0164`）；该公式描述单源贡献而非多源总分上限，纯 RRF 的核心局限是丢弃原始词频量级 |
 | 来源相关性与凑数效应 | 33 个词库源存在继承与数据重叠，按源数量直接累加会放大重复证据，冲垮核心高频锚点（实测 `anc-001` 跌至 rank 2） |
-| 处置 | `--freq-mode rrf` 仅保留为默认关闭的实验与消融通道，不作为默认候选 |
+| 处置 | `--freq-mode rrf` 的代码仍保留且 CLI 接受该值，但按本节评审结论已回退、不推荐启用；后续是否清理代码不在本次文档重构范围 |
 
 确定性边界仍按既有定义冻结：`r_i` 是源内同音桶 1-based 排名，同频采用竞赛排名 `1, 2, 2, 4`，缺失源与零频贡献计 `0`，按固定源顺序以 `float64` 累加；该确定性仅指同一实现与运行环境下的累加确定性，不宣称跨架构位级一致。同音桶全序为 RRF 分降序、有效来源数降序、拼音升序、词条的 UTF-8 字典序升序，最后映射为[二进制格式规范](format.md)的离散候选位。
 
@@ -426,7 +388,7 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 
 **有界跨源共识（候选实验）**：保留 `b1` 处理后的实际排序分 \(F_{b1}(w)\)，仅用独立来源家族的归一化共识分做小幅有界乘法提权 \(S(w) = F_{b1}(w) \cdot (1 + \beta \cdot C(w))\)。\(F_{b1}(w)\) 指 B1 处理后的实际排序分，不是未经清洗的原始词频；\(C(w)\) 归一化至 `[0, 1]`，按独立来源家族去重而非按 33 源直接计票；小 \(\beta\) 保护高频词不被轻易翻盘。启动前的五项前置条件依次为：先对 `b1` 失分样本做根因解剖，确认存在足够比例的「近频冲突」；固定来源家族去重映射；冻结 \(F_{b1}(w)\) 的口径；建立按拼音桶隔离的调参与保留切分；明确最小实际收益阈值。若进入实现，寻优结果须固化为常量并采用整数定点运算以保障确定性，运行时不引入模型或搜索。
 
-**静态覆盖 patch（正式纠错能力）**：依据[架构决策记录](decisions.md) ADR-006，将 `msp-dict patch` 作为处理语言习惯偏好与头部冲突桶的正式能力，通过[patch 词库叠加](patch.md)叠加静态覆盖表。为少数偏好改动只影响定点词条，避免触发 230 万词条的全局隐性洗牌（churn）；严禁向[合并与排序](merge.md)引入运行时模型或外部推理依赖，模型只在离线环节出现。
+**静态覆盖 patch（正式纠错能力）**：依据[架构决策记录](decisions.md) ADR-006，将 `msp-dict patch` 作为处理语言习惯偏好与头部冲突桶的正式能力，通过[patch 词库叠加](patch.md)叠加静态覆盖表。为少数偏好改动只影响定点词条，避免触发 230 万词条的全局隐性洗牌（churn）；严禁向[合并与排序](merge/_index.md)引入运行时模型或外部推理依赖，模型只在离线环节出现。
 
 **用户自学习词库（远期研究）**：研究 `ChsPinyinUDL.dat` 形态的用户自学习词库，作为定点覆盖之外的长期方向；当前无实现承诺。
 

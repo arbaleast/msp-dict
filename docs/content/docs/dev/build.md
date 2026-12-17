@@ -46,7 +46,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 | 子命令 | 完整 Flag 与默认值 | 退出码约定 |
 |---|---|---|
 | `download` | `--cache .cache`、`--force=false`、`--retries 3`、`--strict-ext=false`、`--timeout 5m`、`--idle-timeout 30s`、`--concurrency 4` | `0` 成功；`1` 基础源失败或开启 `--strict-ext` 时扩展源失败；`2` 参数错误（含 `--concurrency <= 0`、`--idle-timeout <= 0`） |
-| `merge` | `--cache .cache`、`--output .tmp`、`--changelog .tmp/merge_changelog.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2`，`b2` 为实验通道，见 [B2 频次对齐实验](b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
+| `merge` | `--cache .cache`、`--output .tmp`、`--changelog .tmp/merge_changelog.md`、`--no-extended=false`、`--strict-ext=false`、`--freq-mode b1`（`b1\|b2\|rrf`，`b2` 为实验通道、`rrf` 按评审回退不推荐启用，见 [B2 频次对齐实验](b2-ranking.md)） | `0` 成功；`1` 缺失必需基础源/读写失败/B2 缺参考源；`2` 参数错误（含非法 `--freq-mode`） |
 | `build-releases` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/dist`、`--profiles lite,standard,full`、`--summary ""`（默认 `<output-dir>/build_summary.json`）、`--timestamp 0`、`--with-canary=false`、`--canary-only=false`、`--no-validate=false`、`--v-alias=false`、`--file-suffix ""` | `0` 成功；`1` 计数漂移/校验或 Canary 失败；`2` 参数错误；`--file-suffix` 用于变体产物命名（如 `-valias`） |
 | `build` | `<input.txt>`、`[-o\|--output ""]`、`--profile ""`、`--limit -1`、`--min-freq -1`、`--max-word-chars -1`、`--exclude-single=false`、`--timestamp 0`、`--with-canary=false`、`--canary-pinyin`、`--canary-word`、`--manifest ""`、`--rank-mode frequency`（`frequency\|position`）、`--v-alias=false`、`--max-total-entries -1` | `0` 成功；`1` 读写/探针缺失；`2` 参数或选项错误 |
 | `make-scale-samples` | `--input .tmp/msp_full.txt`、`--output-dir .tmp/scale_samples`（固定生成 `[10000, 50000, 200000, 500000, 1000000]` 五档） | `0` 成功；`1` 输入缺失或写入失败；`2` 参数错误 |
@@ -86,7 +86,7 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 ### 3.2 清洗与合并（词级 max + B1 + A-safe）
 
-> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[合并与排序规格](merge.md)**；本节只保留流水线摘要。
+> 完整契约（输入容错、词级 max、B1 三源、A-safe 真值表、扩展打分、meta Schema）见 **[合并与排序规格](merge/_index.md)**；本节只保留流水线摘要。
 
 - **词级 max**：同一词条的多个读音全部保留，频次统一取该词在全部基础源中的最大值。
 - **B1**：`rime-ice_tencent.txt` / `rime-ice_ext.txt` / `rime-frost_luna_pinyin.txt` 读入后整表降为 `Freq=1`，`BuildCharWeight` 与 Bigram 同口径。
@@ -192,19 +192,7 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 
 #### B. msp_full.meta.json（writeMergeMetadata，merge.go）
 
-| 字段 | 类型 | 出现规则 |
-|---|---|---|
-| `format` | string | 恒为 `"msp-dict-merge-metadata/1"` |
-| `generated_at` | string(RFC3339) | 恒有 |
-| `cache_dir` | string | 恒有（原样回显 `--cache`） |
-| `freq_mode` | string | 恒有，`"b1"` 或 `"b2"` |
-| `merged_entries` | number | 恒有，合并后总条数（含无拼音行） |
-| `writable_entries` | number | 恒有，`freq >= 1` 且有拼音、可落盘的条数 |
-| `sources` | array | 逐个 `os.Stat` 成功且非空的源；**无源时恒为 `[]`，不会为 `null`** |
-| `output` | object | 恒有：`file`(`"msp_full.txt"`)、`size_bytes`、`sha256` |
-| `merge_stats` | object | **仅在存在非零计数时出现**（全 0 时整键省略） |
-
-`sources[i]`：`file`、`size_bytes`、`sha256`、`modified_at`(RFC3339)，`kind` 仅扩展源为 `"extended"`（基础源省略该键）。文件无尾换行。
+完整字段表与出现规则唯一归属 [合并规格：规则与输出](merge/rules.md)；本节不复述，避免三处 Schema 漂移。
 
 #### C. build_summary.json 与 build_summary_canary.json（releases.go 的 BuildReleases）
 

@@ -256,7 +256,7 @@ flowchart LR
 
 #### 3.2 词表合并清洗
 
-第二步执行下一条命令，在根目录产出 `msp_full.txt` 与 `msp_full.meta.json`。把 changelog 指到 `.tmp/` 是为了隔离根目录的 `CHANGELOG.md`。合并规则为词级最大词频、B1 恒定频次降级与 A-safe 基础源读音权威，权威定义在[合并与排序规则](merge.md)，本节不复述。
+第二步执行下一条命令，在根目录产出 `msp_full.txt` 与 `msp_full.meta.json`。把 changelog 指到 `.tmp/` 是为了隔离根目录的 `CHANGELOG.md`。合并规则为词级最大词频、B1 恒定频次降级与 A-safe 基础源读音权威，权威定义在[合并与排序规则](merge/_index.md)，本节不复述。
 
 ```bash
 ./msp-dict merge --output . --changelog .tmp/merge_changelog.md
