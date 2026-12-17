@@ -29,6 +29,13 @@ jobs:
         shell: bash
         run: bash scripts/verify.sh
 
+      - name: Run go test -race (CI strict)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./...
+
       - name: Run go test
         if: runner.os == 'Windows'
         run: go test -v ./...

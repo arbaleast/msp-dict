@@ -41,7 +41,21 @@ type result struct {
 	redLineMsg string
 }
 
-var categoryOrder = []string{"anchor", "adversarial", "high_conflict", "boundary"}
+const (
+	categoryAnchor       = "anchor"
+	categoryAdversarial  = "adversarial"
+	categoryHighConflict = "high_conflict"
+	categoryBoundary     = "boundary"
+)
+
+var categoryOrder = []string{categoryAnchor, categoryAdversarial, categoryHighConflict, categoryBoundary}
+
+var validCategories = map[string]struct{}{
+	categoryAnchor:       {},
+	categoryAdversarial:  {},
+	categoryHighConflict: {},
+	categoryBoundary:     {},
+}
 
 // categoryMetrics holds aggregated counts and MRR for a group of cases.
 type categoryMetrics struct {
@@ -92,9 +106,7 @@ func loadCases(path string) (CaseSet, error) {
 			return cs, fmt.Errorf("样本 id 重复: %s", c.ID)
 		}
 		seen[c.ID] = struct{}{}
-		switch c.Category {
-		case "anchor", "adversarial", "high_conflict", "boundary":
-		default:
+		if _, ok := validCategories[c.Category]; !ok {
 			return cs, fmt.Errorf("样本 %s 的 category 非法: %q", c.ID, c.Category)
 		}
 		if c.Pinyin == "" || c.Expected == "" {
@@ -200,7 +212,7 @@ func evaluate(cs CaseSet, cand, base map[string][]string, hasBase bool) metrics 
 			r.baseRank = rankOf(base[mschxudpParserNormalize(c.Pinyin)], c.Expected)
 		}
 		r.limit = c.MaxRank
-		if c.Category == "anchor" && r.limit <= 0 {
+		if c.Category == categoryAnchor && r.limit <= 0 {
 			r.limit = 3
 		}
 		recordRank(&overall, r.candRank, r.baseRank, hasBase)
@@ -208,7 +220,7 @@ func evaluate(cs CaseSet, cand, base map[string][]string, hasBase bool) metrics 
 		recordRank(&cm, r.candRank, r.baseRank, hasBase)
 		m.byCat[c.Category] = cm
 		// High-frequency anchor red lines only.
-		if c.Category == "anchor" {
+		if c.Category == categoryAnchor {
 			if r.candRank == 0 || r.candRank > r.limit {
 				r.redLineMsg = fmt.Sprintf("%s (%s) expected=%s 跌出 Top-%d（实际 rank=%d）", c.ID, c.Pinyin, c.Expected, r.limit, r.candRank)
 			} else if hasBase && r.baseRank > 0 && r.candRank-r.baseRank > 2 {

@@ -32,7 +32,7 @@ var (
 )
 
 const (
-	readme = "README.md"
+	readme      = "README.md"
 	contentRoot = "docs/content"
 )
 
@@ -87,57 +87,10 @@ func main() {
 		for i, line := range cleanLines {
 			lineNo := i + 1
 			for _, m := range linkRe.FindAllStringSubmatch(line, -1) {
-				target, frag, skip := resolveTarget(file, m[1])
-				if skip {
-					continue
-				}
-				linksChecked++
-				if _, err := os.Stat(target); err != nil {
-					issues = append(issues, finding{file, lineNo, m[1], "本地目标不存在: " + target})
-					continue
-				}
-				if frag == "" {
-					continue
-				}
-				if !strings.EqualFold(filepath.Ext(target), ".md") {
-					continue
-				}
-				set, ok := anchorCache[target]
-				if !ok {
-					set = collectAnchors(target)
-					anchorCache[target] = set
-				}
-				anchorsChecked++
-				decoded, err := url.PathUnescape(frag)
-				if err != nil {
-					decoded = frag
-				}
-				if !set[decoded] {
-					issues = append(issues, finding{file, lineNo, m[1], "锚点不存在于 " + target + ": " + decoded})
-				}
+				checkDocLink(file, lineNo, m[1], true, anchorCache, &linksChecked, &anchorsChecked, &issues)
 			}
 			for _, m := range htmlHref.FindAllStringSubmatch(line, -1) {
-				target, frag, skip := resolveTarget(file, m[1])
-				if skip {
-					continue
-				}
-				linksChecked++
-				if _, err := os.Stat(target); err != nil {
-					issues = append(issues, finding{file, lineNo, m[1], "本地目标不存在: " + target})
-					continue
-				}
-				if frag == "" || !strings.EqualFold(filepath.Ext(target), ".md") {
-					continue
-				}
-				set, ok := anchorCache[target]
-				if !ok {
-					set = collectAnchors(target)
-					anchorCache[target] = set
-				}
-				anchorsChecked++
-				if !set[frag] {
-					issues = append(issues, finding{file, lineNo, m[1], "锚点不存在于 " + target + ": " + frag})
-				}
+				checkDocLink(file, lineNo, m[1], false, anchorCache, &linksChecked, &anchorsChecked, &issues)
 			}
 		}
 	}
@@ -154,6 +107,40 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf("check_docs: PASS — 文件 %d，本地链接 %d，锚点 %d\n", len(files), linksChecked, anchorsChecked)
+}
+
+// checkDocLink validates one local link target and, when present, its anchor.
+// Markdown fragments are percent-decoded; HTML href fragments are not, matching
+// the two original paths exactly.
+func checkDocLink(file string, lineNo int, raw string, decodeFrag bool, anchorCache map[string]map[string]bool, linksChecked, anchorsChecked *int, issues *[]finding) {
+	target, frag, skip := resolveTarget(file, raw)
+	if skip {
+		return
+	}
+	*linksChecked++
+	if _, err := os.Stat(target); err != nil {
+		*issues = append(*issues, finding{file, lineNo, raw, "本地目标不存在: " + target})
+		return
+	}
+	if frag == "" || !strings.EqualFold(filepath.Ext(target), ".md") {
+		return
+	}
+	set, ok := anchorCache[target]
+	if !ok {
+		set = collectAnchors(target)
+		anchorCache[target] = set
+	}
+	*anchorsChecked++
+	if decodeFrag {
+		decoded, err := url.PathUnescape(frag)
+		if err != nil {
+			decoded = frag
+		}
+		frag = decoded
+	}
+	if !set[frag] {
+		*issues = append(*issues, finding{file, lineNo, raw, "锚点不存在于 " + target + ": " + frag})
+	}
 }
 
 // stripFences blanks fenced code block lines while preserving line numbers.
