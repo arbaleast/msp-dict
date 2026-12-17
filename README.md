@@ -22,7 +22,7 @@
 
 从 [GitHub Releases](https://github.com/arbaleast/msp-dict/releases/latest) 下载一个档位的 `.dat` 文件即可，每个版本附 `SHA256SUMS` 校验清单。词条数与体积随每月构建变化，以 Release 附件为准。
 
-首次使用建议先看[文档站首页](https://arbaleast.github.io/msp-dict/)的三档对比与 V 码别名版说明，再决定下载哪一个。
+首次使用建议先看[文档站首页](https://arbaleast.github.io/msp-dict/) 的三档对比与 V 码别名版说明，再决定下载哪一个。
 
 ---
 
@@ -82,7 +82,7 @@
 
 这些是流水线自动下载并启用的上游；搜狗细胞词库不是自动上游，只有用户自行放入 `.cache/scel/` 时才会被合并阶段读取。
 
-工具代码采用 [MIT 协议](LICENSE)；上游词库各自遵循[原作者的协议与再分发条件](https://arbaleast.github.io/msp-dict/docs/dev/download/#34-许可证与再分发说明)，本项目只做形态转换、清洗与排序，不改变归属。源清单、镜像回退与合并口径见[词源下载规格](https://arbaleast.github.io/msp-dict/docs/dev/download/)与[合并与排序](https://arbaleast.github.io/msp-dict/docs/dev/merge/)。
+工具代码采用 [MIT 协议](LICENSE)；上游词库各自遵循[原作者的协议与再分发条件](https://arbaleast.github.io/msp-dict/docs/dev/download/#34-许可证与再分发说明)，本项目只做形态转换、清洗与排序，不改变归属。源清单、镜像回退与合并口径见[词源下载规格](https://arbaleast.github.io/msp-dict/docs/dev/download/) 与[合并与排序](https://arbaleast.github.io/msp-dict/docs/dev/merge/)。
 
 ---
 
@@ -92,7 +92,7 @@
 
 - [开发与构建指南](https://arbaleast.github.io/msp-dict/docs/dev/development/)：目录结构、编译与本地跑通。
 - [构建流水线与规范](https://arbaleast.github.io/msp-dict/docs/dev/build/)：五阶段流水线、硬规格与文档写作规范。
-- [架构决策与评估](https://arbaleast.github.io/msp-dict/docs/dev/decisions/)：ADR-005~007 与 B2 词频对齐评估。
+- [架构决策与评估](https://arbaleast.github.io/msp-dict/docs/dev/decisions/)：ADR-005～007 与 B2 词频对齐评估。
 - [贡献与问题反馈](https://github.com/arbaleast/msp-dict/issues)：提交 Issue、查看构建状态。
 
 ---

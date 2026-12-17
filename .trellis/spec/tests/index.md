@@ -1,6 +1,6 @@
 # tests/：Go 测试体系
 
-> 本页只给测试入口与纪律；验收矩阵与行为契约在 `docs/content/docs/specs/` 与 `docs/content/docs/dev/`，本文件不复述。
+> 本页只给测试入口与纪律；验收矩阵与行为契约在 `docs/content/docs/dev/`，本文件不复述。
 
 ## 入口
 
@@ -9,7 +9,7 @@ go test ./...                 # 全部用例
 bash scripts/verify.sh        # 统一门禁：单测 + 编译 + YAML + 文档离线检查
 ```
 
-CI 的 `ubuntu-latest` 跑 `bash scripts/verify.sh`，`windows-latest` 跑 Go 单测与构建冒烟，见 `.github/workflows/test.yml` 与 `docs/content/docs/dev/ci-release.md`。
+CI 的 `ubuntu-latest` 跑 `bash scripts/verify.sh`，`windows-latest` 跑 Go 单测与构建冒烟，见 `.github/workflows/test.yml` 与 `docs/content/docs/dev/release.md`。
 
 ## 测试纪律
 
@@ -20,7 +20,7 @@ CI 的 `ubuntu-latest` 跑 `bash scripts/verify.sh`，`windows-latest` 跑 Go �
 
 ## 规格与探针
 
-- 各子命令验收矩阵：`docs/content/docs/specs/format.md`、`docs/content/docs/dev/merge/validation.md`、`diff.md`、`patch.md`。
-- Canary 四维检查与实机口径：`docs/content/docs/dev/canary-testing.md`；流水线门禁：`docs/content/docs/dev/ci-release.md`。
+- 各子命令验收矩阵：`docs/content/docs/dev/format.md`、`docs/content/docs/dev/merge/validation.md`、`docs/content/docs/dev/diff.md`、`docs/content/docs/dev/patch.md`。
+- Canary 四维检查与实机口径：`docs/content/docs/dev/validate.md`；流水线门禁：`docs/content/docs/dev/release.md`。
 
 新增或修改测试前先读对应硬规格，提交前运行 `bash scripts/verify.sh`。

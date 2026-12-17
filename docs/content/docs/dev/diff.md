@@ -321,7 +321,7 @@ New: new_lite.dat (entries=3, unique=3, dup=0, pinyins=3)
 
 ## 6. 验收矩阵（Acceptance Criteria）
 
-AC-01~AC-12 由 `internal/mschxudp/diff_test.go` 与 `cmd/msp-dict/` 测试覆盖；AC-13 是 workflow 侧验证，不宣称已有 Go 单测。
+AC-01～AC-12 由 `internal/mschxudp/diff_test.go` 与 `cmd/msp-dict/` 测试覆盖；AC-13 是 workflow 侧验证，不宣称已有 Go 单测。
 
 | 编号 | 验收场景 | 预期结果 |
 |---|---|---|

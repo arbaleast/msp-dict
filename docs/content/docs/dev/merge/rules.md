@@ -80,7 +80,7 @@ description: "词级合并、B1/B2/RRF、A-safe、扩展打分排序、写盘过
 - 去重键为 `(code, word)`；`existing` 映射只收录基础侧 `Freq >= 1` 的可落盘行（AC-M23）。
 - 与基础侧 `(word, code)` 重复者不再引入；同一扩展 `(word, code)` 多次出现时**首次出现者胜出**（`extMap` 先写先赢）。
 - `NoExtended=true` 时不加载扩展 YAML 与 SCEL，`existing` 之外不产生任何扩展候选；合并退化为纯基础词表，`sources` 中也不出现扩展项。
-- 清洗规则（纯 CJK、2–6 UTF-16 单元、`IsValidPinyin`）属于输入侧，见 [输入与解析](sources.md) 第 8 节。
+- 清洗规则（纯 CJK、2～6 UTF-16 单元、`IsValidPinyin`）属于输入侧，见 [输入与解析](sources.md) 第 8 节。
 
 ---
 
@@ -96,7 +96,7 @@ secondary = Σ charWeight[r] / len(runes)
 ```
 
 - 非基本区 CJK（`< 0x4E00` 或 `> 0x9FFF`）直接给 `InvalidScore = -1000`。
-- `BigramModel.Score` 用 `BigramLambda = 0.7` 插值；词长偏置：2–3 字 `+0.2`、4 字 `+0.05`、≥5 字每多 1 字 `-0.15`。
+- `BigramModel.Score` 用 `BigramLambda = 0.7` 插值；词长偏置：2～3 字 `+0.2`、4 字 `+0.05`、≥5 字每多 1 字 `-0.15`。
 - SCEL 条目沿用其原始频次，但扩展打分公式本身不直接读取该频次；它只影响 SCEL 源自身的记录值。
 
 ---

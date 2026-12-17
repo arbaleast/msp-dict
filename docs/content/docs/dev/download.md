@@ -2,11 +2,11 @@
 title: "词源下载规格"
 linkTitle: "词源下载"
 weight: 50
-description: "源清单、镜像回退、HTTP 健壮性、缓存校验、原子写盘、并发池与调度超时契约（AC-D1~D13）"
+description: "源清单、镜像回退、HTTP 健壮性、缓存校验、原子写盘、并发池与调度超时契约（AC-D1～D13）"
 aliases: ["/docs/specs/download/"]
 ---
 
-> 状态：**AC-D1~D13 全部满足** — `internal/pipeline/download.go` 覆盖 33 个配置源、三镜像回退、显式 Transport 与 `--timeout`、响应体上限、重试分类与逐镜像告警、GitHub Token/限流处理、流式 SHA256 与缓存校验、`.part` 与清单原子写、`partial` 标记，以及进程内并发池（`--concurrency`）与 Host 级软降级；测试见 `download_test.go` 与 `download_ac12_test.go`。大文件优先调度、空闲超时与信号优雅取消（AC-D13）均已落地；测试见 `download_test.go`、`download_ac12_test.go` 与 `download_ac13_test.go`。
+> 状态：**AC-D1～D13 全部满足** — `internal/pipeline/download.go` 覆盖 33 个配置源、三镜像回退、显式 Transport 与 `--timeout`、响应体上限、重试分类与逐镜像告警、GitHub Token/限流处理、流式 SHA256 与缓存校验、`.part` 与清单原子写、`partial` 标记，以及进程内并发池（`--concurrency`）与 Host 级软降级；测试见 `download_test.go` 与 `download_ac12_test.go`。大文件优先调度、空闲超时与信号优雅取消（AC-D13）均已落地；测试见 `download_test.go`、`download_ac12_test.go` 与 `download_ac13_test.go`。
 > 本文是阶段 1 的唯一硬规格，[构建五阶段](build.md) 只保留摘要。
 
 ---
@@ -27,7 +27,7 @@ aliases: ["/docs/specs/download/"]
 - **不硬锁 commit SHA**：基础源采用 `floating` 跟踪策略，理由与补偿手段见 §3.2。
 - **不回退本地陈旧缓存**：网络全链失败时直接报错，避免静默产出旧词库（§4.4）。
 - **不发布产物**：上传与 Release 由阶段 5 与 CI 负责。
-- **文档分工**：[构建五阶段](build.md)负责总览与 Runbook；[合并规格](merge/_index.md)负责词级合并；[发布与回写](release.md#7-操作手册与排障)负责工作流编排；[写作规范](writing-guide.md)负责排版底线。
+- **文档分工**：[构建五阶段](build.md) 负责总览与 Runbook；[合并规格](merge/_index.md) 负责词级合并；[发布与回写](release.md#7-操作手册与排障) 负责工作流编排；[写作规范](writing-guide.md) 负责排版底线。
 
 ---
 
@@ -359,6 +359,6 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 > | AC-D8 | 扩展源降级与 strict-ext | API 失败回退固定 tag 并告警；默认跳过，`--strict-ext` 返回错误 | ✅ 已满足（`resolveExtendedURL` / `DownloadSources`） |
 > | AC-D9 | 多源汇总与退出码 | 单源失败不中止，汇总全部失败后返回；退出码 `0`/`1`/`2` 与 §7 一致 | ✅ 已满足（`cmdDownload`） |
 > | AC-D10 | 离线异常测试 | 用 `httptest.Server` 或可注入 `http.Client` 覆盖超时、`404`/`403`/`429`/`500`、空体、超大体、镜像回退、损坏缓存、`--force`、写盘中断 | ✅ 已满足（`httptest.Server` 覆盖超时、404/429/500、Token、重定向、超大体、SHA 篡改、partial） |
-> | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与[构建五阶段](build.md)的源数量、默认值与退出码一致 | ✅ 已满足 |
+> | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与[构建五阶段](build.md) 的源数量、默认值与退出码一致 | ✅ 已满足 |
 > | AC-D12 | 进程内并发池与 Host 级软降级 | `--concurrency` 默认 `4`、`<=0` 退出 `2`、`1` 等价串行；`chan struct{}` 信号量限流 + 预分配 `results[i]` 结果槽 + 主协程按 `BaseFiles()`/`ExtendedSources()` 原始顺序串行汇聚 `manifest.json` 与错误（汇聚段零锁、顺序确定、无数据竞争），`stderr` 告警由 `sync.Mutex` 保护；按 `url.Host` 统计连续失败，阈值 `2` 触发三镜像链稳定重排（降级镜像移至队尾兜底、不删除），任一 `2xx` 清零恢复；仅连接错误/超时/`5xx`/`429`/限流 `403` 计入，`404`/`401`/非限流 `403` 绝不计入；扩展源 API 与 `FallbackURL` 不参与重排 | ✅ 已满足（`TestAC_D12_ConcurrencyDeterministicAggregation`、`TestAC_D12_HostDegradeSkipsSickMirror`、`TestAC_D12_404DoesNotDegrade`、`TestAC_D12_SuccessResetsDegrade`、`TestAC_D12_StreamingSHA256`） |
 > | AC-D13 | 大文件优先调度、空闲超时与信号取消 | 派发时把 `ext-zhwiki.dict.yaml`、`rime-ice_tencent.txt`、`rime-ice_base.txt` 优先推入信号量，结果仍写回原始下标 `results[i]`，清单与错误汇总顺序 100% 确定；`--idle-timeout` 默认 `30s`、`<=0` 退出 `2`，每次成功读到字节重置计时器，卡死即中止并清理 `.part`，慢速但持续传输不受影响；`--timeout` 放宽至 `5m` 作为总硬上限；`signal.NotifyContext` 监听 `SIGINT`/`SIGTERM` 并把 `ctx` 透传到 HTTP 请求，取消时在途请求立即中止、清理未完成 `.part`、不写不完整清单 | ✅ 已满足（`TestAC_D13_IdleTimeoutSlowStream`、`TestAC_D13_IdleTimeoutStalledStream`、`TestAC_D13_ContextCancelCleansPart`、`TestAC_D13_LargeFilesDispatchedFirst`） |

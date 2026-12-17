@@ -1,6 +1,6 @@
 # src/：核心库与硬规格入口
 
-> 本页只做代码布局与红线的门禁指针；格式、合并、比对、补丁的权威契约在 `docs/content/docs/specs/`，本文件不复述正文。
+> 本页只做代码布局与红线的门禁指针；格式、合并、比对、补丁的权威契约在 `docs/content/docs/dev/`，本文件不复述正文。
 
 ## Go 代码布局
 
@@ -17,10 +17,10 @@
 
 ## 不可破坏的红线
 
-- 字节布局与 Profile 契约：`docs/content/docs/specs/format.md`。
+- 字节布局与 Profile 契约：`docs/content/docs/dev/format.md`。
 - 合并、B1 降级与 A-safe：`docs/content/docs/dev/merge/_index.md`。
-- diff 指标与门禁：`docs/content/docs/specs/diff.md`；patch 叠加规则：`docs/content/docs/specs/patch.md`。
+- diff 指标与门禁：`docs/content/docs/dev/diff.md`；patch 叠加规则：`docs/content/docs/dev/patch.md`。
 - 校验退出码：`msp-dict validate` 返回 `0` 通过、`2` 格式错误、`3` 文件损坏、`4` 内容违规；`--strict` 只影响本地告警是否算失败。
-- Canary 的 `[WINDOWS]` 维度恒为 PENDING，Go 侧通过不等于 Windows 已加载，见 `docs/content/docs/dev/canary-testing.md`。
+- Canary 的 `[WINDOWS]` 维度恒为 PENDING，Go 侧通过不等于 Windows 已加载，见 `docs/content/docs/dev/validate.md`。
 
 改动上述任一契约前先读对应规格；门禁统一运行 `bash scripts/verify.sh`。

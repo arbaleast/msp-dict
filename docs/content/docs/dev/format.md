@@ -2,7 +2,7 @@
 title: "mschxudp 二进制格式与档位契约规范"
 linkTitle: "二进制格式 (mschxudp)"
 weight: 90
-description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01~F23）"
+description: "mschxudp 字节布局、Profile 参数与候选位分配（AC-F01～F23）"
 aliases: ["/docs/specs/format/"]
 ---
 
@@ -28,7 +28,7 @@ aliases: ["/docs/specs/format/"]
 - **不定义合并与配额规则**：词源拉取、A-safe、B1、扩展源打分属于流水线，见 [BUILD.md](../dev/build.md) 第 3 节。
 - **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [CANARY_TESTING.md](validate.md#7-操作手册与排障)。
 - **不引入任何第三方依赖**：实现只用 Go 标准库。
-- **文档分工**：[构建五阶段](build.md)负责流水线规则；[校验与 Canary](validate.md#7-操作手册与排障)负责探针验活；[diff](diff.md) 与 [patch](patch.md) 负责产物对比与叠加；[Issue #3 诊断](../archive/issue3-diagnosis.md)是只读的历史归因。
+- **文档分工**：[构建五阶段](build.md) 负责流水线规则；[校验与 Canary](validate.md#7-操作手册与排障) 负责探针验活；[diff](diff.md) 与 [patch](patch.md) 负责产物对比与叠加；[Issue #3 诊断](../archive/issue3-diagnosis.md) 是只读的历史归因。
 
 ---
 
@@ -58,7 +58,7 @@ flowchart LR
 - `N = phrase_count`，`phrase_start = 0x40 + 4N` 恒成立（builder 如此写，validator 校验 `bad_phrase_start`）。
 - `phrase_end` 正常应等于文件实际长度；不等时 parser 记 warning（`phrase_end != len(data)`），validator 记 `trailing_bytes` 类问题。
 
-### 2.2 Header（0x00–0x3F）
+### 2.2 Header（0x00～0x3F）
 
 | 偏移 | 长度 | 类型 | 字段 | 常量 / 约束 |
 |---:|---:|---|---|---|
@@ -70,10 +70,10 @@ flowchart LR
 | `0x18` | 4 | uint32 LE | phrase_end | `= phrase_start + Σ entry_size` |
 | `0x1C` | 4 | uint32 LE | phrase_count | 词条数 `N`（`uint32`，0 表示空词库） |
 | `0x20` | 8 | uint64 LE | timestamp | Unix 秒；builder 写完整 64 位 |
-| `0x28` | 24 | bytes | reserved | **必须全 0**（`0x28`–`0x3F`） |
+| `0x28` | 24 | bytes | reserved | **必须全 0**（`0x28`～`0x3F`） |
 
 > [!IMPORTANT]
-> 校验器额外把 `0x24`–`0x27` 单列为「时间戳高位」，要求为 0（`dirty_timestamp_high`）：格式只定义 32 位时间戳，`0x20` 虽是 uint64，但 `≥ 2^32` 的秒数会被判为非法。这条约束与 builder 直接写 uint64 的行为存在张力，见 §5 隐患点。
+> 校验器额外把 `0x24`～`0x27` 单列为「时间戳高位」，要求为 0（`dirty_timestamp_high`）：格式只定义 32 位时间戳，`0x20` 虽是 uint64，但 `≥ 2^32` 的秒数会被判为非法。这条约束与 builder 直接写 uint64 的行为存在张力，见 §5 隐患点。
 
 ### 2.3 Offset Table（0x40 起，4 × N 字节）
 
@@ -342,9 +342,9 @@ sort key = (code 升序, extFlag 升序[base=0 < ext=1], freq 降序, runeLen �
 
 ## 5. 性能与红线
 
-1. **全内存模型**：`Builder.BuildChecked()` 一次性分配 `phraseEnd` 字节；`Parser` 一次性 `os.ReadFile` + `Entries` 切片（每条含两个 string）。没有流式 API。220 万词条时单文件约 120 MB、解析常驻内存约为文件体量的 3–5 倍。
+1. **全内存模型**：`Builder.BuildChecked()` 一次性分配 `phraseEnd` 字节；`Parser` 一次性 `os.ReadFile` + `Entries` 切片（每条含两个 string）。没有流式 API。220 万词条时单文件约 120 MB、解析常驻内存约为文件体量的 3～5 倍。
 2. **上限即格式上限**：偏移是 uint32，单文件不能超过 4 GiB，`phrase_count` 也是 uint32。`builder.go` 的 `validateBinaryBounds` 在构建期显式校验 `phrase_count`、偏移表终点与总字节长度不得超过 `math.MaxUint32`。超限由 `BuildChecked()` 返回错误而非静默截断；旧的 panicking `Build()` 已删除，所有调用点必须显式处理错误。要支持更大词库必须改格式版本，不能只改常量。
-3. **时间戳双轨与上限契约**：文件头 `0x20` 写 uint64（低 32 位为有效时间戳，高位 `0x24–0x27` 恒为 0）、记录 `+0x0C` 写 uint32（2000 纪元秒）。`NewBuilder` 与 `BuildChecked` 显式拒绝 `fileTS < 0 || fileTS > math.MaxUint32`（消除「自产自拒」与记录时间戳 uint32 回绕）；`fileTS <= 946684800` 时记录时间戳写 0（无下溢）。
+3. **时间戳双轨与上限契约**：文件头 `0x20` 写 uint64（低 32 位为有效时间戳，高位 `0x24～0x27` 恒为 0）、记录 `+0x0C` 写 uint32（2000 纪元秒）。`NewBuilder` 与 `BuildChecked` 显式拒绝 `fileTS < 0 || fileTS > math.MaxUint32`（消除「自产自拒」与记录时间戳 uint32 回绕）；`fileTS <= 946684800` 时记录时间戳写 0（无下溢）。
 4. **字段命名与校验职责分工**：
    - `internal/format/spec.go 的 EntryHeadBase 布局定义` 明确将记录 `+0x08` 标注为 `reserved(4, must be 0)`，与 `validator` 的 `dirty_entry_reserved` 保持一致；
    - `parser` 的 `readPhrase` 负责二进制结构可读性（`hanzi_offset` 与 `0x0000` 边界），`validator` 负责拼音 32 单元 / 词条 64 单元等语义合规（strict 解析通过的文件仍可能被 `validate` 判退出码 `4`）。

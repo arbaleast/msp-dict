@@ -2,7 +2,7 @@
 title: "发布与回写规格"
 linkTitle: "发布与回写"
 weight: 80
-description: "README 回写、Release Notes、双轨资产与 SHA256SUMS 契约（AC-R01~R08）"
+description: "README 回写、Release Notes、双轨资产与 SHA256SUMS 契约（AC-R01～R08）"
 aliases: ["/docs/specs/release/", "/docs/dev/ci-release/"]
 ---
 
@@ -29,7 +29,7 @@ aliases: ["/docs/specs/release/", "/docs/dev/ci-release/"]
 - **不校验词库**：校验见 [validate.md](validate.md)。
 - **不定义二进制格式**：见 [format.md](format.md)。
 - **不负责 CI 操作步骤**：命令顺序与环境变量见本文[第 7 节](#7-操作手册与排障)。
-- **文档分工**：[build.md](../dev/build.md) 负责五阶段总览与阶段 3 构建；[validate.md](validate.md) 负责校验与退出码；本文[第 7 节](#7-操作手册与排障)负责 CI 操作步骤；[format.md](format.md) 负责字节布局。
+- **文档分工**：[build.md](../dev/build.md) 负责五阶段总览与阶段 3 构建；[validate.md](validate.md) 负责校验与退出码；本文[第 7 节](#7-操作手册与排障) 负责 CI 操作步骤；[format.md](format.md) 负责字节布局。
 
 ---
 
@@ -525,8 +525,8 @@ git status --short
 | 故障现象 | 常见根因 | 定位与处理方式 |
 |---|---|---|
 | 上游源下载超时或全部镜像失败 | 网络/代理异常，或上游文件名变更、镜像下线 | 检查 `HTTPS_PROXY`/`HTTP_PROXY`，本地重跑 `./msp-dict download --retries 5`；查 `.cache/manifest.json` 确认哪些源成功。基础源必须修复，扩展源可临时用默认告警降级；上游改名需同步 `internal/pipeline/download.go` 的源清单 |
-| 变体同轨 diff 词条数异常触发熔断 | 换血率超过 `2.0%` 或短词首位漂移超过 `0` | 从 Job 日志读 `churn_pct`、`rank1_flips`、`short_word_flips`，对照[语义对比规格](diff.md)判断是否预期；属预期变更则按需调整基线，否则回查合并/profile 改动。注意资产查询或下载失败也会阻断，日志会明确区分「失败」与「冷启动跳过」 |
-| `validate` 校验失败 | 退出码 `2` 格式错误、`3` 文件损坏、`4` 内容违规 | 按[二进制格式规格](format.md)的分类定位，本地用 `--json` 看具体 issue；`--strict` 只影响 warning 是否算失败。产物损坏时重跑构建，不要手动改 `.dat` |
+| 变体同轨 diff 词条数异常触发熔断 | 换血率超过 `2.0%` 或短词首位漂移超过 `0` | 从 Job 日志读 `churn_pct`、`rank1_flips`、`short_word_flips`，对照[语义对比规格](diff.md) 判断是否预期；属预期变更则按需调整基线，否则回查合并/profile 改动。注意资产查询或下载失败也会阻断，日志会明确区分「失败」与「冷启动跳过」 |
+| `validate` 校验失败 | 退出码 `2` 格式错误、`3` 文件损坏、`4` 内容违规 | 按[二进制格式规格](format.md) 的分类定位，本地用 `--json` 看具体 issue；`--strict` 只影响 warning 是否算失败。产物损坏时重跑构建，不要手动改 `.dat` |
 | `update-readme` 锚点不匹配或推送冲突 | README 被手工改动导致 `STATS:START/END` 标记缺失，或 CI 与人工同时提交 README | 缺失标记时按错误提示补回字面量标记；推送冲突时先拉取最新 `main` 再重试，保留 CI 的统计结果，不要手改 STATS 区块。全部 DAT 缺失会回退 `build_summary.json`，摘要也缺失则直接报错 |
 | Hugo 构建或搜索索引异常 | Hugo 版本漂移、OINK 模块拉取失败、frontmatter 或链接写法错误 | 确认 `hugo version` 为 `0.172.0`，本地 `go mod download github.com/pgsty/oink`，用 `--printPathWarnings` 复现路径告警；检查 `docs/public/offline-search-index.zh.*.json` 能否被 JSON 解析、是否残留 `&lt;` 等实体；索引缺失多与 `params.offline_search` 被改动有关 |
 

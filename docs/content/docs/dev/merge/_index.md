@@ -2,7 +2,7 @@
 title: "词库合并规格"
 linkTitle: "合并与排序"
 weight: 60
-description: "Merge 阶段职责边界、输入输出概览、CLI 与规则导航（AC-M01~M23）"
+description: "Merge 阶段职责边界、输入输出概览、CLI 与规则导航（AC-M01～M23）"
 aliases: ["/docs/specs/merge/"]
 ---
 
@@ -22,8 +22,8 @@ Merge 负责将基础词库、扩展词库及 SCEL 数据整合为统一的全�
 - **不把 B2 / RRF 作为默认产线**：两者已实现并可由 CLI 接受，但 B2 是实验通道、RRF 按评审结论回退且不推荐启用；数学推导与状态见 [B2 频次对齐实验](../b2-ranking.md)。
 - **不做二进制编码**：`msp_full.txt` 之后的一切由 Builder 负责。
 - **不注入 Canary 探针**：探针在 Stage 3 的 `buildCanaryRelease`（`internal/pipeline/releases.go`）写入独立 `*_canary.dat`。
-- **不做 v-alias 展开**：别名展开、别名去重键 `(aliasCode, word)`、撞位守卫 `rankGroup` 与 `MaxTotalEntries` 预算拆分均属 Stage 3，见 [二进制格式规格](../format.md) §3.5–3.6。
-- **不覆盖相邻文档**：[构建五阶段](../build.md)负责流水线总览；[词源下载](../download.md)负责缓存与 manifest；[校验与 Canary](../validate.md)负责探针验活；[diff](../diff.md) 与 [patch](../patch.md)负责产物对比与叠加。
+- **不做 v-alias 展开**：别名展开、别名去重键 `(aliasCode, word)`、撞位守卫 `rankGroup` 与 `MaxTotalEntries` 预算拆分均属 Stage 3，见 [二进制格式规格](../format.md) §3.5～3.6。
+- **不覆盖相邻文档**：[构建五阶段](../build.md) 负责流水线总览；[词源下载](../download.md) 负责缓存与 manifest；[校验与 Canary](../validate.md) 负责探针验活；[diff](../diff.md) 与 [patch](../patch.md) 负责产物对比与叠加。
 
 ### 1.2 非本目录职责 → 参见文档
 

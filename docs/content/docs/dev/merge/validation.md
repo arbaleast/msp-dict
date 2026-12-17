@@ -2,7 +2,7 @@
 title: "词库合并：验证与已知限制"
 linkTitle: "验证与限制"
 weight: 63
-description: "AC-M01~M23 验收矩阵、补充测试、确定性与性能边界、已知限制三态"
+description: "AC-M01～M23 验收矩阵、补充测试、确定性与性能边界、已知限制三态"
 ---
 
 > 返回 [Merge 入口](_index.md)。规则口径见 [规则与输出](rules.md)，输入边界见 [输入与解析](sources.md)。
@@ -11,7 +11,7 @@ description: "AC-M01~M23 验收矩阵、补充测试、确定性与性能边界�
 
 ## 1. 验证范围
 
-本页依据基线 `4f79429`（`4f79429155566281f87fce712bed0eabcf31da74`）核对文档与代码事实。本机实测命令：
+本页依据基线 `4f79429`（`4f79429155566281f87fce712bed0eabcf31da74`）核对文档与代码事实；注释类问题的修复状态以 `e2a1a23` 为准。本机实测命令：
 
 ```bash
 PATH="$REPO/.tmp/gotoolchain/go/bin:$PATH" \
@@ -24,7 +24,7 @@ GOFLAGS=-buildvcs=false \
 go test -v -count=1 ./internal/pipeline
 ```
 
-结果：`ok  github.com/org/msp-dict/internal/pipeline  2.695s`。非致命告警来自故意构造的缺失扩展源、15 字节损坏 SCEL 与 variant-summary 夹具。
+结果：`ok  github.com/arbaleast/msp-dict/internal/pipeline  2.695s`。非致命告警来自故意构造的缺失扩展源、15 字节损坏 SCEL 与 variant-summary 夹具。
 
 版本差异：本机 `.tmp/gotoolchain/go/bin/go` 为 `go1.27.5`，CI `.github/workflows/test.yml` 使用 Go 1.26；本次 **未执行** `-race`。Mermaid 渲染依据 OINK v1.9.0 内置 `mermaid.min.js` 12.4.0，浏览器实测待 CI 确认。
 
@@ -66,7 +66,7 @@ AC-M06 与 AC-M07 的正确映射是 `TestFlattenConstantFreqB1AndMergeBase`；�
 
 ## 3. 输入解析测试
 
-- `TestParseRimeAndExtendedClean`（`:13`）：3 列 Rime 行取词/拼音/频次；跳过注释与 `---` 头；2 列拼音行Freq=1；2 列纯词频行 `Pinyin=""`；扩展 YAML 仅取 `...` 后正文。
+- `TestParseRimeAndExtendedClean`（`:13`）：3 列 Rime 行取词/拼音/频次；跳过注释与 `---` 头；2 列拼音行 `Freq=1`；2 列纯词频行 `Pinyin=""`；扩展 YAML 仅取 `...` 后正文。
 - `TestAC_M04_ThreeColumnNegativeFreq`（`:384`）：3 列负频次与 2 列负频次均静默跳过。
 - `TestAC_M18_FourColumnTSVIsSkipped`（`:319`）：4 列 TSV 因最后一列非数字而整行跳过，不报错。
 - `TestAC_M19_OverlongLineReturnsError`（`:340`）：`ParseRimeContent` 与 `ParseExtendedDict` 超过 4 MiB 单行时都返回错误。
@@ -129,7 +129,7 @@ AC-M06 与 AC-M07 的正确映射是 `TestFlattenConstantFreqB1AndMergeBase`；�
 ## 9. 性能与资源限制
 
 - 全内存：所有源先整体读入 `[][]RawEntry`，`MergeBase` 建 `wordFreq`/`wordPinyins`/`wordPyOrder`，`MergeExtended` 再建 `existing`/`pinyinCount`/`extMap`/`scored`；无流式合并模式。
-- 220 万级词表峰值内存约为原始文本的 3–5 倍。
+- 220 万级词表峰值内存约为原始文本的 3～5 倍。
 - 规模上限：无显式常量；受 Stage 3 的 uint32 偏移限制，单文件 ≤ 4 GiB。
 - 单行上限：两个解析器均为 4 MiB，超限经 `scanner.Err()` 返回错误（AC-M19）。
 - 去重 map 键为 `(code, word)` 字符串对，词表越大 GC 压力越明显；不建议在 Merge 阶段逐条落盘。
@@ -146,11 +146,11 @@ AC-M06 与 AC-M07 的正确映射是 `TestFlattenConstantFreqB1AndMergeBase`；�
 | 锁定行为 | `--no-extended` 与「扩展全部缺失」在 meta 中不可区分 | 两者都只留下基础源 `sources`；`TestRunMergeNoExtendedAndStrictExt` |
 | 锁定行为 | 单文件 ≤ 4 GiB | Stage 3 uint32 偏移约束，Merge 无独立上限常量 |
 | 待解决问题 | RRF 代码保留但按评审结论回退 | `mergeRRF`（`internal/pipeline/merge.go`）与 CLI `--freq-mode rrf` 仍可用；[B2 频次对齐实验](../b2-ranking.md) 评审结论为不推荐启用，后续清理决策未定 |
-| 待解决问题 | 过期 Go 注释：`internal/pipeline/merge.go:35` 引用旧版 specs 路径 | 当前文档路径为 `docs/content/docs/dev/b2-ranking.md`；本次文档重构不改代码 |
-| 待解决问题 | 过期 Go 注释：`internal/pipeline/merge.go:1032` 称默认写 `CHANGELOG.md` | 实际默认 `.tmp/merge_changelog.md`（AC-M20）；本次文档重构不改代码 |
 | 待解决问题 | B2 `≤+5%` / 220 万行约数秒缺少仓库实测落证 | `BenchmarkParseRime` / `BenchmarkParseExtended` 存在，但无对应规模报告 |
 | 已解决（移除并归档） | 超长行静默截断 | `scanner.Err()` 返回错误；`TestAC_M19_OverlongLineReturnsError` |
 | 已解决（移除并归档） | `meta.sources` 为 `null` | `sources := make([]map[string]any, 0)`；`TestAC_M_metaSourcesEmptyIsArray` |
 | 已解决（移除并归档） | 扩展源缺失默认完全静默 | `loadExtendedSources` 现调用 `warnf`；`TestAC_M23_ExistingWritableOnlyAndExtWarning` |
 | 已解决（移除并归档） | 默认 changelog 覆盖仓库根 `CHANGELOG.md` | 默认 `.tmp/merge_changelog.md`；`TestAC_M20_ChangelogDefaultAndWriteFailure` |
 | 已解决（移除并归档） | 原子写与 SHA 错误被吞 | `.part` + `rename` 与错误上抛；`TestAC_M21_AtomicOutputsAndSHAErrors` |
+| 已解决（移除并归档） | 过期 Go 注释：`internal/pipeline/merge.go:35` 引用旧版 specs 路径 | 已改为 `docs/content/docs/dev/b2-ranking.md`（commit `e2a1a23`） |
+| 已解决（移除并归档） | 过期 Go 注释：`internal/pipeline/merge.go:1032` 称默认写 `CHANGELOG.md` | 已改为 `.tmp/merge_changelog.md`（AC-M20，commit `e2a1a23`） |

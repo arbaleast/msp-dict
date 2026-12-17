@@ -16,10 +16,10 @@ CLI 子命令（`download`、`merge`、`build-releases`、`validate`、`check-ca
 ## 权威正文
 
 - 五阶段流水线、元数据 Schema 与本地 Runbook：`docs/content/docs/dev/build.md`。
-- 双轨构建、`*-valias.dat`、同轨 diff、Tag/Release 与空跑演练：`docs/content/docs/dev/ci-release.md`。
+- 双轨构建、`*-valias.dat`、同轨 diff、Tag/Release 与空跑演练：`docs/content/docs/dev/release.md`。
 - 三个工作流：`test.yml`（双平台门禁）、`docs.yaml`（文档站预检与部署）、`monthly-build.yml`（构建发布）。
 
 ## 门禁
 
 - 本地与提交前统一运行 `bash scripts/verify.sh`，退出码必须为 `0`。
-- 改工作流或发布脚本前按 `docs/content/docs/dev/ci-release.md` 的清单校验并先跑 `dry_run`。
+- 改工作流或发布脚本前按 `docs/content/docs/dev/release.md` 的清单校验并先跑 `dry_run`。

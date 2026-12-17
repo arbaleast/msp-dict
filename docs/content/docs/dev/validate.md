@@ -2,7 +2,7 @@
 title: "词库校验与 Canary 规格"
 linkTitle: "校验与 Canary"
 weight: 70
-description: "validate 结构/内容校验、check-canary 四维与退出码契约（AC-V01~V08）"
+description: "validate 结构/内容校验、check-canary 四维与退出码契约（AC-V01～V08）"
 aliases: ["/docs/specs/validate/", "/docs/dev/canary-testing/"]
 ---
 
@@ -29,7 +29,7 @@ aliases: ["/docs/specs/validate/", "/docs/dev/canary-testing/"]
 - **不验证 Windows 实际加载**：`[WINDOWS]` 维度恒为 `PENDING`，只能实机确认。
 - **不生成探针词库**：探针注入属于阶段 3 的 `build-releases --with-canary`。
 - **不做修复**：校验只报告问题，不改写输入文件。
-- **文档分工**：[format.md](format.md) 负责字节布局；[diff.md](diff.md) 负责语义对比；本文[第 7 节](#7-操作手册与排障)负责实机验活；[build.md](../dev/build.md) 负责五阶段总览。
+- **文档分工**：[format.md](format.md) 负责字节布局；[diff.md](diff.md) 负责语义对比；本文[第 7 节](#7-操作手册与排障) 负责实机验活；[build.md](../dev/build.md) 负责五阶段总览。
 
 ---
 
@@ -282,7 +282,7 @@ msp-dict build .tmp/msp_full.txt -o .tmp/valias_canary.dat --with-canary --v-ali
 
 - `physical_index`：零基 Offset Table 索引，即文件中的第几条记录。
 - `byte_offset`：该记录在文件中的绝对起始字节（`phrase_start + offset`）。
-- `rank`：**最终候选位**（1~9），不是源词频。
+- `rank`：**最终候选位**（1～9），不是源词频。
 
 ### 四维检查
 
@@ -354,7 +354,7 @@ msp-dict build-releases --with-canary --canary-only
 
 ## 8. Canary 排序量化指标
 
-本节定义用于评估排序策略优劣的样本集与指标，供[后续候选方案与转正门槛](b2-ranking.md)引用；这些指标是评估口径，不新增 AC 编号。公式分隔符为仓库已启用的 KaTeX 行内写法，比较符与占位参数均用行内代码包裹。
+本节定义用于评估排序策略优劣的样本集与指标，供[后续候选方案与转正门槛](b2-ranking.md) 引用；这些指标是评估口径，不新增 AC 编号。公式分隔符为仓库已启用的 KaTeX 行内写法，比较符与占位参数均用行内代码包裹。
 
 ### 8.0 .dat 排位读取口径
 
@@ -442,7 +442,7 @@ go build -o .tmp/canary-eval ./cmd/canary-eval
 单产物评估省略 `--base`，只输出总体与分组的 Top-1/Top-3/MRR；红线明细逐条写到标准错误，前缀 `[RED-LINE]`，触发任一即退出码 `1`。样本集仓库示例在 `testdata/canary_ranking.json`，后续候选方案的实证对照见 [b2-ranking.md](b2-ranking.md)。
 
 > [!NOTE]
-> `canary-eval` 只评估 `.dat` 的候选位次，不验证 Windows 是否真正加载；实机验活仍走[操作手册](#7-操作手册与排障)的 Canary 闭环。
+> `canary-eval` 只评估 `.dat` 的候选位次，不验证 Windows 是否真正加载；实机验活仍走[操作手册](#7-操作手册与排障) 的 Canary 闭环。
 
 ---
 
