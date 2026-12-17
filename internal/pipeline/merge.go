@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -78,20 +79,26 @@ func NormalizeFreqMode(mode string) (string, error) {
 	}
 }
 
-// ConstantFreqSources are sources whose upstream frequencies are all constant.
-var ConstantFreqSources = map[string]bool{
+// IsConstantFreqSource reports whether upstream frequencies are all constant for name.
+func IsConstantFreqSource(name string) bool { return constantFreqSources[name] }
+
+var constantFreqSources = map[string]bool{
 	"rime-ice_tencent.txt":       true,
 	"rime-ice_ext.txt":           true,
 	"rime-frost_luna_pinyin.txt": true,
 }
 
-// OptionalMergeFiles may be missing upstream (e.g. jsDelivr >20MB limit).
-var OptionalMergeFiles = map[string]bool{
+// IsOptionalMergeFile reports whether name may be missing upstream.
+func IsOptionalMergeFile(name string) bool { return optionalMergeFiles[name] }
+
+var optionalMergeFiles = map[string]bool{
 	"rime-frost_composite.txt": true,
 }
 
-// MergeBaseFiles lists the base source files in canonical order.
-var MergeBaseFiles = []string{
+// MergeBaseFiles returns a copy of the base source files in canonical order.
+func MergeBaseFiles() []string { return append([]string(nil), mergeBaseFiles...) }
+
+var mergeBaseFiles = []string{
 	"rime-ice_base.txt", "rime-ice_ext.txt", "rime-ice_tencent.txt",
 	"rime-ice_8105.txt", "rime-ice_others.txt",
 	"rime-frost_base.txt", "rime-frost_ext.txt",
@@ -115,8 +122,12 @@ type ExtendedFileSpec struct {
 	Label    string
 }
 
-// MergeExtendedFiles lists extended YAML dictionaries.
-var MergeExtendedFiles = []ExtendedFileSpec{
+// MergeExtendedFiles returns a copy of extended YAML dictionaries.
+func MergeExtendedFiles() []ExtendedFileSpec {
+	return append([]ExtendedFileSpec(nil), mergeExtendedFiles...)
+}
+
+var mergeExtendedFiles = []ExtendedFileSpec{
 	{"ext-moegirl.dict.yaml", "moegirl", "萌娘百科"},
 	{"ext-zhwiki.dict.yaml", "wiki", "中文维基百科"},
 }
@@ -133,9 +144,13 @@ type RawEntry struct {
 
 // ParseRimeContent parses Rime dict text into (word, pinyin, freq) entries.
 func ParseRimeContent(content string) ([]RawEntry, error) {
-	content = strings.TrimPrefix(content, "\ufeff")
+	return ParseRimeFromReader(strings.NewReader(content))
+}
+
+// ParseRimeFromReader parses Rime dict text without buffering the whole file.
+func ParseRimeFromReader(r io.Reader) ([]RawEntry, error) {
+	scanner := bufio.NewScanner(stripBOM(r))
 	var entries []RawEntry
-	scanner := bufio.NewScanner(strings.NewReader(content))
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
@@ -187,7 +202,7 @@ func hasDigit(s string) bool {
 
 // FlattenConstantFreq downgrades constant-frequency sources to ConstantFreqFallback (1).
 func FlattenConstantFreq(filename string, entries []RawEntry) []RawEntry {
-	if !ConstantFreqSources[filename] {
+	if !IsConstantFreqSource(filename) {
 		return entries
 	}
 	out := make([]RawEntry, len(entries))
@@ -200,10 +215,14 @@ func FlattenConstantFreq(filename string, entries []RawEntry) []RawEntry {
 
 // ParseExtendedDict parses fcitx5/rime exported extended YAML dictionaries.
 func ParseExtendedDict(content string) ([]RawEntry, error) {
-	content = strings.TrimPrefix(content, "\ufeff")
+	return ParseExtendedDictFromReader(strings.NewReader(content))
+}
+
+// ParseExtendedDictFromReader parses extended YAML dictionaries without buffering the whole file.
+func ParseExtendedDictFromReader(r io.Reader) ([]RawEntry, error) {
+	scanner := bufio.NewScanner(stripBOM(r))
 	var entries []RawEntry
 	inBody := false
-	scanner := bufio.NewScanner(strings.NewReader(content))
 	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -230,6 +249,15 @@ func ParseExtendedDict(content string) ([]RawEntry, error) {
 		return nil, fmt.Errorf("解析扩展词典失败（单行可能超过 4 MiB 上限）: %w", err)
 	}
 	return entries, nil
+}
+
+// stripBOM removes a UTF-8 BOM only at the very start of the stream.
+func stripBOM(r io.Reader) io.Reader {
+	br := bufio.NewReader(r)
+	if prefix, _ := br.Peek(3); bytes.HasPrefix(prefix, []byte{0xef, 0xbb, 0xbf}) {
+		_, _ = br.Discard(3)
+	}
+	return br
 }
 
 // CleanExtended filters extended entries to pure CJK, 2..6 UTF-16 units, valid normalized pinyin.
@@ -667,7 +695,7 @@ func alignBaseFrequencies(entriesList [][]RawEntry, files []string) (*FreqAlignm
 		switch {
 		case i == refIdx:
 			rec.Role = "reference"
-		case ConstantFreqSources[name]:
+		case IsConstantFreqSource(name):
 			// B1 已降级为常量 1，再乘系数只会放大常量，仍无排序信息。
 			rec.Role = "exempt"
 		default:
@@ -737,61 +765,74 @@ func extendedSourceWeight(source string) float64 {
 	}
 }
 
-func loadExtendedSourcesForRRF(opts MergeOptions, baseReadings map[string]map[string]struct{}) ([]rrfSource, []string, int, error) {
-	var sources []rrfSource
-	var usedExt []string
-	droppedBad := 0
+// extSourceGroup keeps entries from one physical extended source. RRF needs the
+// grouping for source weights; b1/b2 flatten it without changing file order.
+type extSourceGroup struct {
+	source  string
+	entries []RawEntry
+}
 
-	for _, spec := range MergeExtendedFiles {
+// loadExtendedSources reads, parses and cleans all extended sources. A-safe
+// filtering is deliberately left to callers: RRF drops conflicting readings
+// before scoring, while b1/b2 let MergeExtended account for the drops.
+func loadExtendedSources(opts MergeOptions) ([]extSourceGroup, []string, error) {
+	var groups []extSourceGroup
+	var usedExt []string
+
+	for _, spec := range mergeExtendedFiles {
 		p := filepath.Join(opts.CacheDir, spec.Filename)
-		data, err := os.ReadFile(p)
-		if err != nil || len(data) == 0 {
+		info, err := os.Stat(p)
+		if err != nil || info.Size() == 0 {
 			if opts.StrictExt {
-				return nil, nil, 0, fmt.Errorf("缺少扩展源 %s", spec.Filename)
+				return nil, nil, fmt.Errorf("缺少扩展源 %s", spec.Filename)
 			}
 			warnf("Warning: 扩展源 %s 缺失或为空（已跳过）\n", spec.Filename)
 			continue
 		}
-		parsedExt, parseErr := ParseExtendedDict(string(data))
+		f, err := os.Open(p)
+		if err != nil {
+			if opts.StrictExt {
+				return nil, nil, fmt.Errorf("缺少扩展源 %s", spec.Filename)
+			}
+			warnf("Warning: 扩展源 %s 缺失或为空（已跳过）\n", spec.Filename)
+			continue
+		}
+		parsedExt, parseErr := ParseExtendedDictFromReader(f)
+		_ = f.Close()
 		if parseErr != nil {
 			if opts.StrictExt {
-				return nil, nil, 0, fmt.Errorf("%s: %w", spec.Filename, parseErr)
+				return nil, nil, fmt.Errorf("%s: %w", spec.Filename, parseErr)
 			}
-			fmt.Fprintf(os.Stderr, "Warning: 解析扩展源 %s 失败（已跳过）: %v\n", spec.Filename, parseErr)
+			warnf("Warning: 解析扩展源 %s 失败（已跳过）: %v\n", spec.Filename, parseErr)
 			continue
 		}
 		usedExt = append(usedExt, spec.Filename)
 		var cleaned []RawEntry
 		for _, e := range parsedExt {
 			if code, ok := CleanExtended(e.Word, e.Pinyin); ok {
-				if ConflictsWithBaseReading(e.Word, code, baseReadings) {
-					droppedBad++
-					continue
-				}
 				e.Pinyin = code
 				e.Source = spec.Source
 				cleaned = append(cleaned, e)
 			}
 		}
 		if len(cleaned) > 0 {
-			sources = append(sources, rrfSource{
-				weight:  extendedSourceWeight(spec.Source),
+			groups = append(groups, extSourceGroup{
+				source:  spec.Source,
 				entries: cleaned,
-				isBase:  false,
 			})
 		}
 	}
 
 	scelMatches, globErr := filepath.Glob(filepath.Join(opts.CacheDir, "scel", "*.scel"))
 	if globErr != nil {
-		return nil, nil, 0, fmt.Errorf("扫描 SCEL 目录失败: %w", globErr)
+		return nil, nil, fmt.Errorf("扫描 SCEL 目录失败: %w", globErr)
 	}
 	sort.Strings(scelMatches)
 	for _, scelPath := range scelMatches {
 		sp := crawler.NewScelParser()
 		if _, err := sp.Load(scelPath); err != nil {
 			if opts.StrictExt {
-				return nil, nil, 0, fmt.Errorf("解析 SCEL %s 失败: %w", filepath.Base(scelPath), err)
+				return nil, nil, fmt.Errorf("解析 SCEL %s 失败: %w", filepath.Base(scelPath), err)
 			}
 			warnf("Warning: 跳过损坏 SCEL %s: %v\n", filepath.Base(scelPath), err)
 			continue
@@ -801,10 +842,6 @@ func loadExtendedSourcesForRRF(opts MergeOptions, baseReadings map[string]map[st
 		var cleaned []RawEntry
 		for _, se := range sp.Entries {
 			if code, ok := CleanExtended(se.Word, se.Pinyin); ok {
-				if ConflictsWithBaseReading(se.Word, code, baseReadings) {
-					droppedBad++
-					continue
-				}
 				cleaned = append(cleaned, RawEntry{
 					Word:   se.Word,
 					Pinyin: code,
@@ -814,15 +851,14 @@ func loadExtendedSourcesForRRF(opts MergeOptions, baseReadings map[string]map[st
 			}
 		}
 		if len(cleaned) > 0 {
-			sources = append(sources, rrfSource{
-				weight:  extendedSourceWeight("sogou"),
+			groups = append(groups, extSourceGroup{
+				source:  "sogou",
 				entries: cleaned,
-				isBase:  false,
 			})
 		}
 	}
 
-	return sources, usedExt, droppedBad, nil
+	return groups, usedExt, nil
 }
 
 // mergeRRF computes deterministic Reciprocal Rank Fusion scores across sources
@@ -1001,17 +1037,33 @@ func RunMerge(opts MergeOptions) (int, error) {
 	var usedBase []string
 	var missingRequired []string
 
-	for _, name := range MergeBaseFiles {
+	for _, name := range mergeBaseFiles {
 		p := filepath.Join(opts.CacheDir, name)
-		data, err := os.ReadFile(p)
-		if err != nil || len(data) == 0 {
-			if OptionalMergeFiles[name] {
+		info, err := os.Stat(p)
+		if err != nil {
+			if IsOptionalMergeFile(name) {
 				continue
 			}
 			missingRequired = append(missingRequired, name)
 			continue
 		}
-		parsed, parseErr := ParseRimeContent(string(data))
+		if info.Size() == 0 {
+			if IsOptionalMergeFile(name) {
+				continue
+			}
+			missingRequired = append(missingRequired, name)
+			continue
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			if IsOptionalMergeFile(name) {
+				continue
+			}
+			missingRequired = append(missingRequired, name)
+			continue
+		}
+		parsed, parseErr := ParseRimeFromReader(f)
+		_ = f.Close()
 		if parseErr != nil {
 			return 0, fmt.Errorf("%s: %w", name, parseErr)
 		}
@@ -1043,15 +1095,29 @@ func RunMerge(opts MergeOptions) (int, error) {
 		}
 
 		if !opts.NoExtended {
-			extSrcs, extUsed, droppedBad, err := loadExtendedSourcesForRRF(opts, baseReadings)
+			extGroups, extUsed, err := loadExtendedSources(opts)
 			if err != nil {
 				return 0, err
 			}
 			usedExt = extUsed
-			if droppedBad > 0 {
-				mergeStats["dropped_ext_bad_reading"] += droppedBad
+			for _, g := range extGroups {
+				var cleaned []RawEntry
+				for _, e := range g.entries {
+					if ConflictsWithBaseReading(e.Word, e.Pinyin, baseReadings) {
+						mergeStats["dropped_ext_bad_reading"]++
+						continue
+					}
+					cleaned = append(cleaned, e)
+				}
+				if len(cleaned) == 0 {
+					continue
+				}
+				rrfSources = append(rrfSources, rrfSource{
+					weight:  extendedSourceWeight(g.source),
+					entries: cleaned,
+					isBase:  false,
+				})
 			}
-			rrfSources = append(rrfSources, extSrcs...)
 		}
 
 		merged = mergeRRF(rrfSources)
@@ -1075,60 +1141,14 @@ func RunMerge(opts MergeOptions) (int, error) {
 		merged = baseMerged
 
 		if !opts.NoExtended {
+			extGroups, extUsed, err := loadExtendedSources(opts)
+			if err != nil {
+				return 0, err
+			}
+			usedExt = extUsed
 			var extEntries []RawEntry
-			for _, spec := range MergeExtendedFiles {
-				p := filepath.Join(opts.CacheDir, spec.Filename)
-				data, err := os.ReadFile(p)
-				if err != nil || len(data) == 0 {
-					if opts.StrictExt {
-						return 0, fmt.Errorf("缺少扩展源 %s", spec.Filename)
-					}
-					warnf("Warning: 扩展源 %s 缺失或为空（已跳过）\n", spec.Filename)
-					continue
-				}
-				parsedExt, parseErr := ParseExtendedDict(string(data))
-				if parseErr != nil {
-					if opts.StrictExt {
-						return 0, fmt.Errorf("%s: %w", spec.Filename, parseErr)
-					}
-					fmt.Fprintf(os.Stderr, "Warning: 解析扩展源 %s 失败（已跳过）: %v\n", spec.Filename, parseErr)
-					continue
-				}
-				usedExt = append(usedExt, spec.Filename)
-				for _, e := range parsedExt {
-					if code, ok := CleanExtended(e.Word, e.Pinyin); ok {
-						e.Pinyin = code
-						e.Source = spec.Source
-						extEntries = append(extEntries, e)
-					}
-				}
-			}
-
-			scelMatches, globErr := filepath.Glob(filepath.Join(opts.CacheDir, "scel", "*.scel"))
-			if globErr != nil {
-				return 0, fmt.Errorf("扫描 SCEL 目录失败: %w", globErr)
-			}
-			for _, scelPath := range scelMatches {
-				sp := crawler.NewScelParser()
-				if _, err := sp.Load(scelPath); err != nil {
-					if opts.StrictExt {
-						return 0, fmt.Errorf("解析 SCEL %s 失败: %w", filepath.Base(scelPath), err)
-					}
-					warnf("Warning: 跳过损坏 SCEL %s: %v\n", filepath.Base(scelPath), err)
-					continue
-				}
-				rel, _ := filepath.Rel(opts.CacheDir, scelPath)
-				usedExt = append(usedExt, filepath.ToSlash(rel))
-				for _, se := range sp.Entries {
-					if code, ok := CleanExtended(se.Word, se.Pinyin); ok {
-						extEntries = append(extEntries, RawEntry{
-							Word:   se.Word,
-							Pinyin: code,
-							Freq:   se.Freq,
-							Source: "sogou",
-						})
-					}
-				}
+			for _, g := range extGroups {
+				extEntries = append(extEntries, g.entries...)
 			}
 
 			if len(extEntries) > 0 {

@@ -82,8 +82,8 @@ func writeSyntheticCache(t *testing.T, cacheDir string) {
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range pipeline.MergeBaseFiles {
-		if pipeline.OptionalMergeFiles[name] {
+	for _, name := range pipeline.MergeBaseFiles() {
+		if pipeline.IsOptionalMergeFile(name) {
 			continue
 		}
 		content := "中国\tzhong guo\t100\n"

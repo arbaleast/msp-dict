@@ -156,8 +156,8 @@ func TestRunMergeEndToEndAndMetadata(t *testing.T) {
 	}
 
 	// Populate all required base files
-	for _, name := range MergeBaseFiles {
-		if OptionalMergeFiles[name] {
+	for _, name := range MergeBaseFiles() {
+		if IsOptionalMergeFile(name) {
 			continue
 		}
 		content := "中国\tzhong guo\t100\n"
@@ -218,8 +218,8 @@ func TestRunMergeEndToEndAndMetadata(t *testing.T) {
 func TestRunMergeNoExtendedAndStrictExt(t *testing.T) {
 	cacheDir := t.TempDir()
 	outDir := t.TempDir()
-	for _, name := range MergeBaseFiles {
-		if OptionalMergeFiles[name] {
+	for _, name := range MergeBaseFiles() {
+		if IsOptionalMergeFile(name) {
 			continue
 		}
 		_ = os.WriteFile(filepath.Join(cacheDir, name), []byte("中国\tzhong guo\t500\n"), 0o644)
@@ -288,8 +288,8 @@ func TestAC_M16_ExtendedScoringOrder(t *testing.T) {
 func TestAC_M17_MergeDoesNotInjectCanary(t *testing.T) {
 	cacheDir := t.TempDir()
 	outDir := t.TempDir()
-	for _, name := range MergeBaseFiles {
-		if OptionalMergeFiles[name] {
+	for _, name := range MergeBaseFiles() {
+		if IsOptionalMergeFile(name) {
 			continue
 		}
 		_ = os.WriteFile(filepath.Join(cacheDir, name), []byte("中国\tzhong guo\t100\n"), 0o644)
@@ -393,8 +393,8 @@ func TestAC_M05_CrossSourceMaxFreq(t *testing.T) {
 
 func writeBaseFixtures(t *testing.T, cacheDir, baseContent string) {
 	t.Helper()
-	for _, name := range MergeBaseFiles {
-		if OptionalMergeFiles[name] {
+	for _, name := range MergeBaseFiles() {
+		if IsOptionalMergeFile(name) {
 			continue
 		}
 		content := "中国\tzhong guo\t100\n"

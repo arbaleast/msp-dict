@@ -15,8 +15,8 @@ import (
 // 参考源与 rime-frost_base 有 1 个共有读音（比值 25x），rime-frost_others 与参考源零交集。
 func writeB2Cache(t *testing.T, cacheDir string) {
 	t.Helper()
-	for _, name := range MergeBaseFiles {
-		if OptionalMergeFiles[name] {
+	for _, name := range MergeBaseFiles() {
+		if IsOptionalMergeFile(name) {
 			continue
 		}
 		content := "共有词\tyi\t100\n"
