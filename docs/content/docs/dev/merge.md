@@ -46,16 +46,16 @@ flowchart LR
 
 ### 2.1 输入源清单
 
-**基础源（`MergeBaseFiles` 共 32 条 = 31 个必选 + 1 个可选，顺序即读入顺序）**
+**基础源（`MergeBaseFiles()` 共 32 条 = 31 个必选 + 1 个可选，顺序即读入顺序）**
 
 | 组 | 数量 | 文件 |
 |---|---|---|
 | rime-ice | 5 | `rime-ice_base.txt`、`rime-ice_ext.txt`、`rime-ice_tencent.txt`、`rime-ice_8105.txt`、`rime-ice_others.txt` |
-| rime-frost | 27（26 必选 + 1 可选） | `rime-frost_base.txt`、`_ext`、`_8105`、`_others`、`_food`、`_idiom`、`_history`、`_medication`、`_computer`、`_sport`、`_geography`、`_exthot`、`_game`、`_music`、`_media`、`_animal`、`_chess`、`_chess2`、`_composite`（**可选**）、`_industry_product`、`_inputmethod`、`_literature`、`_name`、`_name2`、`_place`、`_shulihua`、`_luna_pinyin`（按 `MergeBaseFiles` 顺序，扩展名为 `.txt`） |
+| rime-frost | 27（26 必选 + 1 可选） | `rime-frost_base.txt`、`_ext`、`_8105`、`_others`、`_food`、`_idiom`、`_history`、`_medication`、`_computer`、`_sport`、`_geography`、`_exthot`、`_game`、`_music`、`_media`、`_animal`、`_chess`、`_chess2`、`_composite`（**可选**）、`_industry_product`、`_inputmethod`、`_literature`、`_name`、`_name2`、`_place`、`_shulihua`、`_luna_pinyin`（按 `MergeBaseFiles()` 顺序，扩展名为 `.txt`） |
 
 - **合计**：5 + 27 = 32 条配置项；其中 `rime-frost_composite.txt` 为可选，其余 **31 个必选**。
-- **可选源**：`OptionalMergeFiles = {rime-frost_composite.txt}`，缺失/空文件时**静默跳过**；其余 31 个必选源缺失任一即报错（§3.8）。
-- **扩展源（2 个，`MergeExtendedFiles`）**：`ext-moegirl.dict.yaml`（`Source=moegirl`）、`ext-zhwiki.dict.yaml`（`Source=wiki`）。
+- **可选源**：`IsOptionalMergeFile("rime-frost_composite.txt")` 为 `true`，缺失/空文件时**静默跳过**；其余 31 个必选源缺失任一即报错（§3.8）。
+- **扩展源（2 个，`MergeExtendedFiles()`）**：`ext-moegirl.dict.yaml`（`Source=moegirl`）、`ext-zhwiki.dict.yaml`（`Source=wiki`）。
 - **SCEL 源**：`<cache>/scel/*.scel`，按字典序 glob；`Source` 固定为 `sogou`。
 
 ### 2.2 MergeOptions 与 CLI
@@ -142,7 +142,7 @@ flowchart LR
 
 ### 3.3 B1：恒定词频源降级
 
-`ConstantFreqSources = {rime-ice_tencent.txt, rime-ice_ext.txt, rime-frost_luna_pinyin.txt}`：文件读入后整表 `Freq` 覆盖为 `ConstantFreqFallback = 1`（`FlattenConstantFreq`，在 `ParseRimeContent` 之后、`MergeBase` 之前）。
+`IsConstantFreqSource(name)` 对 `rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 返回 `true`：文件读入后整表 `Freq` 覆盖为 `ConstantFreqFallback = 1`（`FlattenConstantFreq`，在 `ParseRimeContent` 之后、`MergeBase` 之前）。
 
 - 目的：这三种源整表同一常量（100 / 100 / 多为 1），在「取最大词频」时会与真实语料的 100 段并列甚至压过 90 段。
 - 口径区分：B1 常量源经 `FlattenConstantFreq` 降级后的 `Freq=1` 是可落盘频次，与上游原始 `Freq=0` 的写盘丢弃语义不同，不可混为一谈。

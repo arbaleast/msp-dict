@@ -9,8 +9,8 @@ func TestProfilesConfig(t *testing.T) {
 	if DefaultProfile != "lite" {
 		t.Fatalf("DefaultProfile = %q, want lite", DefaultProfile)
 	}
-	if len(Order) != 3 || Order[0] != "lite" || Order[1] != "standard" || Order[2] != "full" {
-		t.Fatalf("unexpected Order: %v", Order)
+	if len(Names()) != 3 || Names()[0] != "lite" || Names()[1] != "standard" || Names()[2] != "full" {
+		t.Fatalf("unexpected Names(): %v", Names())
 	}
 
 	cases := []struct {

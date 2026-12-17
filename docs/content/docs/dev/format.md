@@ -154,7 +154,7 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 | `standard` | 800,000 | `false` | 16 | 0 | 0.35 | 2..5 |
 | `full` | 0（不限） | `false` | 64 | 0 | 0（不给配额） | 2..6 |
 
-`DefaultProfile = "lite"`，`Order = [lite, standard, full]`。
+`DefaultProfile = "lite"`，`Names()` 返回顺序副本 `[lite, standard, full]`。
 
 ### 3.3 mschxudp.TextFilterOptions（文本到构建的选词参数）
 
@@ -174,7 +174,7 @@ hanzi_offset = EntryHanziOffsetBase(18) + pinyin_bytes
 | 命令 | 关键 flag | 对应字段 |
 |---|---|---|
 | `msp-dict build` | `--profile` / `--limit` / `--min-freq` / `--max-word-chars` / `--exclude-single` / `--rank-mode` / `--v-alias` / `--max-total-entries` | 单档构建，`--rank-mode` 取 `frequency`（默认）或 `position`；`--v-alias` 见 §3.5，`--max-total-entries` 见 §3.6 |
-| `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` / `--v-alias` / `--file-suffix` | 逐档套用 `profile.Profiles`；`--v-alias` 见 §3.5，`--file-suffix` 用于变体产物命名，`MaxTotalEntries` 由 profile 提供（见 §3.6） |
+| `msp-dict build-releases` | `--profiles`（逗号分隔，默认三档）/ `--with-canary` / `--canary-only` / `--no-validate` / `--v-alias` / `--file-suffix` | 逐档通过 `profile.Get(name)` 套用策略；`--v-alias` 见 §3.5，`--file-suffix` 用于变体产物命名，`MaxTotalEntries` 由 profile 提供（见 §3.6） |
 | `msp-dict gen-release-notes` | `--valias-summary`（可选） | 传入且文件存在时在正文追加「可选变体（`*-valias.dat`）」小节；不传时正文逐字不变 |
 | `msp-dict validate` | `--strict` / `--json` / `-n` | 见 §4.7 分类矩阵 |
 
@@ -230,7 +230,7 @@ v 别名轨已正式转正，实机验证方法见 [CANARY_TESTING.md](validate.
   因为每条成本 2 的行恰好对应一条别名，成本总和 = 原始行数 + 派生别名数 ≤ 预算。
 - **Canary 配合**：`buildCanaryRelease` 手动追加 `len(probes)` 条探针，若档位配置了 `MaxTotalEntries` 需先从预算中扣除该值，避免探针突破上界。
 
-`profile.Profiles` 中 `lite.MaxTotalEntries=200000`，`standard`/`full` 为 `0`（禁用）。
+`profile.Get("lite")` 返回值的 `MaxTotalEntries=200000`，`standard`/`full` 为 `0`（禁用）。
 
 ---
 

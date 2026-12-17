@@ -41,9 +41,9 @@ aliases: ["/docs/specs/download/"]
 | `.cache/<filename>.part` | 临时文件 | 单次下载；成功 `rename`、失败删除 |
 | `.cache/manifest.json` | 唯一权威清单 | 持久；每次实际下载后原子重写 |
 
-**进程内并发模型（AC-D12）**：`DownloadSources` 用容量为 `--concurrency`（默认 `4`）的 `chan struct{}` 作信号量限流，配合 `sync.WaitGroup` 等待全部任务；**不使用遇错取消的 `errgroup`**。每个源在原始列表中的下标对应一个预分配结果槽 `results[i]`，工作协程只写自己下标对应的槽、绝不写共享的 `manifest.json` 或错误切片，因此汇聚前零锁且无数据竞争；`wg.Wait()` 后主协程按 `BaseFiles` / `ExtendedSources` 的原始顺序串行遍历 `results[i]`，依次写入 `manifest.json` 的 `files` 条目与错误汇总，顺序确定，并维持 AC-D9「单源失败不中止、最后统一汇总」的语义。共享的 `stderr` 逐镜像告警用 `sync.Mutex` 保护，防止并发输出交错。33 源文件名互异，因此 `.part` 不会冲突；跨进程并发仍维持未定义（见 §6.2）。
+**进程内并发模型（AC-D12）**：`DownloadSources` 用容量为 `--concurrency`（默认 `4`）的 `chan struct{}` 作信号量限流，配合 `sync.WaitGroup` 等待全部任务；**不使用遇错取消的 `errgroup`**。每个源在原始列表中的下标对应一个预分配结果槽 `results[i]`，工作协程只写自己下标对应的槽、绝不写共享的 `manifest.json` 或错误切片，因此汇聚前零锁且无数据竞争；`wg.Wait()` 后主协程按 `BaseFiles()` / `ExtendedSources()` 的原始顺序串行遍历 `results[i]`，依次写入 `manifest.json` 的 `files` 条目与错误汇总，顺序确定，并维持 AC-D9「单源失败不中止、最后统一汇总」的语义。共享的 `stderr` 逐镜像告警用 `sync.Mutex` 保护，防止并发输出交错。33 源文件名互异，因此 `.part` 不会冲突；跨进程并发仍维持未定义（见 §6.2）。
 
-**大文件优先调度（AC-D13）**：派发任务时，把已知大文件 `ext-zhwiki.dict.yaml`、`rime-ice_tencent.txt`、`rime-ice_base.txt` 排在任务列表最前，优先推入信号量队列，使耗时最长的下载尽早开始，消除尾部单文件空转。这只是**派发顺序**的调整：每个任务仍持有它在原始 `BaseFiles` / `ExtendedSources` 列表中的下标，结果一律写回 `results[i]`，主协程按原始下标顺序汇聚清单与错误，因此输出与 AC-D9 的错误顺序保持 100% 确定，与派发顺序无关。
+**大文件优先调度（AC-D13）**：派发任务时，把已知大文件 `ext-zhwiki.dict.yaml`、`rime-ice_tencent.txt`、`rime-ice_base.txt` 排在任务列表最前，优先推入信号量队列，使耗时最长的下载尽早开始，消除尾部单文件空转。这只是**派发顺序**的调整：每个任务仍持有它在原始 `BaseFiles()` / `ExtendedSources()` 列表中的下标，结果一律写回 `results[i]`，主协程按原始下标顺序汇聚清单与错误，因此输出与 AC-D9 的错误顺序保持 100% 确定，与派发顺序无关。
 
 ```mermaid
 flowchart TD
@@ -80,8 +80,8 @@ flowchart TD
 | 扩展源 | 2 | `ext-moegirl.dict.yaml`、`ext-zhwiki.dict.yaml` |
 
 - **合计**：31 个基础源 + 2 个扩展源 = 33 个配置源。
-- **`rime-frost_composite.txt` 不属于本阶段**：它只在阶段 2 作为 `OptionalMergeFiles` 的可选输入存在，`download` 不拉取、不计入 33 源。
-- 基础源与扩展源的枚举分别定义在 `BaseFiles` 与 `ExtendedSources`，顺序即尝试顺序。
+- **`rime-frost_composite.txt` 不属于本阶段**：它只在阶段 2 作为 `IsOptionalMergeFile("rime-frost_composite.txt")` 判定的可选输入存在，`download` 不拉取、不计入 33 源。
+- 基础源与扩展源的枚举分别定义在 `BaseFiles()` 与 `ExtendedSources()`，顺序即尝试顺序。
 
 ### 3.2 基础源采用 floating 跟踪
 
@@ -349,7 +349,7 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 > [!NOTE]- 13 条验收矩阵（点击展开）
 > | 编号 | 场景 | 预期 | 状态 |
 > |---|---|---|---|
-> | AC-D1 | 源枚举与 floating 声明 | 31 基础 + 2 扩展 = 33 源；不含 `rime-frost_composite.txt`；基础源 URL 指向 `main`/`master`；清单记录 `url`/`sha256`/`size`/`updated_at` | ✅ 现行（`download.go` `BaseFiles` / `ExtendedSources`） |
+> | AC-D1 | 源枚举与 floating 声明 | 31 基础 + 2 扩展 = 33 源；不含 `rime-frost_composite.txt`；基础源 URL 指向 `main`/`master`；清单记录 `url`/`sha256`/`size`/`updated_at` | ✅ 现行（`download.go` `BaseFiles()` / `ExtendedSources()`） |
 > | AC-D2 | 三镜像顺序与逐镜像告警 | jsdelivr 主链 `cdn → fastly → raw`，raw 主链反向；每次镜像失败向 `stderr` 输出 URL 与原因 | ✅ 已满足（`downloadWithMirrors` 逐镜像告警） |
 > | AC-D3 | 重试分类与 403/429 | 仅超时/连接错误/`5xx`/`429` 重试；普通 `4xx` 不跨轮；`403`/`429` 读 `Retry-After` 并支持 Token | ✅ 已满足（`shouldRetry` + `backoffDelay`） |
 > | AC-D4 | 分项超时与响应体上限 | `Dial`/`TLS`/`ResponseHeader` 分项超时、`--timeout` 总超时、重定向 ≤5、`MaxBytesReader` 128 MiB | ✅ 已满足（`newHTTPClient` + `downloadAtomic`） |
@@ -360,5 +360,5 @@ go build -o .tmp/msp-dict ./cmd/msp-dict
 > | AC-D9 | 多源汇总与退出码 | 单源失败不中止，汇总全部失败后返回；退出码 `0`/`1`/`2` 与 §7 一致 | ✅ 已满足（`cmdDownload`） |
 > | AC-D10 | 离线异常测试 | 用 `httptest.Server` 或可注入 `http.Client` 覆盖超时、`404`/`403`/`429`/`500`、空体、超大体、镜像回退、损坏缓存、`--force`、写盘中断 | ✅ 已满足（`httptest.Server` 覆盖超时、404/429/500、Token、重定向、超大体、SHA 篡改、partial） |
 > | AC-D11 | CI 与文档口径一致 | `monthly-build.yml` 传 `--retries 5`；本文与[构建五阶段](build.md)的源数量、默认值与退出码一致 | ✅ 已满足 |
-> | AC-D12 | 进程内并发池与 Host 级软降级 | `--concurrency` 默认 `4`、`<=0` 退出 `2`、`1` 等价串行；`chan struct{}` 信号量限流 + 预分配 `results[i]` 结果槽 + 主协程按 `BaseFiles`/`ExtendedSources` 原始顺序串行汇聚 `manifest.json` 与错误（汇聚段零锁、顺序确定、无数据竞争），`stderr` 告警由 `sync.Mutex` 保护；按 `url.Host` 统计连续失败，阈值 `2` 触发三镜像链稳定重排（降级镜像移至队尾兜底、不删除），任一 `2xx` 清零恢复；仅连接错误/超时/`5xx`/`429`/限流 `403` 计入，`404`/`401`/非限流 `403` 绝不计入；扩展源 API 与 `FallbackURL` 不参与重排 | ✅ 已满足（`TestAC_D12_ConcurrencyDeterministicAggregation`、`TestAC_D12_HostDegradeSkipsSickMirror`、`TestAC_D12_404DoesNotDegrade`、`TestAC_D12_SuccessResetsDegrade`、`TestAC_D12_StreamingSHA256`） |
+> | AC-D12 | 进程内并发池与 Host 级软降级 | `--concurrency` 默认 `4`、`<=0` 退出 `2`、`1` 等价串行；`chan struct{}` 信号量限流 + 预分配 `results[i]` 结果槽 + 主协程按 `BaseFiles()`/`ExtendedSources()` 原始顺序串行汇聚 `manifest.json` 与错误（汇聚段零锁、顺序确定、无数据竞争），`stderr` 告警由 `sync.Mutex` 保护；按 `url.Host` 统计连续失败，阈值 `2` 触发三镜像链稳定重排（降级镜像移至队尾兜底、不删除），任一 `2xx` 清零恢复；仅连接错误/超时/`5xx`/`429`/限流 `403` 计入，`404`/`401`/非限流 `403` 绝不计入；扩展源 API 与 `FallbackURL` 不参与重排 | ✅ 已满足（`TestAC_D12_ConcurrencyDeterministicAggregation`、`TestAC_D12_HostDegradeSkipsSickMirror`、`TestAC_D12_404DoesNotDegrade`、`TestAC_D12_SuccessResetsDegrade`、`TestAC_D12_StreamingSHA256`） |
 > | AC-D13 | 大文件优先调度、空闲超时与信号取消 | 派发时把 `ext-zhwiki.dict.yaml`、`rime-ice_tencent.txt`、`rime-ice_base.txt` 优先推入信号量，结果仍写回原始下标 `results[i]`，清单与错误汇总顺序 100% 确定；`--idle-timeout` 默认 `30s`、`<=0` 退出 `2`，每次成功读到字节重置计时器，卡死即中止并清理 `.part`，慢速但持续传输不受影响；`--timeout` 放宽至 `5m` 作为总硬上限；`signal.NotifyContext` 监听 `SIGINT`/`SIGTERM` 并把 `ctx` 透传到 HTTP 请求，取消时在途请求立即中止、清理未完成 `.part`、不写不完整清单 | ✅ 已满足（`TestAC_D13_IdleTimeoutSlowStream`、`TestAC_D13_IdleTimeoutStalledStream`、`TestAC_D13_ContextCancelCleansPart`、`TestAC_D13_LargeFilesDispatchedFirst`） |

@@ -29,8 +29,12 @@ type SourceFile struct {
 	URL      string
 }
 
-// BaseFiles lists all rime-ice and rime-frost base dictionary sources.
-var BaseFiles = []SourceFile{
+// BaseFiles returns a copy of all rime-ice and rime-frost base dictionary sources.
+func BaseFiles() []SourceFile {
+	return append([]SourceFile(nil), baseFiles...)
+}
+
+var baseFiles = []SourceFile{
 	// rime-ice
 	{"rime-ice_base.txt", "https://cdn.jsdelivr.net/gh/iDvel/rime-ice@main/cn_dicts/base.dict.yaml"},
 	{"rime-ice_ext.txt", "https://cdn.jsdelivr.net/gh/iDvel/rime-ice@main/cn_dicts/ext.dict.yaml"},
@@ -74,8 +78,12 @@ type ExtendedSource struct {
 	FallbackURL string
 }
 
-// ExtendedSources lists optional extended dictionary sources.
-var ExtendedSources = []ExtendedSource{
+// ExtendedSources returns a copy of optional extended dictionary sources.
+func ExtendedSources() []ExtendedSource {
+	return append([]ExtendedSource(nil), extendedSources...)
+}
+
+var extendedSources = []ExtendedSource{
 	{
 		Filename:    "ext-moegirl.dict.yaml",
 		Repo:        "outloudvi/mw2fcitx",
@@ -329,20 +337,20 @@ func DownloadSources(ctx context.Context, opts DownloadOptions) error {
 // buildSourceTasks resolves the primary URL for each source up front and keeps
 // the original ordering, which is the contract for result aggregation.
 func buildSourceTasks(opts DownloadOptions) []sourceTask {
-	baseFiles := opts.testBaseFiles
-	if baseFiles == nil {
-		baseFiles = BaseFiles
+	selectedBase := opts.testBaseFiles
+	if selectedBase == nil {
+		selectedBase = baseFiles
 	}
-	tasks := make([]sourceTask, 0, len(baseFiles)+len(ExtendedSources))
-	for i, sf := range baseFiles {
+	tasks := make([]sourceTask, 0, len(selectedBase)+len(extendedSources))
+	for i, sf := range selectedBase {
 		chain := MirrorURLs(sf.URL)
 		if opts.testBaseChains != nil && i < len(opts.testBaseChains) && len(opts.testBaseChains[i]) > 0 {
 			chain = opts.testBaseChains[i]
 		}
 		tasks = append(tasks, sourceTask{filename: sf.Filename, primary: sf.URL, urls: chain})
 	}
-	for i := range ExtendedSources {
-		ext := &ExtendedSources[i]
+	for i := range extendedSources {
+		ext := &extendedSources[i]
 		// The GitHub API lookup is deferred to fetchSource so a warm cache hit
 		// makes zero network calls (preserves the AC-D5 warm-cache contract).
 		tasks = append(tasks, sourceTask{filename: ext.Filename, primary: ext.FallbackURL, isExt: true, ext: ext})

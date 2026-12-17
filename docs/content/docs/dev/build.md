@@ -69,8 +69,8 @@ download → merge → build-releases / build → validate / check-canary → ge
 
 - **rime-ice 基础源（5 个）**：`rime-ice_base.txt`、`rime-ice_ext.txt`（**B1 常量源**）、`rime-ice_tencent.txt`（**B1 常量源，纯词频表**）、`rime-ice_8105.txt`、`rime-ice_others.txt`。
 - **rime-frost 基础源（26 个，含 `rime-frost_luna_pinyin.txt`）**：`rime-frost_base.txt`、`rime-frost_ext.txt`、`rime-frost_8105.txt`、`rime-frost_others.txt`、`rime-frost_food.txt`、`rime-frost_idiom.txt`、`rime-frost_history.txt`、`rime-frost_medication.txt`、`rime-frost_computer.txt`、`rime-frost_sport.txt`、`rime-frost_geography.txt`、`rime-frost_exthot.txt`、`rime-frost_game.txt`、`rime-frost_music.txt`、`rime-frost_media.txt`、`rime-frost_animal.txt`、`rime-frost_chess.txt`、`rime-frost_chess2.txt`、`rime-frost_industry_product.txt`、`rime-frost_inputmethod.txt`、`rime-frost_literature.txt`、`rime-frost_name.txt`、`rime-frost_name2.txt`、`rime-frost_place.txt`、`rime-frost_shulihua.txt`、`rime-frost_luna_pinyin.txt`（**B1 常量源**）。
-- **`rime-frost_composite.txt` 不属于 download 阶段**：它只作为阶段 2 的可选输入（`OptionalMergeFiles`）存在，缺失即静默跳过，不计入 33 个配置源。
-- **扩展源（2 个，`ExtendedSources`）**：
+- **`rime-frost_composite.txt` 不属于 download 阶段**：它只作为阶段 2 的可选输入（`IsOptionalMergeFile("rime-frost_composite.txt")`）存在，缺失即静默跳过，不计入 33 个配置源。
+- **扩展源（2 个，`ExtendedSources()`）**：
   - `ext-moegirl.dict.yaml`：Repo `outloudvi/mw2fcitx`，匹配 `moegirl.dict.yaml`，回退固定 tag `20261024`；
   - `ext-zhwiki.dict.yaml`：Repo `felixonmars/fcitx5-pinyin-zhwiki`，匹配 `zhwiki-*.dict.yaml`，回退固定 tag `0.3.1`。
 

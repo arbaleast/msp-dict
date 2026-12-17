@@ -56,7 +56,7 @@ func BuildReleases(opts ReleaseOptions) error {
 		opts.OutputDir = filepath.Join(".tmp", "dist")
 	}
 	if len(opts.Profiles) == 0 {
-		opts.Profiles = profile.Order
+		opts.Profiles = profile.Names()
 	}
 	if opts.SummaryPath == "" {
 		opts.SummaryPath = filepath.Join(opts.OutputDir, "build_summary.json")

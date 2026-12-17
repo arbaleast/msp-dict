@@ -53,11 +53,16 @@ func formatComma(n int) string {
 // DefaultProfile is the recommended tier for built-in Windows Microsoft Pinyin.
 const DefaultProfile = "lite"
 
-// Order lists profile names in canonical display order.
-var Order = []string{"lite", "standard", "full"}
+// Names returns profile names in canonical display order.
+func Names() []string {
+	return append([]string(nil), order...)
+}
 
-// Profiles maps tier names to their definitions.
-var Profiles = map[string]Profile{
+// order is private so callers cannot reorder the canonical display sequence.
+var order = []string{"lite", "standard", "full"}
+
+// profiles maps tier names to their definitions.
+var profiles = map[string]Profile{
 	"lite": {
 		Name:                 "lite",
 		Label:                "核心主力档",
@@ -101,7 +106,7 @@ var Profiles = map[string]Profile{
 
 // Get returns the Profile for name or an error if unknown.
 func Get(name string) (Profile, error) {
-	p, ok := Profiles[name]
+	p, ok := profiles[name]
 	if !ok {
 		return Profile{}, fmt.Errorf("未知的 profile: %q，可选: lite, standard, full", name)
 	}
