@@ -29,7 +29,7 @@ aliases: ["/docs/specs/release/", "/docs/dev/ci-release/"]
 - **不校验词库**：校验见 [validate.md](validate.md)。
 - **不定义二进制格式**：见 [format.md](format.md)。
 - **不负责 CI 操作步骤**：命令顺序与环境变量见本文[第 7 节](#7-操作手册与排障)。
-- **文档分工**：[build.md](../dev/build.md) 负责五阶段总览与阶段 3 构建；[validate.md](validate.md) 负责校验与退出码；本文[第 7 节](#7-操作手册与排障) 负责 CI 操作步骤；[format.md](format.md) 负责字节布局。
+- **文档分工**：[build.md](build.md) 负责五阶段总览与阶段 3 构建；[validate.md](validate.md) 负责校验与退出码；本文[第 7 节](#7-操作手册与排障) 负责 CI 操作步骤；[format.md](format.md) 负责字节布局。
 
 ---
 
@@ -233,7 +233,7 @@ hugo --cleanDestinationDir --gc --minify --environment production --printPathWar
 
 ### 7.3 词库双轨自动构建与发布流水线
 
-`monthly-build.yml` 的 `build` Job 在 `ubuntu-latest` 上顺序执行全部阶段，中间文件与 `.dat` 直接输出到仓库根目录（本地开发则统一落在 `.tmp/`）。八段链路如下：
+`monthly-build.yml` 的 `build` Job 在 `ubuntu-latest` 上顺序执行全部阶段，中间文件与 `.dat` 直接输出到仓库根目录（本地开发则统一落在 `.tmp/`）。主流程如下（节点按实际执行顺序排列）：
 
 ```mermaid
 flowchart LR
@@ -241,10 +241,9 @@ flowchart LR
   B --> C[3 build-releases<br/>主线 / Canary / 可选 valias]
   C --> D[4 validate / check-canary<br/>变体结构断言]
   D --> E[5 变体同轨 diff<br/>可冷启动降级]
-  E --> F[6 SHA256SUMS<br/>release notes]
-  F --> G[7 update-readme<br/>回写并提交]
-  G --> H[8 创建或更新 Release<br/>上传资产]
-  H --> I[周期 Release 清理<br/>保留 3 个]
+  E --> F[6 update-readme<br/>回写并提交]
+  F --> G[7 SHA256SUMS / release notes<br/>创建或更新 Release]
+  G --> H[8 周期 Release 清理<br/>保留 3 个]
 ```
 
 #### 7.3.1 上游源拉取
@@ -399,9 +398,17 @@ sha256sum msp_lite.dat msp_standard.dat msp_full.dat > SHA256SUMS
 
 模板的四个占位符 `{{TAG}}`、`{{CHANGES}}`、`{{TABLE_HEADER}}`、`{{TABLE}}` 必须各出现恰好 1 次；有上一版正文且包含溯源标记 `<!-- entries: dat-parse -->` 并能解析出旧数据行时才输出「较上版」列，否则静默降级为无对比表；开启变体时追加 `## 可选变体（*-valias.dat 双编码）` 小节，不传变体摘要时主线正文逐字不变。
 
-#### 7.3.7 创建 Tag 与 GitHub Release
+#### 7.3.7 文档状态回写
 
-Tag 由专门的步骤解析并写入 `GITHUB_ENV`，发布步骤以 Tag 同时作为标题：存在则更新正文并覆盖资产，不存在则新建并一次性上传全部资产。
+在创建或更新 Release 之前执行 `./msp-dict update-readme`，按真实 DAT 词条数刷新根目录 `README.md` 的统计表、标语、徽章与构建日期。DAT 在仓库根或 `.tmp/dist` 中按修改时间取最新；只有三个 DAT 一个都找不到时才回退读 `build_summary.json`；最新文件损坏或解析结果不可信时直接失败退出、不写 README，也不退回旧副本。随后以 `github-actions[bot]` 身份提交 `README.md`（提交信息 `Monthly build: <日期>`）并推送，无差异则跳过提交。这一系列副作用与发布步骤一样受 `dry_run` 守卫，空跑时全部跳过。
+
+```bash
+./msp-dict update-readme
+```
+
+#### 7.3.8 创建 Tag 与 GitHub Release
+
+发布步骤先生成 Release Notes 与主线 `SHA256SUMS`，再按 Tag 处理 Release：Tag 存在则更新正文并覆盖资产，不存在则新建并一次性上传全部资产。Tag 由专门的步骤解析并写入 `GITHUB_ENV`，发布步骤以 Tag 同时作为标题。
 
 ```bash
 gh release view "$TAG" --repo arbaleast/msp-dict
@@ -414,14 +421,6 @@ gh release create "$TAG" $ASSETS --title "$TAG" --notes-file release_notes.md --
 
 ```bash
 gh release delete "$tag" --cleanup-tag --yes --repo arbaleast/msp-dict
-```
-
-#### 7.3.8 文档状态回写
-
-最后执行 `./msp-dict update-readme`，按真实 DAT 词条数刷新根目录 `README.md` 的统计表、标语、徽章与构建日期。DAT 在仓库根或 `.tmp/dist` 中按修改时间取最新；只有三个 DAT 一个都找不到时才回退读 `build_summary.json`；最新文件损坏或解析结果不可信时直接失败退出、不写 README，也不退回旧副本。随后以 `github-actions[bot]` 身份提交 `README.md`（提交信息 `Monthly build: <日期>`）并推送，无差异则跳过提交。这一系列副作用与发布步骤一样受 `dry_run` 守卫，空跑时全部跳过。
-
-```bash
-./msp-dict update-readme
 ```
 
 ### 7.4 发布资产与版本标签规范
