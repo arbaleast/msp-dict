@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -71,11 +70,11 @@ func NewScelParser() *ScelParser {
 }
 
 // Load reads and parses a .scel file, returning the entry count.
-func (p *ScelParser) Load(filepath string) (int, error) {
-	p.Filepath = filepath
-	data, err := os.ReadFile(filepath)
+func (p *ScelParser) Load(path string) (int, error) {
+	p.Filepath = path
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, &ScelParseError{Message: fmt.Sprintf("无法读取 SCEL 文件 %s: %v", filepath, err)}
+		return 0, &ScelParseError{Message: fmt.Sprintf("无法读取 SCEL 文件 %s: %v", path, err)}
 	}
 	entries, err := p.ParseBytes(data)
 	if err != nil {
@@ -287,7 +286,7 @@ func NewScelDownloader(cookie string) *ScelDownloader {
 	}
 }
 
-var scelLinkRe = regexp.MustCompile(`href="([^"]*download\.php\?id=(\d+)[^"]*)"`)
+const maxSCELBytes = 64 << 20
 
 // DownloadByID downloads a single .scel dictionary by numeric ID into outputDir.
 func (d *ScelDownloader) DownloadByID(id, name, outputDir string) (string, error) {
@@ -325,9 +324,12 @@ func (d *ScelDownloader) DownloadByID(id, name, outputDir string) (string, error
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("HTTP %d downloading scel %s", resp.StatusCode, id)
 	}
-	data, err := io.ReadAll(resp.Body)
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxSCELBytes+1))
 	if err != nil {
 		return "", err
+	}
+	if len(data) > maxSCELBytes {
+		return "", fmt.Errorf("SCEL 文件超过 %d 字节上限", maxSCELBytes)
 	}
 	if !checkScelMagic(data) {
 		return "", errors.New("下载内容不是有效的 SCEL 文件（可能需要有效的 SOGOU_COOKIE）")

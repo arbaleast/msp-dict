@@ -104,8 +104,11 @@ func (p *Pipeline) UpdateDAT(sources []string, limit int, mspinyinPath, unresolv
 	res.UnresolvedCount = len(unresolved)
 
 	if unresolvedPath != "" && len(unresolved) > 0 {
-		_ = os.MkdirAll(filepath.Dir(unresolvedPath), 0o755)
-		_ = os.WriteFile(unresolvedPath, []byte(strings.Join(unresolved, "\n")+"\n"), 0o644)
+		if err := os.MkdirAll(filepath.Dir(unresolvedPath), 0o755); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: 创建未解析词输出目录失败: %v\n", err)
+		} else if err := os.WriteFile(unresolvedPath, []byte(strings.Join(unresolved, "\n")+"\n"), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: 写入未解析词失败: %v\n", err)
+		}
 	}
 
 	for w, py := range ready {
