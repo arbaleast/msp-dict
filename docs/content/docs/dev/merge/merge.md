@@ -9,6 +9,10 @@ aliases:
 
 > 返回 [合并总览](_index.md)。原 `rules.md` 中的输出格式、写盘过滤、原子写入与 Metadata Schema 已迁至[输出与元数据契约](outputs.md)。输入与解析见[输入源与解析](inputs.md)。验证见[验证与限制](verification.md)。
 
+处理主线：基础词统计（解析、频次模式预处理与合并）→ 建立读音权威（A-safe）→ 扩展词去重与过滤 → 计算分数（字频、Bigram、饱和惩罚）→ 最终排序（基础词在前，扩展词在后）。
+
+本页正文以算法概念描述规则（如基础读音权威、字频权重、扩展主分与次分）；Go 函数名和实现变量（如 `primary`、`secondary`、`existing`、`pinyinCount`、`InvalidScore`）只在 `[当前实现]` 说明或明确标注时出现，不视作外部契约。
+
 ## 1. 频次模式总览
 
 `[稳定契约]` `--freq-mode` 只接受 `b1`、`b2`、`rrf`，默认值为 `b1`。三者的定位与启用状态如下：
@@ -81,22 +85,39 @@ aliases:
 
 ### 7.2 打分公式
 
-`[稳定契约]` 下文字符频次统计来自基础合并结果。设词的字符集合为 \(w\)：
+`[稳定契约]` 扩展词先按基础字频权重与 Bigram 统计计算主分，再在有效主分上应用拼音饱和惩罚；主分相同时依次比较次分与其余排序键。
 
-- 字频权重：对基础合并结果中每个正频次词条，按字符累计 \(\log(1+\mathrm{Freq})\)，得到 `charWeight[r]`。
-- Bigram 模型：只统计全部字符都属于基本 CJK 区（`U+4E00`～`U+9FFF`）的基础合并词条。模型记录出现过的字符和相邻二元组。`primary` 的缺省值为 `InvalidScore`（`-1000`）。模型总计数大于零时，对合法词按字符对数一元与二元概率的对数加权平均，参数 `lambda = 0.7`；模型总计数为零时，退化为平均字频。长度奖励规则：2～3 字 `+0.2`，4 字 `+0.05`；5 字及以上每多 1 字减 `0.15`。
-- 退化与非法：空词、非基本 CJK 字符或非法拼音得到 `InvalidScore = -1000` 和 `secondary = 0`。Bigram 模型没有样本时，`primary` 与 `secondary` 都取平均字频。
-- 饱和惩罚：设基础合并结果中规范化拼音为 `code` 的行数为 `pinyinCount[code]`。`primary > InvalidScore / 2`（即大于 `-500`）时，扣减 `1.2 × ln(1 + pinyinCount[code])`。
+`[当前实现]` 以下按 `merge.go` 的真实实现给出公式；字符频次统计对象是各基础源解析后的 `entriesList`（已经过当前频次模式的预处理：B1 常量源降级、B2 对齐），不是 `baseMerged` 合并结果。设词 \(w=(w_1,\dots,w_n)\) 的 rune 数为 \(n\)。
 
-`[当前实现]` `pinyinCount[code]` 统计基础合并结果中拼音非空的全部行，包含词级频次为 `0` 的行。`existing` 只统计词级频次不低于 `1` 的可落盘行。两者口径不同。
+- **字频权重**：对 `entriesList` 中频次大于 0 的每个基础条目 \(e\)，先取增益 \(g(e)=\ln(1+\mathrm{Freq}(e))\)，再对 \(e.\mathrm{Word}\) 中每个属于基本 CJK 区（`U+4E00`～`U+9FFF`）的 rune 逐次累加。同一词内重复字符按出现次数重复计入：
+  \[
+  \mathrm{charWeight}[r] = \sum_{e:\, e.\mathrm{Freq}>0,\ r \in e.\mathrm{Word}} \ln(1+e.\mathrm{Freq}).
+  \]
+- **次分**：对词中每个 rune 取 `charWeight[r]` 求和并除以 rune 数 \(n\)；重复字符同样逐次求和。词为空或含非基本 CJK 字符时返回 `InvalidScore`（`-1000`）且次分为 `0`：
+  \[
+  \mathrm{secondary}(w)=\frac{1}{n}\sum_{i=1}^{n}\mathrm{charWeight}[w_i].
+  \]
+- **Bigram 模型**：只用基础合并结果中频次不低于 1、且所有 rune 都属于基本 CJK 区的词建立。对每个被接受的词，逐 rune 累加 `CharCount` 与 `Total`，并对每对相邻 rune 累加 `BigramCount`。设 \(\lambda=0.7\)，对词 \(w\)：
+  - 首 rune \(w_1\) 的一元概率为 \(p_1=\mathrm{CharCount}[w_1]/\mathrm{Total}\)，贡献 \(\ln p_1\)；
+  - 后续 rune \(w_i\)（\(i\ge2\)）的二元概率为 \(b_i=\mathrm{BigramCount}[(w_{i-1},w_i)]/\mathrm{CharCount}[w_{i-1}]\)（分母为 0 时取 \(0\)），一元概率为 \(u_i=\mathrm{CharCount}[w_i]/\mathrm{Total}\)，插值概率为 \(p_i=\lambda u_i+(1-\lambda)b_i\)，贡献 \(\ln p_i\)；
+  - Bigram 主分为所有 rune 贡献的算术平均，分母是 rune 数：
+    \[
+    S(w)=\frac{1}{n}\sum_{i=1}^{n}\ln p_i.
+    \]
+    任一项概率不大于 0 或含非基本 CJK 字符时返回 `InvalidScore`。
+  - 长度调整作用于 \(S(w)\)：\(n=2,3\) 时加 `0.2`，\(n=4\) 时加 `0.05`，\(n\ge5\) 时减 `0.15*(n-4)`；其他长度不加不减。
+- **主分与退化**：Bigram 模型总计数大于 0 时，主分取长度调整后的 \(S(w)\)；模型总计数为 0（或未提供模型）时，主分与次分都取 `secondary`（不再计算 Bigram 与长度调整）。
+- **饱和惩罚**：`merge.go` 统计 `baseMerged` 中所有规范化拼音非空的行数（包括频次为 0 或负数的行），记为 `pinyinCount[code]`。仅当主分大于 `InvalidScore/2`（即大于 `-500`）时，输出主分减去 \(1.2\cdot\ln(1+\mathrm{pinyinCount[code]})\)；次分不受饱和惩罚影响。
+
+`[当前实现]` `pinyinCount[code]` 的统计对象包含基础合并结果中频次为 `0` 或负数的行；`existing` 只纳入词级频次不低于 `1` 的可落盘行。两者口径不同。
 
 ### 7.3 最终排序
 
-`[稳定契约]` 扩展词按以下键依次比较：
+`[稳定契约]` 扩展词按以下键依次比较（前三项分数与词长在实现中分别使用主分、次分和 rune 词长）：
 
 1. `primary` 降序；
 2. `secondary` 降序；
-3. UTF-8 词长升序；
+3. rune 词长升序（按 Unicode code point 数）；
 4. `word` 升序；
 5. 规范化 `pinyin` 升序。
 

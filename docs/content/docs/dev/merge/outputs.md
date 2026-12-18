@@ -58,6 +58,8 @@ description: "Stage 2 的最终排序、TSV、写盘过滤、原子写入、变�
 | 可写入 DAT（有拼音） | <writable_entries> |
 ```
 
+`[当前实现]` 上表中的“可写入 DAT（有拼音）”是 `merge.go` 的既有日志字面文案；实际传入的数值是写入 `msp_full.txt` 的有效词条数，与 `writable_entries` 一致。Stage 2 不生成 DAT；该文案暂按代码原样保留，列入后续代码侧清理项。
+
 - 变更日志写入失败时，命令返回错误。已经完成的 `msp_full.txt` 与元数据不会回滚。
 
 `[当前实现]`

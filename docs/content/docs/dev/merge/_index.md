@@ -82,10 +82,3 @@ ls -lh .tmp/msp_full.txt .tmp/msp_full.meta.json .tmp/merge_changelog.md
 ```
 
 上述命令省略 `--freq-mode`，默认使用 `b1`。扩展 YAML 缺失、为空或损坏，或者 SCEL 损坏时，追加 `--strict-ext` 会让流程中止。只需要基础词表时，使用 `--no-extended`。
-
-## 5. 子页导航
-
-- [输入源与解析](inputs.md)：32 个基础源清单、与阶段 1 的对应关系、扩展输入、解析边界，以及 `4 MiB` 单行上限。
-- [合并算法](merge.md)：基础词与读音合并、B1/B2/RRF 策略、多音字、A-safe 权威，以及扩展打分排序。
-- [输出与元数据契约](outputs.md)：最终顺序、TSV、写盘过滤、原子写入、变更日志，以及唯一完整的 `msp_full.meta.json` Schema。
-- [验证与限制](verification.md)：`AC-M01～AC-M23` 索引、测试函数映射、验证命令、性能边界与现存限制。
