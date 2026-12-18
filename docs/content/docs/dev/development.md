@@ -27,8 +27,8 @@ description: "构建、测试、爬虫与目录结构：本地开发入口"
 | 任务 | 先读 | 说明 |
 |---|---|---|
 | 拉源、缓存、超时、并发与 manifest | [词源下载规格](download.md) | Stage 1 唯一权威页 |
-| 合并输入源、B1/A-safe、元数据 | [合并输入源](merge/sources.md)、[合并规则与输出](merge/rules.md) | Stage 2 规则与 `msp_full.meta.json` Schema |
-| 合并验收与限制三态 | [合并验证](merge/validation.md) | `AC-M01`～`AC-M23` 与测试映射 |
+| 合并输入源、算法、输出元数据 | [合并输入源](merge/inputs.md)、[合并算法](merge/merge.md)、[输出与元数据契约](merge/outputs.md) | Stage 2 输入、算法与 `msp_full.meta.json` Schema |
+| 合并验收与限制三态 | [合并验证](merge/verification.md) | `AC-M01`～`AC-M23` 与测试映射 |
 | 五阶段入口、构建摘要、日程与 Runbook | [构建五阶段](build.md) | 跨阶段总纲、构建 JSON 与 README/Release Notes 契约 |
 | 二进制字节布局、档位与选词/配额 | [格式规格](format.md) | `mschxudp` 与 Profile 唯一权威页 |
 | `validate`、Canary 四维与退出码 | [校验与 Canary](validate.md) | 退出码 `0/2/3/4` 与探针验活 |
@@ -142,7 +142,7 @@ Fetcher 抓取纯词条
 | `diff` | 对比两个 DAT 的语义差异 | 文本/JSON 报告 | [差异对比](diff.md) |
 | `patch` | 按规则在基准 DAT 上叠加补丁 | 派生 DAT/报告 | [补丁规格](patch.md) |
 | `download` | 拉取 33 个配置源到 `.cache/` | 源文件、`manifest.json` | [词源下载规格](download.md) |
-| `merge` | 合并基础源、扩展源与可选 SCEL | `msp_full.txt`、元数据、统计 | [合并规则与输出](merge/rules.md) |
+| `merge` | 合并基础源、扩展源与可选 SCEL | `msp_full.txt`、元数据、统计 | [合并算法](merge/merge.md) |
 | `build-releases` | 批量构建三档正式 DAT 与独立 Canary | DAT、`build_summary*.json`、manifest | [构建五阶段](build.md) |
 | `update-readme` | 回读 DAT/摘要并刷新 README 锚点 | `README.md` | [构建五阶段](build.md) §4 |
 | `gen-release-notes` | 生成 Release 正文 | `release_notes.md` | [发布与回写](release.md) |
@@ -188,7 +188,7 @@ msp-dict import <词库.dat> <文件.txt>
 | 契约 | 权威页 | 本页保留的阅读要点 |
 |---|---|---|
 | 源清单、镜像、缓存 manifest | [下载规格](download.md) | 33 个配置源；缓存命中需 `Size > 0` 且 SHA-256 与清单一致 |
-| 输入源、B1、A-safe | [合并输入源](merge/sources.md)、[合并规则与输出](merge/rules.md) | 基础源读音权威；B1 常量源统一降为 `1`；元数据 Schema 只在合并页维护 |
+| 输入源、B1、A-safe | [合并输入源](merge/inputs.md)、[合并算法](merge/merge.md) | 基础源读音权威；B1 常量源统一降为 `1`；元数据 Schema 只在[输出契约](merge/outputs.md)维护 |
 | 二进制布局、Profile、选词与配额 | [格式规格](format.md) | 字节级布局与档位唯一权威；本页不复制字节表 |
 | 构建摘要、README/Release Notes 锚点 | [构建五阶段 §4](build.md#4-产物元数据-schema-与锚点契约) | `build_summary*.json` 与锚点契约在构建页集中维护 |
 | `validate`、Canary 四维 | [校验与 Canary](validate.md) | 退出码 `0/2/3/4`；`[WINDOWS]` 恒为 `PENDING` |
@@ -200,7 +200,7 @@ msp-dict import <词库.dat> <文件.txt>
 - **恒定词频降级（B1）**：`rime-ice_tencent.txt`、`rime-ice_ext.txt`、`rime-frost_luna_pinyin.txt` 统一降为 `1`。
 - **基础源读音权威（A-safe）**：以 `Freq >= 1` 且有合法拼音的基础词条为权威，拦截扩展源冲突读音并计入 `merge_stats.dropped_ext_bad_reading`，同时保护纯词频词条与 OOV 词条。
 
-> `msp_full.meta.json` 完整字段表见 [合并规则与输出](merge/rules.md)；`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [构建五阶段](build.md) §4。
+> `msp_full.meta.json` 完整字段表见 [输出与元数据契约](merge/outputs.md#5-msp_fullmetajson-完整-schema)；`build_summary*.json` 与 `*_canary.json` 完整 Schema 见 [构建五阶段](build.md) §4。
 
 ### 4.3 本地校验入口
 

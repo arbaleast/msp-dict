@@ -6,7 +6,7 @@ description: "记录 B2 跨源词频对齐算法的规则、实现参考、真�
 aliases: ["/docs/specs/b2-ranking/"]
 ---
 
-> 状态：`[实验性]` — `--freq-mode=b2` 已实现但默认关闭、不进入正式产线，正式产线维持 A-safe + B1（默认 `b1`）；`[已回退]` — `--freq-mode=rrf` 的代码与 CLI 取值保留，但按 §5.2 评审结论回退、不推荐启用。运行时参数与 `msp_full.meta.json` Schema 以[合并规格：规则与输出](merge/rules.md) 为准；本文只记录 B2 数学推导、实验评测与回退依据。
+> 状态：`[实验性]` — `--freq-mode=b2` 已实现但默认关闭、不进入正式产线，正式产线维持 A-safe + B1（默认 `b1`）；`[已回退]` — `--freq-mode=rrf` 的代码与 CLI 取值保留，但按 §5.2 评审结论回退、不推荐启用。运行时参数以[合并算法](merge/merge.md)为准，`msp_full.meta.json` Schema 以[输出与元数据契约](merge/outputs.md#5-msp_fullmetajson-完整-schema)为准；本文只记录 B2 数学推导、实验评测与回退依据。
 
 > [!IMPORTANT]
 > B2 是默认关闭的实验通道，不作为上线门禁。算法实现通过 AC-B2 不代表真实语料评测通过；正式判定见 §6.3。
@@ -41,7 +41,7 @@ flowchart LR
 - **`msp_full.txt` 行格式零变更**：仍是 `词\t拼音\t频次\t来源\n`，四列、UTF-8、`\n` 结尾。B2 只改变第三列的数值，不改列数、列序、来源取值或行序规则。
 - **`merge --freq-mode b2` 下的频次是「对齐后整数」**（实验通道默认关闭，默认仍为 `b1`），仍为正整数；`0` 频行的处理与 B1 一致（不参与写盘）。
 - `CHANGELOG.md` 的「去重后总词条 / 可写入 DAT」两行口径不变。
-- `msp_full.meta.json` 的完整字段表、B2 专属 `freq_alignment` 对象及其 `sources[]` 元素、`freq_mode` 取值与 `merge_stats` 边界，唯一归属[合并规格：规则与输出](merge/rules.md)；本文不再复述 Schema。
+- `msp_full.meta.json` 的完整字段表、B2 专属 `freq_alignment` 对象及其 `sources[]` 元素、`freq_mode` 取值与 `merge_stats` 边界，唯一归属[输出与元数据契约](merge/outputs.md#5-msp_fullmetajson-完整-schema)；本文不再复述 Schema。
 
 ## 3. 确定性算法与参数
 
@@ -134,7 +134,7 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 | 某参与源全部 `f_S <= 0` | 同 `n == 0` |
 | 锚点比值极值（如 `1/3` 溢出） | 定点整数除法天然向下取整，`f_ref < f_S` 时 `k < scale_unit`；由钳位兜底 |
 | 扩展源打分 | 不受 B2 影响（不参与频次竞争）；其 `pinyin_count` 与 `bigram` 仍基于合并后的基础行 |
-| 同频 Tie-breaker | 该全序属于阶段 3 builder（`code` 升序 → `extFlag`（base 先）→ `freq` 降序 → 词长 → `word` → `pinyin`），不是 merge 阶段规则；merge 侧基础行只按词级频次稳定排序（见 [合并规格：规则与输出](merge/rules.md)），B2 不引入新键 |
+| 同频 Tie-breaker | 该全序属于阶段 3 builder（`code` 升序 → `extFlag`（base 先）→ `freq` 降序 → 词长 → `word` → `pinyin`），不是 merge 阶段规则；merge 侧基础行只按词级频次稳定排序（见 [合并算法](merge/merge.md)），B2 不引入新键 |
 | `--no-extended` | 与 B2 正交，可同时使用 |
 | `profile.MinFreq > 0`（当前全为 0） | 比较对象是**对齐后**频次（即写进 `msp_full.txt` 的值），保持「所见即所筛」 |
 
@@ -148,7 +148,7 @@ ParseRimeContent(每源) → FlattenConstantFreq(B1) → 【B2: 逐源乘 k_fina
 | 钳位区间 | `[1250, 1280000]` | 即 `[0.125, 128]`；防止极端锚点放大整源 |
 | 定点单位 `SCALE_UNIT` | `10000` | 所有比值用整数表示，1.0 = 10000 |
 
-简例：`m=50, k0=10000, n=333, k_S=62800`（6.28×），收缩后 `k_final = (333×62800 + 50×10000) / 383 = 55906`，落在钳位区间内，最终约为 5.59 倍。参考源缺失时硬失败；参数由[当前实现参考](#4-当前实现参考)列出，运行时取值与 meta Schema 以[合并规格：规则与输出](merge/rules.md) 为准。
+简例：`m=50, k0=10000, n=333, k_S=62800`（6.28×），收缩后 `k_final = (333×62800 + 50×10000) / 383 = 55906`，落在钳位区间内，最终约为 5.59 倍。参考源缺失时硬失败；参数由[当前实现参考](#4-当前实现参考)列出，运行时取值以[合并算法](merge/merge.md)为准，meta Schema 以[输出与元数据契约](merge/outputs.md#5-msp_fullmetajson-完整-schema)为准。
 
 ## 4. 当前实现参考
 

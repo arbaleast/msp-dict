@@ -80,7 +80,7 @@ flowchart LR
 
 ### 4.1 一题一文
 
-同一主题的契约与操作手册合为一篇，不跨目录拆两份。硬规格、Runbook 与故障排查在同一篇内分节，通过站内锚点互指，不重复抄写。`dev/` 不再另设 `specs/` 子目录；[开发与技术](_index.md) 平铺收录全部 12 篇。唯一例外是由 RFC 批准的 `dev/merge/` Branch Bundle（`_index.md` + 三篇子页），其余主题继续保持单文件。
+同一主题的契约与操作手册合为一篇，不跨目录拆两份。硬规格、Runbook 与故障排查在同一篇内分节，通过站内锚点互指，不重复抄写。`dev/` 不再另设 `specs/` 子目录；[开发与技术](_index.md) 平铺收录全部 12 篇。唯一例外是由 RFC 批准的 `dev/merge/` Branch Bundle（`_index.md` + 四篇子页），其余主题继续保持单文件。
 
 ## 权威页单点归属与维护分级
 
@@ -92,15 +92,16 @@ flowchart LR
 |---|---|---|
 | 五阶段总流程、跨阶段入口、`build_summary*.json` 与 `*_canary.json` Schema、本地构建 Runbook | [构建五阶段](build.md) | 仅链接引用；不在 [开发概览](development.md) 或指南中复述完整 Runbook 与字段表 |
 | Stage 1 下载源、缓存判定、并发/超时参数、`.cache/manifest.json` | [下载与缓存](download.md) | 仅概述输入目录与缓存产物，不复制完整参数表与验收矩阵 |
-| Stage 2 源清单（31 必选 + 1 可选）、解析规则、拼音归一化与输入侧错误 | [合并输入源](merge/sources.md) | 仅保留数量与流向概览，不将 32 条源挤进其他文档表格 |
-| Stage 2 合并/B1/A-safe/扩展打分/写盘过滤、原子写入、`msp_full.meta.json` 完整 Schema | [合并规则与输出](merge/rules.md) | [构建五阶段](build.md)、[B2 频次对齐实验](b2-ranking.md)、[开发概览](development.md) 禁止复述 Schema 字段表 |
-| Stage 2 `AC-M01～M23`、测试映射与限制三态记录 | [合并验证](merge/validation.md) | 总览页仅给状态链接，不展开测试矩阵 |
+| Stage 2 源清单（31 必选 + 1 可选）、解析规则、拼音归一化与输入侧错误 | [合并输入源](merge/inputs.md) | 仅保留数量与流向概览，不将 32 条源挤进其他文档表格 |
+| Stage 2 合并、B1/B2/RRF、A-safe 与扩展词打分排序 | [合并算法](merge/merge.md) | [构建五阶段](build.md)、[B2 频次对齐实验](b2-ranking.md)、[开发概览](development.md) 禁止复述算法公式与状态表 |
+| Stage 2 输出顺序、TSV、写盘过滤、原子写入与 `msp_full.meta.json` 完整 Schema | [输出与元数据契约](merge/outputs.md) | [构建五阶段](build.md)、[B2 频次对齐实验](b2-ranking.md)、[开发概览](development.md) 禁止复述 Schema 字段表 |
+| Stage 2 `AC-M01～M23`、测试映射与限制三态记录 | [合并验证](merge/verification.md) | 总览页仅给状态链接，不展开测试矩阵 |
 | Stage 3 二进制字节布局、Header/Profile、配额与词条排序契约 | [格式规格](format.md) | 不在其他文档抄写字节偏移与内部字段表 |
 | `validate` 退出码、门禁、Canary 四维校验与 manifest 字段表 | [校验与 Canary](validate.md) | CLI 概述页只列退出码摘要，不重复 Canary 四维表 |
 | 版本 tag 正则、发布资产来源与 CI 发布/回写顺序 | [发布流程](release.md) | 工作流说明须与 `.github/workflows/monthly-build.yml` 一致；其他页不另画发布顺序图 |
 | `diff` 对比指标与门禁规则 | [差异对比](diff.md) | 不混入 `validate` 或 `release` 验收表 |
 | `patch` 叠加规则、冲突策略与协议 `rank` 范围（`1..255`） | [补丁规格](patch.md) | 用户指南可说明输入法展示建议，须与协议范围明确区分 |
-| B2 数学推导、实验评测与 RRF 回退结论依据 | [B2 频次对齐实验](b2-ranking.md) | 运行时 CLI 可选值（`b1\|b2\|rrf`）以 [合并规则与输出](merge/rules.md) 与命令定义为准 |
+| B2 数学推导、实验评测与 RRF 回退结论依据 | [B2 频次对齐实验](b2-ranking.md) | 运行时 CLI 可选值（`b1\|b2\|rrf`）以 [合并算法](merge/merge.md) 与命令定义为准 |
 | 历史架构取舍理由（ADR-001～007） | [架构决策记录](decisions.md) | 只记录背景与取舍，不维护现行参数表或 Schema |
 | 全仓库导读与历史性能快照 | [开发概览](development.md) | 不作为单阶段规则、参数或 Schema 的权威来源 |
 
@@ -114,7 +115,7 @@ flowchart LR
 |---|---|---|---|
 | `[稳定契约]` | 对外 CLI 参数与退出码、文件格式/字节布局、JSON Schema、阶段职责边界、已锁定的排序/过滤/安全规则 | 变更须同步评审、更新对应 AC 与测试映射，并检索入站引用 | `msp_full.meta.json` 字段表、`mschxudp` 字节布局、`validate` 退出码、`rank 1..255` |
 | `[当前实现]` | 内部 Go 函数/结构体名、缓冲与并发实现、临时文件路径、当前测试函数锚点 | 允许随重构调整；只要不改变契约行为，仅需更新实现参考段落 | `ParseRimeFromReader`、`sync.WaitGroup`、`.tmp/merge_changelog.md`、测试行号 |
-| `[实验性]` | 默认关闭、尚未进入正式发布主线、或缺少仓库基准证据的通道与调优参数 | 必须注明默认状态与实测证据状态（已实测 / 待基准验证） | `--freq-mode b2`、尚未附 benchmark 落证的耗时外推 |
+| `[实验性]` | 默认关闭、尚未进入正式发布主线、或缺少仓库基准证据的通道与调优参数 | 必须注明默认状态与实测证据状态（已实测 / 待基准验证） | `--freq-mode b2`、尚未附 benchmark 证据的耗时外推 |
 | `[已回退]` | 代码仍保留但评审结论为不推荐启用、等待后续清理决策的能力（或已归档的旧方案） | 写明保留原因、回退结论与权威依据链接，不得写成推荐主路径 | `--freq-mode rrf`（见 [B2 频次对齐实验](b2-ranking.md)） |
 
 补充约定：

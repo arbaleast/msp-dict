@@ -7,7 +7,7 @@ aliases: ["/docs/specs/format/"]
 ---
 
 > 状态：已实现 — 对应包 `internal/format`、`internal/mschxudp`（builder / parser / validator）、`internal/profile`。
-> 本文只描述**字节级格式、档位参数以及写入 DAT 前的选词/配额/排序契约**；五阶段流水线规则见 [构建五阶段](build.md)，Canary 四维见 [校验与 Canary](validate.md)，源合并规则见 [合并规则与输出](merge/rules.md)。
+> 本文只描述**字节级格式、档位参数以及写入 DAT 前的选词、配额、排序契约**；五阶段流水线规则见 [构建五阶段](build.md)，Canary 四维见 [校验与 Canary](validate.md)，源合并规则见 [合并算法](merge/merge.md)。
 
 ## 1. 格式定位与边界
 
@@ -21,7 +21,7 @@ aliases: ["/docs/specs/format/"]
 
 - **不覆盖 `ChsPinyinUDL.dat` / `ChsPinyinEUDPv1.lex`**：前者是自学习词库、后者是输入法私有短语库，都不属于本格式。
 - **不做 G2P / 注音**：拼音由上游词库提供，格式层只做归一化与合法性校验。
-- **不定义词源拉取、合并与 A-safe/B1 规则**：这些属于 Stage 1/2，见 [下载规格](download.md) 与 [合并规则与输出](merge/rules.md)；本页定义流入构建器之后的档位、选词与配额。
+- **不定义词源拉取、合并与 A-safe/B1 规则**：这些属于 Stage 1/2，见 [下载规格](download.md) 与 [合并算法](merge/merge.md)；本页定义流入构建器之后的档位、选词与配额。
 - **不定义 Canary 探针语义**：探针只是普通词条，四维核对流程见 [校验与 Canary](validate.md)。
 - **不引入任何第三方依赖**：实现只用 Go 标准库。
 - **文档分工**：[构建五阶段](build.md) 负责跨阶段入口与 Runbook；[diff](diff.md) 与 [patch](patch.md) 负责产物对比与叠加；[Issue #3 诊断](../archive/issue3-diagnosis.md) 是只读历史归因。

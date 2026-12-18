@@ -29,7 +29,7 @@ flowchart LR
 | 阶段 | 职责 | 主要产物 | 权威页 |
 |---|---|---|---|
 | 1 Download | 拉取基础源与扩展源，校验缓存并写入清单 | `.cache/<源文件>`、`.cache/manifest.json` | [词源下载规格](download.md) |
-| 2 Merge | 读取基础源、可选扩展源与 SCEL 输入，执行清洗、B1/A-safe 与词频合并 | `msp_full.txt`、`msp_full.meta.json`、合并统计 | [合并与排序规格](merge/_index.md)、[合并规则与输出](merge/rules.md) |
+| 2 Merge | 读取基础源、可选扩展源与 SCEL 输入，执行清洗、B1/A-safe 与词频合并 | `msp_full.txt`、`msp_full.meta.json`、合并统计 | [合并总览](merge/_index.md)、[合并算法](merge/merge.md)、[输出与元数据契约](merge/outputs.md) |
 | 3 Build | 按档位构建正式三档与独立 Canary 产物 | `msp_*.dat`、`build_summary*.json`、`*_canary.json` | [二进制格式与档位契约](format.md)、本文 §4 |
 | 4 Validate | 校验容器结构、内容与 Canary 四维；不以 CI 的 `--strict` 替代正式门禁 | `validate` / `check-canary` 裁决与退出码 | [校验与 Canary](validate.md) |
 | 5 Release | 生成 Release Notes、刷新 README，上传资产并清理周期 Release | `README.md`、`release_notes.md`、`SHA256SUMS`、GitHub Release | [发布与回写](release.md) |
@@ -38,7 +38,7 @@ flowchart LR
 
 - **不涉及 Windows 图形界面导入步骤**：终端用户导入指引见 [README.md](https://github.com/arbaleast/msp-dict/blob/main/README.md)。
 - **不定义 `.scel` 二进制细节**：搜狗细胞词库解析属于 `crawl` 子系统；`merge` 仅按可选扩展源读取 `.cache/scel/*.scel`。
-- **不定义源清单与合并细目**：下载源、镜像与缓存契约见 [下载规格](download.md)；源清单、B1/A-safe 与扩展打分见 [合并输入源](merge/sources.md) 与 [合并规则与输出](merge/rules.md)。
+- **不定义源清单与合并细目**：下载源、镜像与缓存契约见 [下载规格](download.md)；源清单、B1/A-safe 与扩展打分见 [合并输入源](merge/inputs.md) 与 [合并算法](merge/merge.md)。
 - **不重复字节布局与档位参数**：二进制布局、Profile 取值与选词/配额细节唯一归属 [格式规格](format.md)。
 - **不涵盖两版对比与个人叠加**：见 [diff 语义对比](diff.md) 与 [patch 词库叠加](patch.md)。
 - **不重画发布与工作流顺序**：版本 tag、资产来源与 CI 发布/回写顺序以 [发布流程](release.md) 为准。
@@ -179,10 +179,10 @@ flowchart LR
 ### 3.1 阶段交接不变量
 
 - **下载 → 合并**：`download` 拉取 31 个基础源 + 2 个扩展源；`rime-frost_composite.txt` 不属于下载阶段，只在阶段 2 作为可选输入存在，缺失即静默跳过。爬虫 `msp-dict crawl` 与正式发布流水线正交，属于按需热词分支。
-- **合并 → 构建**：`msp_full.txt` 为四列 TSV（`词\t拼音\t频次\t来源`），只写入 `Pinyin!="" && Freq>=1` 的词条；合并阶段不注入 Canary 探针。完整字段与 A-safe/B1 规则见 [合并规则与输出](merge/rules.md)。
+- **合并 → 构建**：`msp_full.txt` 为四列 TSV（`词\t拼音\t频次\t来源`），只写入 `Pinyin!="" && Freq>=1` 的词条；合并阶段不注入 Canary 探针。完整字段见 [输出与元数据契约](merge/outputs.md#5-msp_fullmetajson-完整-schema)，A-safe/B1 规则见 [合并算法](merge/merge.md)。
 - **构建 → 校验**：`lite`、`standard`、`full` 三档由档位策略决定词条上限与扩展配额；`--v-alias` 默认关闭且不改动默认 `.dat` 字节。`full` 不支持 Canary 预留。字节布局与配额细节见 [格式规格](format.md)，Canary 四维见 [校验与 Canary](validate.md)。
 - **校验 → 发布**：`validate` 不通过时不得进入发布；`check-canary` 的 `[WINDOWS]` 维度恒为 `PENDING`，Go 侧通过只代表其余三维通过。发布资产、版本 tag 与清理规则见 [发布与回写](release.md)。
-- **元数据边界**：`msp_full.meta.json` 的完整 Schema 见 [合并规格：规则与输出](merge/rules.md)；`manifest.json` 的完整 Schema 见 [下载规格](download.md)；构建摘要、README 锚点与 Release Notes 占位符契约见本文 §4。
+- **元数据边界**：`msp_full.meta.json` 的完整 Schema 见 [输出与元数据契约](merge/outputs.md#5-msp_fullmetajson-完整-schema)；`manifest.json` 的完整 Schema 见 [下载规格](download.md)；构建摘要、README 锚点与 Release Notes 占位符契约见本文 §4。
 
 ---
 
@@ -225,7 +225,7 @@ flowchart LR
 
 #### 4.1.2 msp_full.meta.json
 
-完整字段表与出现规则唯一归属 [合并规格：规则与输出](merge/rules.md)；本节不复述，避免 Schema 漂移。
+完整字段表与出现规则唯一归属 [输出与元数据契约](merge/outputs.md#5-msp_fullmetajson-完整-schema)；本节不复述，避免 Schema 漂移。
 
 #### 4.1.3 build_summary.json 与 build_summary_canary.json
 

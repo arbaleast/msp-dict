@@ -20,7 +20,7 @@ CI 的 `ubuntu-latest` 跑 `bash scripts/verify.sh`，`windows-latest` 跑 Go �
 
 ## 3. 规格与探针
 
-- 各子命令验收矩阵：`docs/content/docs/dev/format.md`、`docs/content/docs/dev/merge/validation.md`、`docs/content/docs/dev/diff.md`、`docs/content/docs/dev/patch.md`。
+- 各子命令验收矩阵：`docs/content/docs/dev/format.md`、`docs/content/docs/dev/merge/verification.md`、`docs/content/docs/dev/diff.md`、`docs/content/docs/dev/patch.md`。
 - Canary 四维检查与实机口径：`docs/content/docs/dev/validate.md`；流水线门禁：`docs/content/docs/dev/release.md`。
 
 新增或修改测试前先读对应硬规格，提交前运行 `bash scripts/verify.sh`。
