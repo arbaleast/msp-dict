@@ -9,7 +9,7 @@
 面向只想安心打字的普通用户：词库每月自动构建发布，三档只是覆盖面不同，不是版本新旧。完整教程、排障与技术规格都在文档站，本页只保留快速理解、下载、选型与安装。
 
 <!-- TAGLINE:START -->
-<p><strong>三档可选</strong> · V 码别名版 · 下载即导入</p>
+<p><strong>225万+</strong> 条有效词条 · 三档可选 · 每月自动更新</p>
 <!-- TAGLINE:END -->
 
 [下载最新词库](https://github.com/arbaleast/msp-dict/releases/latest) · [文档站](https://arbaleast.github.io/msp-dict/) · [快速上手](https://arbaleast.github.io/msp-dict/docs/guide/quickstart/) · [反馈问题](https://github.com/arbaleast/msp-dict/issues/new/choose)
@@ -31,11 +31,11 @@
 三档只是覆盖面不同，不是版本新旧。不知道选哪个，先选 Lite。
 
 <!-- STATS:START -->
-| 档位 | 特点 | 推荐场景 |
-|:---|:---|:---|
-| **Lite**（`msp_lite.dat`） | 精简稳妥 | 系统自带微软拼音的旧版设置页，日常打字最稳 |
-| Standard（`msp_standard.dat`） | 覆盖更广，含单字 | 微软商店新版“中文输入法”App |
-| Full（`msp_full.dat`） | 尽可能完整收录 | 商店新版 App、全量存档或转成其他输入法 |
+| 文件 | 词条数 | 大小 | 适用场景 |
+|:---|---:|---:|:---|
+| **msp_lite.dat** | 199,580 | ~9 MB | 系统自带微软拼音（旧版设置页，≤20 万条） |
+| msp_standard.dat | 791,795 | ~40 MB | 商店新版中文输入法 App（含单字） |
+| msp_full.dat | 2,251,775 | ~118 MB | 商店新版 App / 全量存档、转其他输入法 |
 <!-- STATS:END -->
 
 旧版系统设置页会把全部短语一次性展开成列表，条目越多越容易转圈；新版“中文输入法”App 不做这种全量物化，可以直接用更大的档位。
@@ -97,4 +97,4 @@ V 码别名版不做首字母简拼，也不会把词库变成“`zg` = 中国�
 
 ---
 
-<!-- BUILD_DATE: 由 CI 每次构建回写，README 不保留易变数字 -->
+<!-- BUILD_DATE: 2027-01-01 -->
